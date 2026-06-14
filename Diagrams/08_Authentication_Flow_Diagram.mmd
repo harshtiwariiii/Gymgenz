@@ -1,0 +1,14 @@
+flowchart TD
+  N0[Login Form]
+  N1[Auth API]
+  N2[Password Verify]
+  N3[JWT Issue]
+  N4[Local Storage]
+  N5[Protected Route]
+  N6[RBAC Check]
+  N0 --> N1
+  N1 --> N2
+  N2 --> N3
+  N3 --> N4
+  N4 --> N5
+  N5 --> N6
