@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Archive, KeyRound, Plus, QrCode, Search, X } from "lucide-react";
-import { api, apiBlobUrl, del, patch, post } from "@/lib/api";
+import { Archive, Download, KeyRound, Plus, QrCode, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { api, apiBlobUrl, del, downloadFile, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Member } from "@/lib/types";
@@ -14,13 +14,15 @@ export default function MembersPage() {
   const { t } = useI18n();
   const { user } = useSession();
   const canEdit = user?.role.name === "gym_owner" || user?.role.name === "receptionist";
+  const isOwner = user?.role.name === "gym_owner";
+  const [erasing, setErasing] = useState<Member | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<typeof empty | null>(null);
-  const [qr, setQr] = useState<{ name: string; url: string } | null>(null);
+  const [qr, setQr] = useState<{ id: string; name: string; url: string } | null>(null);
   const [loginFor, setLoginFor] = useState<Member | null>(null);
 
   const load = useCallback(async (search = q, st = status) => {
@@ -55,7 +57,38 @@ export default function MembersPage() {
 
   async function showQr(m: Member) {
     try {
-      setQr({ name: m.name, url: await apiBlobUrl(`/members/${m.id}/qr.svg`) });
+      setQr({ id: m.id, name: m.name, url: await apiBlobUrl(`/members/${m.id}/qr.svg`) });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function rotateQr() {
+    if (!qr) return;
+    try {
+      await post(`/members/${qr.id}/qr/rotate`, {});
+      URL.revokeObjectURL(qr.url);
+      setQr({ ...qr, url: await apiBlobUrl(`/members/${qr.id}/qr.svg`) });
+      setNotice(`${qr.name} has a new QR code. The old one no longer checks in.`);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function exportData(m: Member) {
+    try {
+      await downloadFile(`/members/${m.id}/export`, `member-${m.id}.json`);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function erase(m: Member) {
+    try {
+      await post(`/members/${m.id}/erase`, {});
+      setErasing(null);
+      setNotice("Personal data removed. Invoices and payments keep amounts and dates only.");
+      load();
     } catch (e) {
       setError(errorText(e));
     }
@@ -71,7 +104,7 @@ export default function MembersPage() {
           <form onSubmit={create} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Name"><Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="Mobile"><Input required type="tel" inputMode="tel" value={form.mobile_number} onChange={(e) => setForm({ ...form, mobile_number: e.target.value })} placeholder="98765 43210" /></Field>
-            <Field label="Email (optional)"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+            <Field label="Email (optional)"><Input type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
             <Field label="Address"><Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
             <Field label="Emergency contact"><Input value={form.emergency_contact} onChange={(e) => setForm({ ...form, emergency_contact: e.target.value })} /></Field>
             <Field label="Join date"><Input type="date" required value={form.join_date} onChange={(e) => setForm({ ...form, join_date: e.target.value })} /></Field>
@@ -107,7 +140,18 @@ export default function MembersPage() {
             <div className="font-bold">{qr.name}</div>
             <p className="text-sm text-muted">Print this or send it to the member. Scanning it at the desk checks them in.</p>
           </div>
+          {canEdit ? <Button variant="ghost" onClick={rotateQr} title="Lost card or a shared screenshot"><RefreshCw size={16} />New code</Button> : null}
           <Button variant="ghost" onClick={() => setQr(null)}><X size={16} />Close</Button>
+        </Card>
+      ) : null}
+      {erasing ? (
+        <Card className="mb-4 border-red-300 p-4">
+          <div className="font-bold">Delete {erasing.name}&apos;s personal data?</div>
+          <p className="mt-1 text-sm text-muted">This can&apos;t be undone. Name, contact details, food and workout logs, the login and the QR code are removed. Invoices and payments stay with amounts and dates only, because accounts must be kept for tax. Download the data first if the member asked for a copy.</p>
+          <div className="mt-3 flex gap-2">
+            <Button variant="danger" onClick={() => erase(erasing)}><Trash2 size={15} />Delete permanently</Button>
+            <Button variant="ghost" onClick={() => setErasing(null)}>{t("cancel")}</Button>
+          </div>
         </Card>
       ) : null}
       {loginFor ? <LoginPanel member={loginFor} onDone={(msg) => { setLoginFor(null); if (msg) setNotice(msg); load(); }} onError={setError} /> : null}
@@ -118,12 +162,21 @@ export default function MembersPage() {
               <td className="p-3 font-semibold">{m.name}<div className="text-xs font-normal text-muted">{m.email}</div></td>
               <td className="p-3">{m.mobile_number}</td>
               <td className="p-3">{m.join_date}</td>
-              <td className="p-3"><Badge tone={m.status === "active" ? "good" : m.status === "inactive" ? "warn" : "neutral"}>{m.status}</Badge></td>
+              <td className="p-3">
+                {m.erased_at ? <Badge tone="neutral">data deleted</Badge> : <Badge tone={m.status === "active" ? "good" : m.status === "inactive" ? "warn" : "neutral"}>{m.status}</Badge>}
+                {m.erasure_requested_at && !m.erased_at ? <div className="mt-1"><Badge tone="bad">asked to delete data</Badge></div> : null}
+              </td>
               <td className="p-3">{m.has_login ? <Badge tone={m.login_active ? "good" : "warn"}>{m.login_active ? "On" : "Off"}</Badge> : <span className="text-xs text-muted">None</span>}</td>
               <td className="p-3">
                 <div className="flex justify-end gap-1">
-                  <Button variant="ghost" className="h-8 px-2" onClick={() => showQr(m)} aria-label={`QR for ${m.name}`}><QrCode size={15} /></Button>
-                  {canEdit && m.status !== "archived" ? (
+                  {m.erased_at ? null : <Button variant="ghost" className="h-8 px-2" onClick={() => showQr(m)} aria-label={`QR for ${m.name}`}><QrCode size={15} /></Button>}
+                  {isOwner && !m.erased_at ? (
+                    <>
+                      <Button variant="ghost" className="h-8 px-2" onClick={() => exportData(m)} aria-label={`Download ${m.name}'s data`} title="Download all data (DPDP)"><Download size={15} /></Button>
+                      <Button variant="ghost" className="h-8 px-2 text-red-700" onClick={() => setErasing(m)} aria-label={`Delete ${m.name}'s personal data`} title="Delete personal data (DPDP)"><Trash2 size={15} /></Button>
+                    </>
+                  ) : null}
+                  {canEdit && m.status !== "archived" && !m.erased_at ? (
                     <>
                       <Button variant="ghost" className="h-8 px-2" onClick={() => setLoginFor(m)} aria-label={`App login for ${m.name}`}><KeyRound size={15} /></Button>
                       <Button variant="ghost" className="h-8 px-2 text-xs" onClick={async () => { await patch(`/members/${m.id}`, { status: m.status === "active" ? "inactive" : "active" }).catch((e) => setError(errorText(e))); load(); }}>
@@ -190,7 +243,7 @@ function LoginPanel({ member, onDone, onError }: { member: Member; onDone: (noti
             run(() => post(`/members/${member.id}/login`, { email, password }), `${member.name} can now sign in as ${email}.`);
           }}
         >
-          <Field label="Login email" className="min-w-56 flex-1"><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Login email" className="min-w-56 flex-1"><Input type="email" autoComplete="off" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           <Field label="First password (8+ characters)" className="min-w-56 flex-1">
             <Input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>

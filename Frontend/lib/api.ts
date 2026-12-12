@@ -80,6 +80,23 @@ export async function apiBlobUrl(path: string): Promise<string> {
   return URL.createObjectURL(await response.blob());
 }
 
+/** Saves a file the API serves (CSV export, JSON data export) under the given name. */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const url = await apiBlobUrl(path);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** No-session calls (forgot / reset password, the website's demo form). */
+export async function publicPost<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, { method: "POST", credentials: "include", headers: headers(), body: JSON.stringify(body) });
+  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, await response.text()));
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
 /** Signs in; the API answers with httpOnly cookies and no tokens in the body. */
 export async function login(email: string, password: string): Promise<void> {
   const response = await fetch(`${API_BASE}/auth/login`, { method: "POST", credentials: "include", headers: headers(), body: JSON.stringify({ email, password }) });

@@ -103,8 +103,8 @@ export default function StrengthPage() {
         {progress?.exercises.map((ex) => <ExerciseCard key={ex.exercise_id} ex={ex} muscleName={muscleName} />)}
       </div>
       <p className="mt-3 text-xs text-muted">
-        Strength = estimated one-rep max (e1RM) = weight × (1 + reps ÷ 30), the best set of each week; sets above 12 reps count as 12. Weekly gain = (latest − first) ÷ weeks
-        between them. A muscle counts its main exercises fully and exercises it helps in (bench press for triceps) at half weight.
+        Strength = estimated one-rep max (e1RM) = load × (1 + reps ÷ 30), the best set of each week; sets above 12 reps count as 12. Load = the weight, plus body weight for
+        pull-ups, dips and push-ups. Weekly gain = the slope of a best-fit line through all the weekly bests, so one very good or bad week doesn&apos;t swing it. A muscle counts its main exercises fully and exercises it helps in (bench press for triceps) at half weight.
       </p>
 
       <h2 className="mb-3 mt-6 text-lg font-bold text-ink">{t("strength.recent")}</h2>
@@ -114,7 +114,7 @@ export default function StrengthPage() {
             <tr key={s.id} className="border-t border-border">
               <td className="p-3">{s.performed_on}</td>
               <td className="p-3 font-semibold">{s.exercise_name} <span className="text-xs font-normal text-muted">{muscleName(s.primary_muscle)}</span></td>
-              <td className="p-3">{kg(s.weight_kg)}</td>
+              <td className="p-3">{kg(s.weight_kg)}{num(s.load_kg) !== num(s.weight_kg) ? <div className="text-xs text-muted">load {kg(s.load_kg)}</div> : null}</td>
               <td className="p-3">{s.reps}</td>
               <td className="p-3">{kg(s.e1rm_kg)}</td>
               <td className="p-3 text-right">

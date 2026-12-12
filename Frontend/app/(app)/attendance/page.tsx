@@ -65,10 +65,10 @@ export default function AttendancePage() {
             <div className="mt-4 rounded-md border border-border p-3">
               <div className="text-lg font-bold">{result.member_name}</div>
               <div className="mt-1 flex items-center gap-2 text-sm">
-                <Badge tone={result.membership_status === "active" ? "good" : "bad"}>{result.membership_status === "active" ? "Membership active" : result.membership_status === "expired" ? "Membership expired" : "No membership"}</Badge>
+                <Badge tone={result.membership_status === "active" ? "good" : "bad"}>{STATUS_TEXT[result.membership_status]}</Badge>
                 {result.expiry_date ? <span className="text-muted">until {result.expiry_date}</span> : null}
               </div>
-              {result.membership_status !== "active" ? <p className="mt-2 text-sm font-semibold text-red-700">Ask for renewal before the workout.</p> : null}
+              {result.membership_status !== "active" ? <p className="mt-2 text-sm font-semibold text-red-700">{result.membership_status === "frozen" ? "Membership is on hold. Unfreeze it in Memberships if they're back." : result.membership_status === "not_started" ? "Their plan hasn't started yet." : "Ask for renewal before the workout."}</p> : null}
             </div>
           ) : null}
         </Card>
@@ -78,7 +78,7 @@ export default function AttendancePage() {
               <tr key={r.id} className="border-t border-border">
                 <td className="p-3 font-semibold">{names[r.member_id] ?? r.member_id.slice(0, 8)}</td>
                 <td className="p-3">{new Date(r.check_in_time).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}</td>
-                <td className="p-3">{r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString("en-IN", { timeStyle: "short" }) : "—"}</td>
+                <td className="p-3">{r.auto_closed ? <span className="text-xs text-muted" title="Not checked out; closed at the end of the day">no check-out</span> : r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString("en-IN", { timeStyle: "short" }) : "—"}</td>
                 <td className="p-3">{r.duration_minutes ?? "—"}</td>
                 <td className="p-3 text-right">{r.check_out_time ? null : <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => checkOut(r.id)}><LogOut size={14} />Check out</Button>}</td>
               </tr>
@@ -89,3 +89,11 @@ export default function AttendancePage() {
     </section>
   );
 }
+
+const STATUS_TEXT: Record<CheckInResult["membership_status"], string> = {
+  active: "Membership active",
+  expired: "Membership expired",
+  none: "No membership",
+  frozen: "Membership frozen",
+  not_started: "Plan not started yet",
+};

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { api, patch } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { UserPlus } from "lucide-react";
+import { api, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import type { AuditEntry, Gym, Subscription, Tier } from "@/lib/types";
+import type { AuditEntry, Gym, StaffUser, Subscription, Tier } from "@/lib/types";
 import { Badge, Button, Card, ErrorBox, Field, Input, Notice, PageHeader, Select, Table, errorText } from "@/components/ui";
 
 const FEATURE_LABELS: Record<string, string> = {
@@ -43,8 +44,11 @@ export default function SettingsPage() {
     event.preventDefault();
     if (!gym) return;
     try {
-      const { name, mobile, address, city, timezone, language, upi_id } = gym;
-      setGym(await patch<Gym>("/gyms/me", { name, mobile, address, city, timezone, language, upi_id: upi_id || null }));
+      const { name, mobile, address, city, timezone, language, upi_id, gstin, gst_rate, prices_include_gst, block_expired_checkin } = gym;
+      setGym(await patch<Gym>("/gyms/me", {
+        name, mobile, address, city, timezone, language, upi_id: upi_id || null,
+        gstin: gstin ? gstin.trim().toUpperCase() : null, gst_rate, prices_include_gst, block_expired_checkin
+      }));
       setNotice("Saved.");
       reload();
     } catch (e) {
@@ -67,9 +71,29 @@ export default function SettingsPage() {
           <Field label="Timezone"><Select value={gym.timezone} onChange={(e) => setGym({ ...gym, timezone: e.target.value })}>{ZONES.map((z) => <option key={z}>{z}</option>)}</Select></Field>
           <Field label="Default language"><Select value={gym.language} onChange={(e) => setGym({ ...gym, language: e.target.value as "en" | "hi" })}><option value="en">English</option><option value="hi">हिंदी (Hindi)</option></Select></Field>
           <Field label="UPI id for payments (e.g. yourgym@okaxis)"><Input value={gym.upi_id ?? ""} onChange={(e) => setGym({ ...gym, upi_id: e.target.value })} /></Field>
+          <Field label="GSTIN (leave empty if not registered)">
+            <Input value={gym.gstin ?? ""} maxLength={15} placeholder="09ABCDE1234F1Z5" onChange={(e) => setGym({ ...gym, gstin: e.target.value })} />
+          </Field>
+          {gym.gstin ? (
+            <>
+              <Field label="GST rate (%)"><Input type="number" min={0} max={28} step="0.01" value={gym.gst_rate} onChange={(e) => setGym({ ...gym, gst_rate: e.target.value })} /></Field>
+              <Field label="Plan prices">
+                <Select value={gym.prices_include_gst ? "incl" : "excl"} onChange={(e) => setGym({ ...gym, prices_include_gst: e.target.value === "incl" })}>
+                  <option value="incl">Include GST (₹999 = ₹846.61 + GST)</option>
+                  <option value="excl">GST added on top (₹999 + GST)</option>
+                </Select>
+              </Field>
+            </>
+          ) : null}
+          <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
+            <input type="checkbox" checked={gym.block_expired_checkin} onChange={(e) => setGym({ ...gym, block_expired_checkin: e.target.checked })} />
+            Refuse check-in when a membership has expired or is frozen (otherwise the desk sees a warning)
+          </label>
           <div className="flex items-end"><Button type="submit">{t("save")}</Button></div>
         </form>
       </Card>
+      <StaffLogins limit={sub?.staff_limit ?? null} onError={setError} onNotice={setNotice} />
+
       <h2 className="mb-3 mt-6 text-lg font-bold">Plan</h2>
       {sub ? (
         <Card className="mb-3 p-4">
@@ -122,5 +146,85 @@ export default function SettingsPage() {
         </Table>
       </Card>
     </section>
+  );
+}
+
+const blankStaff = { name: "", email: "", password: "", role: "receptionist" };
+
+/** Receptionist and trainer logins. Switching one off or setting a new password signs that person out at once. */
+function StaffLogins({ limit, onError, onNotice }: { limit: number | null; onError: (m: string) => void; onNotice: (m: string) => void }) {
+  const [staff, setStaff] = useState<StaffUser[]>([]);
+  const [form, setForm] = useState<typeof blankStaff | null>(null);
+  const [resetFor, setResetFor] = useState<StaffUser | null>(null);
+  const [password, setPassword] = useState("");
+  const load = useCallback(() => api<StaffUser[]>("/users").then((u) => setStaff(u.filter((x) => x.role.name !== "gym_owner"))).catch((e) => onError(errorText(e))), [onError]);
+  useEffect(() => { load(); }, [load]);
+
+  async function run(action: () => Promise<unknown>, message: string): Promise<boolean> {
+    try {
+      await action();
+      onNotice(message);
+      load();
+      return true;
+    } catch (e) {
+      onError(errorText(e));
+      return false;
+    }
+  }
+
+  const active = staff.filter((s) => s.is_active).length;
+  return (
+    <>
+      <div className="mb-3 mt-6 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold">Staff logins</h2>
+          <p className="text-sm text-muted">{active} active{limit === null ? "" : ` of ${limit} on your plan`}. When someone leaves, switch their login off: they are signed out at once.</p>
+        </div>
+        <Button variant="ghost" onClick={() => setForm(form ? null : { ...blankStaff })}><UserPlus size={16} />Add staff</Button>
+      </div>
+      {form ? (
+        <Card className="mb-3 p-4">
+          <form
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+            onSubmit={(e) => { e.preventDefault(); run(() => post("/users", form), `${form.name} can now sign in as ${form.email}.`).then((ok) => ok && setForm(null)); }}
+          >
+            <Field label="Name"><Input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="Login email"><Input required type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+            <Field label="First password"><Input required type="password" minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+            <Field label="Role"><Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="receptionist">Front desk</option><option value="trainer">Trainer</option></Select></Field>
+            <Button type="submit">Create login</Button>
+          </form>
+        </Card>
+      ) : null}
+      {resetFor ? (
+        <Card className="mb-3 flex flex-wrap items-end gap-2 p-4">
+          <Field label={`New password for ${resetFor.name}`} className="min-w-56 flex-1"><Input type="password" minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          <Button disabled={password.length < 8} onClick={() => run(() => patch(`/users/${resetFor.id}`, { password }), `New password set for ${resetFor.name}. Tell them in person.`).then((ok) => { if (ok) { setResetFor(null); setPassword(""); } })}>Set password</Button>
+          <Button variant="ghost" onClick={() => setResetFor(null)}>Cancel</Button>
+        </Card>
+      ) : null}
+      <Card className="overflow-hidden">
+        <Table head={["Name", "Email", "Role", "Login", ""]} minWidth={720}>
+          {staff.map((s) => (
+            <tr key={s.id} className="border-t border-border">
+              <td className="p-3 font-semibold">{s.name}</td>
+              <td className="p-3 text-xs">{s.email}</td>
+              <td className="p-3">
+                <Select className="h-8 w-32" value={s.role.name} aria-label={`Role for ${s.name}`} onChange={(e) => run(() => patch(`/users/${s.id}`, { role: e.target.value }), `${s.name} is now ${e.target.value === "trainer" ? "a trainer" : "front desk"}.`)}>
+                  <option value="receptionist">Front desk</option><option value="trainer">Trainer</option>
+                </Select>
+              </td>
+              <td className="p-3"><Badge tone={s.is_active ? "good" : "warn"}>{s.is_active ? "On" : "Off"}</Badge></td>
+              <td className="p-3 text-right">
+                <Button variant="ghost" className="mr-1 h-8 px-2 text-xs" onClick={() => setResetFor(s)}>New password</Button>
+                <Button variant={s.is_active ? "danger" : "ghost"} className="h-8 px-2 text-xs" onClick={() => run(() => patch(`/users/${s.id}`, { is_active: !s.is_active }), s.is_active ? `${s.name} is signed out and can't sign in.` : `${s.name} can sign in again.`)}>
+                  {s.is_active ? "Switch off" : "Switch on"}
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+    </>
   );
 }

@@ -9,7 +9,21 @@ export type GymBrief = { id: string; name: string; timezone: string; language: "
 
 export type User = { id: string; gym_id: string | null; name: string; email: string; is_active: boolean; role: { id: string; name: Role }; gym: GymBrief | null };
 
-export type Gym = GymBrief & { owner_name: string; email: string; mobile: string; address: string | null; city: string | null; status: string; upi_id: string | null; subscription_valid_until: string | null };
+export type Gym = GymBrief & {
+  owner_name: string;
+  email: string;
+  mobile: string;
+  address: string | null;
+  city: string | null;
+  status: string;
+  upi_id: string | null;
+  subscription_valid_until: string | null;
+  gstin: string | null;
+  gst_rate: Dec;
+  prices_include_gst: boolean;
+  block_expired_checkin: boolean;
+};
+export type StaffUser = User;
 export type GymStats = Gym & { member_count: number; active_memberships: number };
 export type Tier = { code: string; name: string; price_inr_per_month: number; member_limit: number | null; staff_limit: number | null; features: string[] };
 export type Subscription = {
@@ -25,7 +39,7 @@ export type Subscription = {
   features: string[];
   pay_links: Record<string, string>;
 };
-export type SubscriptionPayment = { id: string; gym_id: string; tier: string; months: number; amount: Dec; paid_on: string; reference: string | null; valid_until: string };
+export type SubscriptionPayment = { id: string; gym_id: string; tier: string; months: number; amount: Dec; paid_on: string; reference: string | null; valid_until: string; credit_days: number };
 export type AuditEntry = { id: string; action: string; entity_type: string; entity_id: string | null; detail: string | null; actor_name: string | null; created_at: string | null };
 
 export type DashboardSummary = {
@@ -55,13 +69,29 @@ export type Member = {
   body_weight_kg: Dec | null;
   has_login: boolean;
   login_active: boolean | null;
+  erasure_requested_at: string | null;
+  erased_at: string | null;
 };
 
 export type Plan = { id: string; name: string; duration_months: number; price: Dec; is_active: boolean };
-export type Membership = { id: string; member_id: string; plan_id: string; start_date: string; expiry_date: string; status: string; member_name: string; plan_name: string; days_left: number };
+export type Membership = {
+  id: string;
+  member_id: string;
+  plan_id: string;
+  start_date: string;
+  expiry_date: string;
+  status: "active" | "expired" | "cancelled";
+  member_name: string;
+  plan_name: string;
+  days_left: number;
+  frozen_from: string | null;
+  frozen_until: string | null;
+  cancelled_on: string | null;
+  cancel_reason: string | null;
+};
 
-export type CheckInResult = { id: string; member_id: string; check_in_time: string; member_name: string; membership_status: "active" | "expired" | "none"; expiry_date: string | null };
-export type Attendance = { id: string; member_id: string; check_in_time: string; check_out_time: string | null; duration_minutes: number | null; source_type: string };
+export type CheckInResult = { id: string; member_id: string; check_in_time: string; member_name: string; membership_status: "active" | "expired" | "none" | "frozen" | "not_started"; expiry_date: string | null };
+export type Attendance = { id: string; member_id: string; check_in_time: string; check_out_time: string | null; duration_minutes: number | null; source_type: string; auto_closed: boolean };
 
 export type Payment = {
   id: string;
@@ -75,9 +105,31 @@ export type Payment = {
   payment_method: string;
   reference: string | null;
   note: string | null;
+  status: "ok" | "void";
+  void_reason: string | null;
+  refunded: boolean;
+  voided_at: string | null;
 };
 
-export type Invoice = { id: string; member_id: string; membership_id: string | null; invoice_number: string; issued_on: string | null; amount: Dec; due_amount: Dec; status: "pending" | "partial" | "paid"; member_name: string };
+export type Invoice = {
+  id: string;
+  member_id: string;
+  membership_id: string | null;
+  invoice_number: string;
+  issued_on: string | null;
+  amount: Dec;
+  due_amount: Dec;
+  status: "pending" | "partial" | "paid" | "void" | "cancelled";
+  member_name: string;
+  gst_rate: Dec | null;
+  taxable_amount: Dec | null;
+  tax_amount: Dec | null;
+  description: string | null;
+};
+export type InvoiceParty = { name: string; address: string | null; city?: string | null; mobile?: string | null; mobile_number?: string | null; email?: string | null; gstin?: string | null };
+export type InvoiceDetail = Invoice & { gym: InvoiceParty; member: InvoiceParty; line: string; sac: string; cgst: Dec | null; sgst: Dec | null; payments: Payment[] };
+export type Lead = { id: string; name: string; gym_name: string; city: string; phone: string; email: string | null; members: number | null; message: string | null; status: "new" | "contacted" | "won" | "lost"; created_at: string };
+export type MyNotification = { id: string; notification_type: string; title: string; message: string; created_at: string | null; read_at: string | null };
 
 export type Notification = {
   id: string;
@@ -113,7 +165,7 @@ export type NutritionDay = { member_id: string; log_date: string; target_kcal: n
 export type TrendDay = { log_date: string; kcal: Dec; protein_g: Dec };
 
 export type Exercise = { id: string; gym_id: string | null; name: string; name_hi: string | null; primary_muscle: string; secondary_muscles: string[]; equipment: string };
-export type WorkoutSet = { id: string; exercise_id: string; exercise_name: string; primary_muscle: string; performed_on: string; weight_kg: Dec; reps: number; e1rm_kg: Dec };
+export type WorkoutSet = { id: string; exercise_id: string; exercise_name: string; primary_muscle: string; performed_on: string; weight_kg: Dec; load_kg: Dec | null; reps: number; e1rm_kg: Dec };
 export type ExerciseWeek = { week_start: string; best_e1rm_kg: Dec; top_weight_kg: Dec; volume_kg: Dec; sets: number; change_kg: Dec | null; change_pct: Dec | null };
 export type ExerciseProgress = {
   exercise_id: string;

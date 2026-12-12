@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { HandCoins, Link2, Plus, X } from "lucide-react";
+import Link from "next/link";
+import { Ban, HandCoins, Link2, Plus, Printer, X } from "lucide-react";
 import { api, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import type { Invoice, Member, Payment } from "@/lib/types";
 import { inr, num } from "@/lib/types";
 import { Badge, Button, Card, ErrorBox, Field, Input, Notice, PageHeader, Select, Table, errorText } from "@/components/ui";
@@ -13,9 +15,12 @@ const blank = () => ({ member_id: "", invoice_id: "", amount: "", paid_amount: "
 
 export default function PaymentsPage() {
   const { t } = useI18n();
+  const { user } = useSession();
+  const isOwner = user?.role.name === "gym_owner";
   const [payments, setPayments] = useState<Payment[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [settling, setSettling] = useState<Payment | null>(null);
+  const [voiding, setVoiding] = useState<Payment | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [duesOnly, setDuesOnly] = useState(false);
   const [form, setForm] = useState(blank());
@@ -41,12 +46,15 @@ export default function PaymentsPage() {
     }).catch(() => undefined);
   }, []);
 
-  const due = num(form.amount) - num(form.paid_amount);
+  const invoice = invoices.find((i) => i.id === form.invoice_id);
+  const due = invoice ? num(invoice.due_amount) - num(form.amount) : num(form.amount) - num(form.paid_amount);
 
   async function record(event: React.FormEvent) {
     event.preventDefault();
     try {
-      await post("/payments", { ...form, invoice_id: form.invoice_id || null, reference: form.reference || null, note: form.note || null, paid_amount: form.paid_amount || form.amount });
+      // Against an invoice the whole entry is what was paid now; the rest stays due on the invoice.
+      const paid = invoice ? form.amount : form.paid_amount || form.amount;
+      await post("/payments", { ...form, invoice_id: form.invoice_id || null, reference: form.reference || null, note: form.note || null, paid_amount: paid });
       setNotice("Payment recorded.");
       setForm({ ...blank(), member_id: form.member_id });
       load();
@@ -81,8 +89,12 @@ export default function PaymentsPage() {
       <Card className="mb-4 p-4">
         <form onSubmit={record} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
           <Field label={t("member")}><Select value={form.member_id} onChange={(e) => setForm({ ...form, member_id: e.target.value, invoice_id: "" })}>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select></Field>
-          <Field label="Amount (₹)"><Input required type="number" min={0} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
-          <Field label="Paid now (₹)"><Input type="number" min={0} step="0.01" placeholder="Full amount" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} /></Field>
+          <Field label={invoice ? "Paid now (₹)" : "Amount (₹)"}>
+            <Input required type="number" min={0} max={invoice ? num(invoice.due_amount) : undefined} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+          </Field>
+          {invoice ? null : (
+            <Field label="Paid now (₹)"><Input type="number" min={0} step="0.01" placeholder="Full amount" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} /></Field>
+          )}
           <Field label="Method">
             <Select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })}>
               <option value="upi">UPI</option><option value="cash">Cash</option><option value="card">Card</option><option value="bank">Bank transfer</option>
@@ -91,9 +103,9 @@ export default function PaymentsPage() {
           <Field label="UPI / receipt reference"><Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Optional, stops duplicates" /></Field>
           <Field label={t("date")}><Input type="date" value={form.payment_date} onChange={(e) => setForm({ ...form, payment_date: e.target.value })} /></Field>
           {form.invoice_id ? (
-            <div className="text-xs font-semibold text-brand">For invoice {invoices.find((i) => i.id === form.invoice_id)?.invoice_number} <button type="button" className="ml-1 underline" onClick={() => setForm({ ...form, invoice_id: "" })}>remove</button></div>
+            <div className="text-xs font-semibold text-brand">For invoice {invoice?.invoice_number} ({inr(invoice?.due_amount)} due) <button type="button" className="ml-1 underline" onClick={() => setForm({ ...form, invoice_id: "" })}>remove</button></div>
           ) : null}
-          <div className="text-sm font-semibold">{form.paid_amount && due > 0 ? <span className="text-red-700">Due after this: {inr(due)}</span> : <span className="text-muted">No due</span>}</div>
+          <div className="text-sm font-semibold">{(invoice || form.paid_amount) && due > 0 ? <span className="text-red-700">Due after this: {inr(due)}</span> : <span className="text-muted">No due</span>}</div>
           <div className="flex gap-2">
             <Button type="submit" disabled={!form.member_id || !form.amount}><Plus size={16} />Record</Button>
             <Button type="button" variant="ghost" disabled={!form.member_id || !(num(form.amount) > 0)} onClick={() => makeUpiLink(form.member_id, form.amount)}><Link2 size={16} />UPI link</Button>
@@ -109,6 +121,7 @@ export default function PaymentsPage() {
           </div>
         ) : null}
       </Card>
+      {voiding ? <VoidPayment payment={voiding} name={names[voiding.member_id]?.name ?? ""} onDone={(msg) => { setVoiding(null); if (msg) setNotice(msg); load(); }} onError={setError} /> : null}
       {settling ? <SettleDue payment={settling} name={names[settling.member_id]?.name ?? ""} onDone={(msg) => { setSettling(null); if (msg) setNotice(msg); load(); }} onError={setError} /> : null}
       {invoices.length ? (
         <>
@@ -124,9 +137,12 @@ export default function PaymentsPage() {
                   <td className="p-3 font-semibold text-red-700">{inr(i.due_amount)}</td>
                   <td className="p-3"><Badge tone={i.status === "partial" ? "warn" : "neutral"}>{i.status}</Badge></td>
                   <td className="p-3 text-right">
-                    <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => { setForm({ ...blank(), member_id: i.member_id, invoice_id: i.id, amount: String(num(i.due_amount)) }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                      Record payment
-                    </Button>
+                    <div className="flex justify-end gap-1">
+                      <Link href={`/invoices/${i.id}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs font-semibold hover:bg-slate-50"><Printer size={14} />Print</Link>
+                      <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => { setForm({ ...blank(), member_id: i.member_id, invoice_id: i.id, amount: String(num(i.due_amount)) }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                        Record payment
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -140,24 +156,37 @@ export default function PaymentsPage() {
       </div>
       <Card className="overflow-hidden">
         <Table head={[t("date"), t("member"), "Method", "Amount", "Paid", "Due", ""]} minWidth={760}>
-          {payments.map((p) => (
-            <tr key={p.id} className="border-t border-border">
-              <td className="p-3">{p.payment_date}</td>
-              <td className="p-3 font-semibold">{names[p.member_id]?.name ?? "—"}</td>
-              <td className="p-3"><Badge>{p.payment_method.toUpperCase()}</Badge></td>
-              <td className="p-3">{inr(p.amount)}</td>
-              <td className="p-3 text-brand">{inr(p.paid_amount)}</td>
-              <td className="p-3 font-semibold text-red-700">{num(p.due_amount) > 0 ? inr(p.due_amount) : "—"}</td>
-              <td className="p-3 text-right">
-                {num(p.due_amount) > 0 ? (
+          {payments.map((p) => {
+            const isVoid = p.status === "void";
+            return (
+              <tr key={p.id} className={`border-t border-border ${isVoid ? "text-muted line-through decoration-slate-300" : ""}`}>
+                <td className="p-3">{p.payment_date}</td>
+                <td className="p-3 font-semibold">{names[p.member_id]?.name ?? "—"}</td>
+                <td className="p-3">
+                  <Badge>{p.payment_method.toUpperCase()}</Badge>
+                  {isVoid ? <span className="ml-1 no-underline"><Badge tone="bad">{p.refunded ? "Refunded" : "Voided"}</Badge></span> : null}
+                  {p.invoice_id ? <Link href={`/invoices/${p.invoice_id}`} className="ml-1 text-xs text-brand underline">invoice</Link> : null}
+                </td>
+                <td className="p-3">{inr(p.amount)}</td>
+                <td className="p-3 text-brand">{inr(p.paid_amount)}</td>
+                <td className="p-3 font-semibold text-red-700">{num(p.due_amount) > 0 ? inr(p.due_amount) : "—"}</td>
+                <td className="p-3 text-right">
                   <div className="flex justify-end gap-1">
-                    <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => makeUpiLink(p.member_id, p.due_amount)}>Ask for due</Button>
-                    <Button className="h-8 px-2 text-xs" onClick={() => setSettling(p)}><HandCoins size={14} />Collect due</Button>
+                    {!isVoid && num(p.due_amount) > 0 ? (
+                      <>
+                        <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => makeUpiLink(p.member_id, p.due_amount)}>Ask for due</Button>
+                        <Button className="h-8 px-2 text-xs" onClick={() => setSettling(p)}><HandCoins size={14} />Collect due</Button>
+                      </>
+                    ) : p.settles_payment_id ? <span className="self-center text-xs text-muted">Due collected</span> : null}
+                    {isOwner && !isVoid ? (
+                      <Button variant="danger" className="h-8 px-2 text-xs" onClick={() => setVoiding(p)} aria-label="Void or refund"><Ban size={14} /></Button>
+                    ) : null}
                   </div>
-                ) : p.settles_payment_id ? <span className="text-xs text-muted">Due collected</span> : null}
-              </td>
-            </tr>
-          ))}
+                  {isVoid && p.void_reason ? <div className="mt-1 text-xs no-underline">{p.void_reason}</div> : null}
+                </td>
+              </tr>
+            );
+          })}
         </Table>
       </Card>
     </section>
@@ -195,6 +224,39 @@ function SettleDue({ payment, name, onDone, onError }: { payment: Payment; name:
         <Field label="UPI / receipt reference"><Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Optional" /></Field>
         <Field label="Date"><Input type="date" value={form.payment_date} onChange={(e) => setForm({ ...form, payment_date: e.target.value })} /></Field>
         <Button type="submit"><HandCoins size={16} />Record</Button>
+      </form>
+    </Card>
+  );
+}
+
+/** Owner only: a payment entered by mistake, or money given back. It stays in the list, struck out. */
+function VoidPayment({ payment, name, onDone, onError }: { payment: Payment; name: string; onDone: (notice?: string) => void; onError: (m: string) => void }) {
+  const [reason, setReason] = useState("");
+  const [refunded, setRefunded] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      await post(`/payments/${payment.id}/void`, { reason, refunded });
+      onDone(`${inr(payment.paid_amount)} from ${name} ${refunded ? "marked refunded" : "voided"}. It no longer counts in revenue${payment.invoice_id ? " and is due again on the invoice" : ""}.`);
+    } catch (e) {
+      onError(errorText(e));
+    }
+  }
+
+  return (
+    <Card className="mb-4 border-red-200 p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="font-bold">Void {inr(payment.paid_amount)} from {name} ({payment.payment_date})</div>
+        <Button variant="ghost" onClick={() => onDone()}><X size={16} />Close</Button>
+      </div>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+        <Field label="Reason (kept in the activity log)"><Input required minLength={2} maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Typed the wrong amount / money returned to member" /></Field>
+        <label className="flex h-10 items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={refunded} onChange={(e) => setRefunded(e.target.checked)} />
+          Money was given back
+        </label>
+        <Button type="submit" variant="danger"><Ban size={16} />{refunded ? "Mark refunded" : "Void payment"}</Button>
       </form>
     </Card>
   );
