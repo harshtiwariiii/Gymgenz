@@ -1,7 +1,8 @@
-from datetime import datetime, date
 import uuid
+from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -16,6 +17,8 @@ class TimestampMixin:
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+# --- Tenants, users, roles -------------------------------------------------
+
 class Gym(Base, TimestampMixin):
     __tablename__ = "gyms"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -24,7 +27,12 @@ class Gym(Base, TimestampMixin):
     email: Mapped[str] = mapped_column(String(180), unique=True, nullable=False)
     mobile: Mapped[str] = mapped_column(String(30), nullable=False)
     address: Mapped[str | None] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(30), default="active")
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata", server_default="Asia/Kolkata")
+    language: Mapped[str] = mapped_column(String(8), default="en", server_default="en")
+    upi_id: Mapped[str | None] = mapped_column(String(80))
+    subscription_tier: Mapped[str] = mapped_column(String(20), default="free", server_default="free")
 
 
 class Role(Base):
@@ -44,14 +52,16 @@ class User(Base, TimestampMixin):
     password_hash: Mapped[str] = mapped_column(String(220), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     gym = relationship("Gym")
-    role = relationship("Role")
+    role = relationship("Role", lazy="joined")
 
+
+# --- Members and memberships ----------------------------------------------
 
 class Member(Base, TimestampMixin):
     __tablename__ = "members"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
-    user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True, unique=True)
     name: Mapped[str] = mapped_column(String(140), nullable=False, index=True)
     mobile_number: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
     email: Mapped[str | None] = mapped_column(String(180), index=True)
@@ -60,6 +70,9 @@ class Member(Base, TimestampMixin):
     join_date: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="active", index=True)
     qr_token: Mapped[str] = mapped_column(String(80), unique=True, default=new_id)
+    whatsapp_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    daily_kcal_target: Mapped[int | None] = mapped_column(Integer)
+    body_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
     gym = relationship("Gym")
     user = relationship("User")
 
@@ -70,7 +83,7 @@ class MembershipPlan(Base, TimestampMixin):
     gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     duration_months: Mapped[int] = mapped_column(Integer, nullable=False)
-    price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -87,6 +100,8 @@ class Membership(Base, TimestampMixin):
     plan = relationship("MembershipPlan")
 
 
+# --- Attendance --------------------------------------------------------------
+
 class AttendanceRecord(Base, TimestampMixin):
     __tablename__ = "attendance_records"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -99,14 +114,16 @@ class AttendanceRecord(Base, TimestampMixin):
     member = relationship("Member")
 
 
+# --- Money -------------------------------------------------------------------
+
 class Invoice(Base, TimestampMixin):
     __tablename__ = "invoices"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
     member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
     invoice_number: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
-    amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    due_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    due_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="pending")
 
 
@@ -116,15 +133,19 @@ class Payment(Base, TimestampMixin):
     gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
     member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
     invoice_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("invoices.id"))
-    amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    paid_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    due_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    membership_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("memberships.id"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    paid_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    due_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     payment_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     payment_method: Mapped[str] = mapped_column(String(40), nullable=False)
+    reference: Mapped[str | None] = mapped_column(String(120), unique=True)
     note: Mapped[str | None] = mapped_column(Text)
     member = relationship("Member")
     invoice = relationship("Invoice")
 
+
+# --- Notifications and audit ----------------------------------------------
 
 class Notification(Base, TimestampMixin):
     __tablename__ = "notifications"
@@ -137,6 +158,9 @@ class Notification(Base, TimestampMixin):
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="pending")
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set by scheduled jobs so a re-run never creates the same reminder twice.
+    dedupe_key: Mapped[str | None] = mapped_column(String(160), unique=True)
+    member = relationship("Member")
 
 
 class AuditLog(Base):
@@ -150,7 +174,78 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# --- Nutrition: calorie tracker ---------------------------------------------
+
+class Food(Base, TimestampMixin):
+    """A food with nutrition per 100 g. gym_id NULL = the shared catalogue every gym sees."""
+
+    __tablename__ = "foods"
+    __table_args__ = (UniqueConstraint("gym_id", "name", name="uq_foods_gym_name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("gyms.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_hi: Mapped[str | None] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(40), default="other")
+    kcal_per_100g: Mapped[Decimal] = mapped_column(Numeric(7, 2), nullable=False)
+    protein_per_100g: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=0)
+    carbs_per_100g: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=0)
+    fat_per_100g: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=0)
+    serving_name: Mapped[str] = mapped_column(String(40), default="bowl")
+    serving_grams: Mapped[Decimal] = mapped_column(Numeric(7, 1), default=150)
+
+
+class FoodLog(Base, TimestampMixin):
+    """One eaten portion. Nutrition is stored as a snapshot so later catalogue edits
+    don't rewrite history."""
+
+    __tablename__ = "food_logs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
+    member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
+    food_id: Mapped[str] = mapped_column(String(36), ForeignKey("foods.id"), nullable=False)
+    log_date: Mapped[date] = mapped_column(Date, nullable=False)
+    meal: Mapped[str] = mapped_column(String(20), nullable=False, default="lunch")
+    grams: Mapped[Decimal] = mapped_column(Numeric(7, 1), nullable=False)
+    kcal: Mapped[Decimal] = mapped_column(Numeric(8, 1), nullable=False)
+    protein_g: Mapped[Decimal] = mapped_column(Numeric(7, 1), nullable=False)
+    carbs_g: Mapped[Decimal] = mapped_column(Numeric(7, 1), nullable=False)
+    fat_g: Mapped[Decimal] = mapped_column(Numeric(7, 1), nullable=False)
+    food = relationship("Food", lazy="joined")
+
+
+# --- Strength tracker --------------------------------------------------------
+
+class Exercise(Base, TimestampMixin):
+    """gym_id NULL = shared catalogue."""
+
+    __tablename__ = "exercises"
+    __table_args__ = (UniqueConstraint("gym_id", "name", name="uq_exercises_gym_name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("gyms.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_hi: Mapped[str | None] = mapped_column(String(120))
+    primary_muscle: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    equipment: Mapped[str] = mapped_column(String(30), default="barbell")
+
+
+class WorkoutSet(Base, TimestampMixin):
+    __tablename__ = "workout_sets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
+    member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
+    exercise_id: Mapped[str] = mapped_column(String(36), ForeignKey("exercises.id"), nullable=False)
+    performed_on: Mapped[date] = mapped_column(Date, nullable=False)
+    weight_kg: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+    reps: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Estimated one-rep max (Epley), stored so progress queries don't recompute it.
+    e1rm_kg: Mapped[Decimal] = mapped_column(Numeric(7, 2), nullable=False)
+    exercise = relationship("Exercise", lazy="joined")
+
+
 Index("ix_members_gym_search", Member.gym_id, Member.name, Member.mobile_number, Member.email)
 Index("ix_memberships_gym_expiry", Membership.gym_id, Membership.expiry_date, Membership.status)
 Index("ix_attendance_gym_checkin", AttendanceRecord.gym_id, AttendanceRecord.check_in_time)
 Index("ix_payments_gym_date", Payment.gym_id, Payment.payment_date)
+Index("ix_notifications_gym_member", Notification.gym_id, Notification.member_id)
+Index("ix_food_logs_gym_member_date", FoodLog.gym_id, FoodLog.member_id, FoodLog.log_date)
+Index("ix_workout_sets_gym_member_date", WorkoutSet.gym_id, WorkoutSet.member_id, WorkoutSet.performed_on)

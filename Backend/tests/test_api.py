@@ -1,76 +1,140 @@
-import os
-os.environ["DATABASE_URL"] = "sqlite:///./test_gymflow.db"
-os.environ["JWT_SECRET_KEY"] = "test-secret"
+"""Core flows: auth, dashboard, members, memberships, attendance, payments, RBAC."""
 
-from fastapi.testclient import TestClient
-
-from app import seed
-from app.core.database import Base, engine
-from app.main import app
+API = "/api/v1"
 
 
-def setup_module():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-    seed.run()
+def test_login_me_and_refresh(client, auth):
+    me = client.get(f"{API}/auth/me", headers=auth())
+    assert me.status_code == 200
+    assert me.json()["role"]["name"] == "gym_owner"
+    assert me.json()["gym"]["timezone"] == "Asia/Kolkata"
+    tokens = client.post(f"{API}/auth/login", json={"email": "owner@gymflow.example.com", "password": "password123"}).json()
+    refreshed = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert refreshed.status_code == 200
+    # An access token can't be used as a refresh token, and vice versa.
+    assert client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["access_token"]}).status_code == 401
+    assert client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {tokens['refresh_token']}"}).status_code == 401
 
 
-client = TestClient(app)
+def test_login_rate_limit(client):
+    for _ in range(5):
+        assert client.post(f"{API}/auth/login", json={"email": "owner@gymflow.example.com", "password": "wrong"}).status_code == 401
+    blocked = client.post(f"{API}/auth/login", json={"email": "owner@gymflow.example.com", "password": "password123"})
+    assert blocked.status_code == 429
 
 
-def token(email="owner@gymflow.example.com"):
-    response = client.post("/api/v1/auth/login", json={"email": email, "password": "password123"})
-    assert response.status_code == 200, response.text
-    return response.json()["access_token"]
-
-
-def headers(email="owner@gymflow.example.com"):
-    return {"Authorization": f"Bearer {token(email)}"}
-
-
-def test_login_and_me():
-    response = client.get("/api/v1/auth/me", headers=headers())
-    assert response.status_code == 200
-    assert response.json()["role"]["name"] == "gym_owner"
-
-
-def test_dashboard_summary():
-    response = client.get("/api/v1/dashboard/summary", headers=headers())
-    assert response.status_code == 200
-    body = response.json()
+def test_dashboard_summary(client, auth):
+    body = client.get(f"{API}/dashboard/summary", headers=auth()).json()
     assert body["total_members"] >= 3
-    assert "revenue" in body
+    assert body["dues_outstanding"] == "1199.00"  # money is an exact decimal string (B8)
 
 
-def test_member_crud_and_search():
-    payload = {
-        "name": "Test Member",
-        "mobile_number": "+91 99999 00000",
-        "email": "test.member@example.com",
-        "address": "Test Address",
-        "emergency_contact": "+91 90000 00001",
-        "join_date": "2026-06-14",
-        "status": "active",
-    }
-    created = client.post("/api/v1/members", json=payload, headers=headers())
+def test_member_crud_search_and_clear_field(client, auth):
+    payload = {"name": "Test Member", "mobile_number": "+91 99999 00000", "email": "test.member@example.com", "address": "Test Address", "join_date": "2026-06-14"}
+    created = client.post(f"{API}/members", json=payload, headers=auth())
     assert created.status_code == 201, created.text
     member_id = created.json()["id"]
-    searched = client.get("/api/v1/members?q=Test", headers=headers())
-    assert any(row["id"] == member_id for row in searched.json())
-    updated = client.put(f"/api/v1/members/{member_id}", json={"status": "inactive"}, headers=headers())
+    assert any(r["id"] == member_id for r in client.get(f"{API}/members?q=test", headers=auth()).json())
+    updated = client.put(f"{API}/members/{member_id}", json={"status": "inactive", "address": None}, headers=auth())
     assert updated.json()["status"] == "inactive"
+    assert updated.json()["address"] is None  # B7: null clears an optional field
+    assert client.patch(f"{API}/members/{member_id}", json={"name": None}, headers=auth()).status_code == 422
+    assert client.delete(f"{API}/members/{member_id}", headers=auth()).status_code == 204
+    assert all(r["id"] != member_id for r in client.get(f"{API}/members", headers=auth()).json())
+    assert client.get(f"{API}/members?status=archived", headers=auth()).json()[0]["status"] == "archived"
 
 
-def test_attendance_qr_flow():
-    members = client.get("/api/v1/members", headers=headers()).json()
-    qr_token = members[0]["qr_token"]
-    check_in = client.post("/api/v1/attendance/check-in", json={"qr_token": qr_token}, headers=headers())
+def test_membership_expiry_uses_calendar_months(client, auth):
+    members = client.get(f"{API}/members", headers=auth()).json()
+    annual = next(p for p in client.get(f"{API}/membership-plans", headers=auth()).json() if p["name"] == "Annual")
+    ms = client.post(f"{API}/memberships", headers=auth(), json={"member_id": members[0]["id"], "plan_id": annual["id"], "start_date": "2026-01-15"})
+    assert ms.status_code == 201, ms.text
+    assert ms.json()["expiry_date"] == "2027-01-14"  # B11: 12 calendar months, not 360 days
+    assert ms.json()["plan_name"] == "Annual"
+
+
+def test_attendance_qr_flow(client, auth):
+    members = client.get(f"{API}/members", headers=auth()).json()
+    check_in = client.post(f"{API}/attendance/check-in", json={"qr_token": members[0]["qr_token"]}, headers=auth())
     assert check_in.status_code == 201
-    check_out = client.post("/api/v1/attendance/check-out", json={"attendance_id": check_in.json()["id"]}, headers=headers())
+    assert check_in.json()["member_name"] == members[0]["name"]
+    check_out = client.post(f"{API}/attendance/check-out", json={"attendance_id": check_in.json()["id"]}, headers=auth())
     assert check_out.status_code == 200
     assert check_out.json()["duration_minutes"] >= 1
 
 
-def test_rbac_blocks_member_from_member_list():
-    response = client.get("/api/v1/members", headers=headers("member@gymflow.example.com"))
-    assert response.status_code == 403
+def test_payment_due_is_computed_by_server(client, auth):
+    member = client.get(f"{API}/members", headers=auth()).json()[0]
+    created = client.post(f"{API}/payments", headers=auth("reception@gymflow.example.com"), json={
+        "member_id": member["id"], "amount": "999.00", "paid_amount": "500.00", "payment_date": "2026-12-01", "payment_method": "upi", "reference": "UPI-REF-1"})
+    assert created.status_code == 201, created.text
+    assert created.json()["due_amount"] == "499.00"
+    dup = client.post(f"{API}/payments", headers=auth(), json={
+        "member_id": member["id"], "amount": "1", "paid_amount": "1", "payment_date": "2026-12-01", "payment_method": "upi", "reference": "UPI-REF-1"})
+    assert dup.status_code == 409
+    over = client.post(f"{API}/payments", headers=auth(), json={
+        "member_id": member["id"], "amount": "100", "paid_amount": "200", "payment_date": "2026-12-01", "payment_method": "cash"})
+    assert over.status_code == 422
+    history = client.get(f"{API}/payments/history?member_id={member['id']}&limit=1", headers=auth()).json()
+    assert len(history) == 1 and history[0]["member_id"] == member["id"]
+
+
+def test_upi_link(client, auth):
+    member = client.get(f"{API}/members", headers=auth()).json()[0]
+    link = client.get(f"{API}/payments/upi-link?member_id={member['id']}&amount=999", headers=auth()).json()
+    assert link["upi_uri"].startswith("upi://pay?pa=gymflowdemo%40upi")
+    assert "am=999.00" in link["upi_uri"] and "cu=INR" in link["upi_uri"]
+
+
+def test_rbac(client, auth):
+    member = auth("member@gymflow.example.com")
+    assert client.get(f"{API}/members", headers=member).status_code == 403
+    assert client.get(f"{API}/payments", headers=auth("trainer@gymflow.example.com")).status_code == 403
+    assert client.post(f"{API}/membership-plans", headers=auth("reception@gymflow.example.com"), json={"name": "Monthly", "duration_months": 1, "price": "1"}).status_code == 403
+    # Super admin must pick a gym explicitly.
+    admin = auth("admin@gymflow.example.com")
+    assert client.get(f"{API}/members", headers=admin).status_code == 400
+    gym_id = client.get(f"{API}/auth/me", headers=auth()).json()["gym_id"]
+    assert client.get(f"{API}/members", headers={**admin, "X-Gym-Id": gym_id}).status_code == 200
+
+
+def test_member_self_service(client, auth):
+    member = auth("member@gymflow.example.com")
+    profile = client.get(f"{API}/me/profile", headers=member)
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["member"]["name"] == "Neha Kapoor"
+    assert profile.json()["membership"]["plan_name"] in {"Monthly", "Annual"}
+    qr = client.get(f"{API}/me/qr.svg", headers=member)
+    assert qr.status_code == 200 and qr.text.startswith("<svg")
+    assert client.get(f"{API}/me/payments", headers=member).status_code == 200
+
+
+def test_subscription_member_limit(client, auth):
+    admin = auth("admin@gymflow.example.com")
+    onboard = client.post(f"{API}/gyms/onboard", headers=admin, json={
+        "name": "Tiny Gym", "owner_name": "Tina Owner", "email": "tiny@example.com", "mobile": "+91 90000 12345",
+        "owner_email": "tiny-owner@example.com", "owner_password": "tiny-pass-123"})
+    assert onboard.status_code == 201, onboard.text
+    gym = onboard.json()
+    owner = auth("tiny-owner@example.com", "tiny-pass-123")
+    from app.core import saas
+    original = saas.TIERS["free"]
+    saas.TIERS["free"] = saas.Tier("free", "Starter", 0, 1, original.features)
+    try:
+        first = client.post(f"{API}/members", headers=owner, json={"name": "One", "mobile_number": "9000000001", "join_date": "2026-12-01"})
+        second = client.post(f"{API}/members", headers=owner, json={"name": "Two", "mobile_number": "9000000002", "join_date": "2026-12-01"})
+    finally:
+        saas.TIERS["free"] = original
+    assert first.status_code == 201 and second.status_code == 402
+    assert gym["subscription_tier"] == "free"
+    assert len(client.get(f"{API}/membership-plans", headers=owner).json()) == 4
+
+
+def test_gym_settings_and_platform_view(client, auth):
+    updated = client.patch(f"{API}/gyms/me", headers=auth(), json={"language": "hi", "upi_id": "gymflowdemo@upi"})
+    assert updated.status_code == 200 and updated.json()["language"] == "hi"
+    client.patch(f"{API}/gyms/me", headers=auth(), json={"language": "en"})
+    assert client.patch(f"{API}/gyms/me", headers=auth(), json={"timezone": "Mars/Olympus"}).status_code == 422
+    gyms = client.get(f"{API}/gyms", headers=auth("admin@gymflow.example.com")).json()
+    assert any(g["name"] == "GymFlow Demo Fitness" and g["member_count"] >= 3 for g in gyms)
+    assert len(client.get(f"{API}/gyms/tiers").json()) == 3

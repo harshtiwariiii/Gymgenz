@@ -1,44 +1,66 @@
-from datetime import timedelta
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.api.deps import require_roles, tenant_gym_id
+from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, get_owned, scope_for
 from app.core.database import get_db
+from app.core.timeutils import gym_today, membership_expiry
 from app.repositories.base import BaseRepository
-from app.schemas import MembershipCreate, MembershipOut, PlanCreate, PlanOut
-
+from app.schemas import MembershipCreate, MembershipDetail, MembershipOut, PlanCreate, PlanOut
 
 router = APIRouter()
 membership_router = APIRouter()
-staff = require_roles("gym_owner", "receptionist", "trainer", "super_admin")
-writers = require_roles("gym_owner", "receptionist", "super_admin")
 
 
 @router.get("", response_model=list[PlanOut])
-def list_plans(db: Session = Depends(get_db), user=Depends(staff)):
-    return BaseRepository(db, models.MembershipPlan).list(tenant_gym_id(user))
+def list_plans(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
+    return BaseRepository(db, models.MembershipPlan).list(scope.gym_id, order_by=models.MembershipPlan.duration_months)
 
 
 @router.post("", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
-def create_plan(payload: PlanCreate, db: Session = Depends(get_db), user=Depends(writers)):
-    return BaseRepository(db, models.MembershipPlan).create({**payload.dict(), "gym_id": tenant_gym_id(user)})
+def create_plan(payload: PlanCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    return BaseRepository(db, models.MembershipPlan).create({**payload.model_dump(), "gym_id": scope.gym_id})
 
 
-@membership_router.get("", response_model=list[MembershipOut])
-def list_memberships(db: Session = Depends(get_db), user=Depends(staff)):
-    return BaseRepository(db, models.Membership).list(tenant_gym_id(user))
+def detail(ms: models.Membership, today) -> dict:
+    return {
+        **MembershipOut.model_validate(ms).model_dump(),
+        "member_name": ms.member.name,
+        "plan_name": ms.plan.name,
+        "days_left": (ms.expiry_date - today).days,
+    }
 
 
-@membership_router.post("", response_model=MembershipOut, status_code=status.HTTP_201_CREATED)
-def create_membership(payload: MembershipCreate, db: Session = Depends(get_db), user=Depends(writers)):
-    gym_id = tenant_gym_id(user)
-    member = db.get(models.Member, payload.member_id)
-    plan = db.get(models.MembershipPlan, payload.plan_id)
-    if not member or member.gym_id != gym_id or not plan or plan.gym_id != gym_id:
-        raise HTTPException(status_code=404, detail="Member or plan not found")
-    data = payload.dict()
-    if data["expiry_date"] <= data["start_date"]:
-        data["expiry_date"] = data["start_date"] + timedelta(days=30 * plan.duration_months)
-    return BaseRepository(db, models.Membership).create({**data, "gym_id": gym_id})
+@membership_router.get("", response_model=list[MembershipDetail])
+def list_memberships(
+    member_id: str | None = None,
+    expiring_within_days: int | None = Query(None, ge=0, le=90),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    scope: Scope = Depends(scope_for(*STAFF_ROLES)),
+):
+    today = gym_today(scope.gym.timezone)
+    stmt = select(models.Membership).where(models.Membership.gym_id == scope.gym_id)
+    if member_id:
+        stmt = stmt.where(models.Membership.member_id == member_id)
+    if expiring_within_days is not None:
+        from datetime import timedelta
+        stmt = stmt.where(models.Membership.status == "active", models.Membership.expiry_date.between(today, today + timedelta(days=expiring_within_days)))
+    rows = db.scalars(stmt.order_by(models.Membership.expiry_date).limit(limit).offset(offset))
+    return [detail(ms, today) for ms in rows]
+
+
+@membership_router.post("", response_model=MembershipDetail, status_code=status.HTTP_201_CREATED)
+def create_membership(payload: MembershipCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    member = get_owned(db, models.Member, payload.member_id, scope.gym_id, "Member")
+    plan = get_owned(db, models.MembershipPlan, payload.plan_id, scope.gym_id, "Plan")
+    expiry = payload.expiry_date or membership_expiry(payload.start_date, plan.duration_months)
+    if expiry < payload.start_date:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="expiry_date is before start_date")
+    ms = BaseRepository(db, models.Membership).create({
+        "gym_id": scope.gym_id, "member_id": member.id, "plan_id": plan.id,
+        "start_date": payload.start_date, "expiry_date": expiry, "status": "active",
+    })
+    return detail(ms, gym_today(scope.gym.timezone))

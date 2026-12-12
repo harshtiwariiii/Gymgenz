@@ -1,33 +1,55 @@
-from fastapi import APIRouter, Depends, Response, status
+from typing import Literal
+
+import segno
+from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.responses import Response as RawResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_roles, tenant_gym_id
+from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, scope_for
 from app.core.database import get_db
 from app.schemas import MemberCreate, MemberOut, MemberUpdate
 from app.services.member_service import MemberService
 
-
 router = APIRouter()
-staff = require_roles("gym_owner", "receptionist", "trainer", "super_admin")
-writers = require_roles("gym_owner", "receptionist", "super_admin")
 
 
 @router.get("", response_model=list[MemberOut])
-def list_members(q: str | None = None, db: Session = Depends(get_db), user=Depends(staff)):
-    return MemberService(db).list(tenant_gym_id(user), q)
+def list_members(
+    q: str | None = None,
+    status_filter: Literal["active", "inactive", "archived"] | None = Query(None, alias="status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    scope: Scope = Depends(scope_for(*STAFF_ROLES)),
+):
+    return MemberService(db).list(scope.gym_id, q, status_filter, limit, offset)
 
 
 @router.post("", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
-def create_member(payload: MemberCreate, db: Session = Depends(get_db), user=Depends(writers)):
-    return MemberService(db).create(tenant_gym_id(user), payload.dict())
+def create_member(payload: MemberCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    return MemberService(db).create(scope.gym, payload.model_dump())
+
+
+@router.get("/{member_id}", response_model=MemberOut)
+def get_member(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
+    return MemberService(db).get(scope.gym_id, member_id)
+
+
+@router.get("/{member_id}/qr.svg")
+def member_qr(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
+    """Printable QR card for the member's check-in token."""
+    member = MemberService(db).get(scope.gym_id, member_id)
+    svg = segno.make(member.qr_token, error="m").svg_inline(scale=6, border=2)
+    return RawResponse(content=svg, media_type="image/svg+xml")
 
 
 @router.put("/{member_id}", response_model=MemberOut)
-def update_member(member_id: str, payload: MemberUpdate, db: Session = Depends(get_db), user=Depends(writers)):
-    return MemberService(db).update(tenant_gym_id(user), member_id, payload.dict(exclude_unset=True))
+@router.patch("/{member_id}", response_model=MemberOut)
+def update_member(member_id: str, payload: MemberUpdate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    return MemberService(db).update(scope.gym_id, member_id, payload.model_dump(exclude_unset=True))
 
 
 @router.delete("/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_member(member_id: str, db: Session = Depends(get_db), user=Depends(writers)):
-    MemberService(db).delete(tenant_gym_id(user), member_id)
+def archive_member(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    MemberService(db).archive(scope.gym_id, member_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

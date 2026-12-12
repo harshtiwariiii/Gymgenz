@@ -1,25 +1,34 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
+"""Request guards: who is calling, what role they have, and which gym they act in.
+
+Every tenant route takes `scope: Scope = Depends(staff_scope(...))` (or member_or_staff),
+so the gym id is decided in exactly one place.
+"""
+
+from dataclasses import dataclass
+
 import jwt
+from fastapi import Depends, Header, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app import models
-from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import decode_token
 
-
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
-settings = get_settings()
+
+STAFF_ROLES = ("gym_owner", "receptionist", "trainer")
+COACH_ROLES = ("gym_owner", "trainer")
+FRONT_DESK_ROLES = ("gym_owner", "receptionist")
 
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
     try:
-        payload = decode_token(token)
+        payload = decode_token(token, "access")
     except jwt.PyJWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
-    user_id = payload.get("sub")
-    user = db.get(models.User, user_id)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from exc
+    user = db.get(models.User, payload.get("sub"))
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user")
     return user
@@ -33,9 +42,75 @@ def require_roles(*roles: str):
     return checker
 
 
-def tenant_gym_id(user: models.User) -> str:
-    if user.role.name == "super_admin" and not user.gym_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Super admin must select a gym scoped endpoint")
-    if not user.gym_id:
+@dataclass
+class Scope:
+    user: models.User
+    gym: models.Gym
+
+    @property
+    def gym_id(self) -> str:
+        return self.gym.id
+
+    @property
+    def role(self) -> str:
+        return self.user.role.name
+
+
+def _resolve_gym(db: Session, user: models.User, x_gym_id: str | None) -> models.Gym:
+    if user.role.name == "super_admin":
+        # The platform operator acts inside one gym by naming it in a header.
+        if not x_gym_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Super admin must send X-Gym-Id for gym-scoped endpoints")
+        gym = db.get(models.Gym, x_gym_id)
+    else:
+        gym = db.get(models.Gym, user.gym_id) if user.gym_id else None
+    if not gym:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is not assigned to a gym")
-    return user.gym_id
+    if gym.status != "active":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Gym is suspended")
+    return gym
+
+
+def scope_for(*roles: str):
+    """Dependency: caller must hold one of `roles` (super_admin always allowed) and gets a gym scope."""
+
+    allowed = set(roles) | {"super_admin"}
+
+    def dependency(
+        user: models.User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        x_gym_id: str | None = Header(default=None),
+    ) -> Scope:
+        if user.role.name not in allowed:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
+        return Scope(user=user, gym=_resolve_gym(db, user, x_gym_id))
+
+    return dependency
+
+
+def get_owned(db: Session, model, obj_id: str | None, gym_id: str, label: str):
+    """Load a tenant row by id and make sure it belongs to the caller's gym.
+
+    A row from another gym gets the same 404 as a missing row, so ids from other
+    tenants can't even be confirmed to exist.
+    """
+    obj = db.get(model, obj_id) if obj_id else None
+    if not obj or getattr(obj, "gym_id", None) != gym_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{label} not found")
+    return obj
+
+
+def resolve_member(db: Session, scope: Scope, member_id: str | None) -> models.Member:
+    """Which member a nutrition/strength/self-service call is about.
+
+    A member always acts on their own record (a member_id for anyone else is a 404).
+    Staff must name a member of their own gym.
+    """
+    if scope.role == "member":
+        own = db.scalar(select(models.Member).where(models.Member.user_id == scope.user.id, models.Member.gym_id == scope.gym_id))
+        if not own or (member_id and member_id != own.id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+        return own
+    if not member_id:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="member_id is required")
+    return get_owned(db, models.Member, member_id, scope.gym_id, "Member")
