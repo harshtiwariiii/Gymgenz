@@ -1,7 +1,6 @@
 import json
 from typing import Literal
 
-import segno
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import Response as RawResponse
 from sqlalchemy.orm import Session
@@ -10,6 +9,7 @@ from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, scope_for
 from app.core.database import get_db
 from app.schemas import MemberCreate, MemberLoginCreate, MemberLoginUpdate, MemberOut, MemberUpdate
 from app.services.member_service import MemberService
+from app.services.qr import qr_svg
 
 router = APIRouter()
 
@@ -40,8 +40,7 @@ def get_member(member_id: str, db: Session = Depends(get_db), scope: Scope = Dep
 def member_qr(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
     """Printable QR card for the member's check-in token."""
     member = MemberService(db).get(scope.gym_id, member_id)
-    svg = segno.make(member.qr_token, error="m").svg_inline(scale=6, border=2)
-    return RawResponse(content=svg, media_type="image/svg+xml")
+    return RawResponse(content=qr_svg(member.qr_token, scale=6), media_type="image/svg+xml")
 
 
 @router.post("/{member_id}/qr/rotate", response_model=MemberOut)

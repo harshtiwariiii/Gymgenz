@@ -108,6 +108,8 @@ def test_member_self_service(client, auth):
     assert profile.json()["membership"]["plan_name"] in {"Monthly", "Annual"}
     qr = client.get(f"{API}/me/qr.svg", headers=member)
     assert qr.status_code == 200 and qr.text.startswith("<svg")
+    # Without the namespace browsers show a broken image.
+    assert 'xmlns="http://www.w3.org/2000/svg"' in qr.text
     assert client.get(f"{API}/me/payments", headers=member).status_code == 200
 
 

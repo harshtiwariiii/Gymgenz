@@ -4,7 +4,6 @@ reminders, data export and deletion request. Devices (push) work for every role.
 import json
 from datetime import UTC, datetime
 
-import segno
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -18,6 +17,7 @@ from app.repositories.base import BaseRepository
 from app.repositories.domain import MembershipRepository
 from app.schemas import AttendanceOut, DeviceOut, DeviceRegister, MyNotification, MyProfile, PaymentOut
 from app.services.member_service import MemberService
+from app.services.qr import qr_svg
 
 router = APIRouter()
 member_scope = scope_for("member")
@@ -41,7 +41,7 @@ def profile(db: Session = Depends(get_db), scope: Scope = Depends(member_scope))
 @router.get("/qr.svg")
 def my_qr(db: Session = Depends(get_db), scope: Scope = Depends(member_scope)):
     member = resolve_member(db, scope, None)
-    return Response(content=segno.make(member.qr_token, error="m").svg_inline(scale=8, border=2), media_type="image/svg+xml")
+    return Response(content=qr_svg(member.qr_token, scale=8), media_type="image/svg+xml")
 
 
 @router.get("/attendance", response_model=list[AttendanceOut])

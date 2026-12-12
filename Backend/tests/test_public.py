@@ -39,3 +39,14 @@ def test_apps_register_push_devices(client, auth):
     assert again["id"] == first.json()["id"] and again["app_version"] == "1.0.1"  # same phone, one row
     assert client.delete(f"{API}/me/devices/{again['id']}", headers=auth("trainer@gymflow.example.com")).status_code == 404
     assert client.delete(f"{API}/me/devices/{again['id']}", headers=h).status_code == 204
+
+
+def test_times_are_sent_as_utc():
+    """SQLite drops the zone; responses must still say UTC so browsers show local time right."""
+    from app.schemas import LeadOut
+
+    out = LeadOut.model_validate(
+        {"id": "x", "name": "Test", "gym_name": "Gym", "city": "Satna", "phone": "9000000001", "email": None,
+         "members": None, "message": None, "status": "new", "created_at": "2026-12-12T18:59:00"}
+    )
+    assert '"created_at":"2026-12-12T18:59:00Z"' in out.model_dump_json()

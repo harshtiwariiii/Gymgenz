@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -19,6 +19,15 @@ GSTIN_PATTERN = r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
 
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def _utc(cls, value):
+        """Times are stored in UTC. SQLite (dev, tests) returns them without a zone, which
+        browsers would read as local time; mark them UTC so every database answers alike."""
+        if isinstance(value, datetime) and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
 
 
 class Page(BaseModel):
@@ -416,7 +425,7 @@ class InvoiceDetail(InvoiceOut):
     payments: list["PaymentOut"]
 
 
-class AuditOut(BaseModel):
+class AuditOut(ORMModel):
     id: str
     action: str
     entity_type: str
