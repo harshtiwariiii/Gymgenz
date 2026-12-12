@@ -1,6 +1,7 @@
 # Local stack. Secrets come from .env (copy .env.example and fill it in); none live in this file.
 #   docker compose up --build          postgres, migrate (once), backend, scheduler, frontend
 #   docker compose run --rm jobs       run the daily job by hand
+# Demo data (SEED_DEMO) only works with APP_ENV=dev or test; production refuses it.
 services:
   postgres:
     image: postgres:16-alpine
@@ -32,7 +33,18 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       PLATFORM_UPI_ID: ${PLATFORM_UPI_ID:-}
-      SEED_DEMO: ${SEED_DEMO:-true}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      # The first platform admin is created from these when none exists yet.
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-GymFlow <no-reply@localhost>}
+      MIN_APP_VERSION: ${MIN_APP_VERSION:-1.0.0}
+      LATEST_APP_VERSION: ${LATEST_APP_VERSION:-1.0.0}
       RUN_MIGRATIONS: "false"
     command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
     healthcheck:
@@ -83,11 +95,34 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Nightly pg_dump into ./backups, 14 days kept. Copy that folder off the server too.
+  backup:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-gymflow}
+      PGUSER: ${POSTGRES_USER:-gymflow}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   frontend:
     build:
       context: ./Frontend
       args:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_COMPANY_NAME: ${NEXT_PUBLIC_COMPANY_NAME:-GymFlow}
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
+        NEXT_PUBLIC_SUPPORT_PHONE: ${NEXT_PUBLIC_SUPPORT_PHONE:-}
+        NEXT_PUBLIC_GRIEVANCE_OFFICER: ${NEXT_PUBLIC_GRIEVANCE_OFFICER:-}
     ports:
       - "3000:3000"
     depends_on:

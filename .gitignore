@@ -15,3 +15,4 @@ Backend/*.db
 .ruff_cache/
 Frontend/tsconfig.tsbuildinfo
 *.tsbuildinfo
+backups/

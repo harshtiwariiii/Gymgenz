@@ -6,12 +6,16 @@ GymFlow is a modular monolith: one FastAPI service and one PostgreSQL database s
 
 ```mermaid
 flowchart LR
+  visitor[Gym owner browsing] --> site[Website<br/>/, /pricing, /contact, legal]
+  site -->|POST /public/leads| api
   staff[Staff browser<br/>owner, desk, trainer] --> web[Next.js app<br/>PWA, English/Hindi]
-  member[Member phone<br/>PWA] --> web
+  member[Member phone<br/>PWA, later store app] --> web
   web -->|JSON /api/v1, httpOnly session cookie| api[FastAPI<br/>routes → services → repositories]
   api --> db[(PostgreSQL<br/>gym_id on every tenant row)]
   migrate[migrate<br/>alembic + seed, runs once] --> db
   job[scheduler<br/>daily job every hour] --> db
+  backup[backup<br/>pg_dump daily, 14 kept] --> db
+  api -.->|SMTP| mail[Password-reset email]
   web -.->|wa.me link| wa[WhatsApp]
   web -.->|upi://pay link| upi[Any UPI app]
 ```
@@ -80,19 +84,32 @@ erDiagram
 
 ## Strength tracker
 
-- Each logged set stores weight, reps and an **estimated one-rep max** (Epley): `e1RM = load × (1 + reps ÷ 30)`, or the load itself for a single rep. Reps above 12 count as 12, because the formula overestimates high-rep sets; 12 is a safe lower bound.
-- For bodyweight exercises the load is the member's body weight plus any added weight. Logging one without a saved body weight returns 422. Members save their own weight with `PUT /strength/body-weight`.
+- Each logged set stores weight, reps, the **load** (`load_kg`) and an **estimated one-rep max** (Epley): `e1RM = load × (1 + reps ÷ 30)`, or the load itself for a single rep. Reps above 12 count as 12, because the formula overestimates high-rep sets; 12 is a safe lower bound.
+- For bodyweight exercises the load is the member's body weight at the time plus any added weight; for others it is the weight. Volume (load × reps) and top weight use the load, so pull-ups and dips count. Logging one without a saved body weight returns 422. Members save their own weight with `PUT /strength/body-weight`.
 - `GET /strength/progress?weeks=N` groups sets by ISO week (Monday start):
-  - per exercise: best e1RM, top weight, volume (weight × reps) and sets for each trained week; change from the previous trained week in kg and %; **average weekly gain** = (latest best − first best) ÷ weeks between them;
+  - per exercise: best e1RM, top weight, volume (weight × reps) and sets for each trained week; change from the previous trained week in kg and %; **average weekly gain** = the slope of a least-squares line through all the weekly bests (`trend_per_week`), and the % is that slope over the line's starting value, so one unusually good or bad week doesn't swing it;
   - per muscle: an exercise counts fully for its main muscle and at half weight for each helper muscle (`secondary_muscles`; bench press: chest, plus triceps and shoulders at 0.5). Weekly volume, week-over-week change and average weekly gain are weighted means over those exercises. Sets are counted for main muscles only.
 - The calculation is a pure function (`build_progress`) with its own unit test.
 
 ## Billing inside a gym
 
-- Creating a membership issues an invoice for the plan price.
-- A payment linked to the membership or invoice reduces the invoice's `due_amount`; its status moves from `pending` to `partial` to `paid`.
-- A payment also has its own due (`amount − paid_amount`). `POST /payments/{id}/settle` collects some or all of it: it records a new payment with `settles_payment_id` and lowers the earlier payment's due. So the dashboard's "dues outstanding" goes down.
-- UPI references are unique per gym.
+One ledger, so the dashboard and the invoices always agree. See [ADR 0005](adr/0005-one-dues-ledger.md).
+
+- Creating a membership issues an invoice for the plan price. Numbers are `INV/<FY>/<seq>`, counted per gym and per Indian financial year (April to March) under a row lock on the gym.
+- **Dues** = the `due_amount` of open invoices (`pending`, `partial`) + the own due of payments not linked to an invoice. Nothing is counted twice.
+- A payment against an invoice records only money received (`amount = paid_amount`, due 0) and may not exceed what the invoice still owes (422). The invoice moves `pending → partial → paid`.
+- A payment with no invoice can carry its own due (`amount − paid_amount`); `POST /payments/{id}/settle` collects it later. Settling an invoice-linked payment returns 409: pay the invoice instead.
+- **Void, never delete** (owner only): `POST /payments/{id}/void` with a reason, optionally marked refunded. The row stays with `status=void`; what it paid goes back onto the invoice or the original payment; revenue and dues ignore it. A payment that later payments settled must have those voided first (409).
+- Cancelling a membership closes its open invoice: `void` if nothing was paid, `cancelled` otherwise, and its due drops to 0.
+- **GST**, when the gym has a GSTIN: each invoice stores the rate, taxable value and tax (prices inclusive by default: taxable = price × 100 ÷ (100 + rate)), SAC 999723, and splits CGST/SGST equally on the printable invoice (`GET /invoices/{id}`). No GSTIN, no tax lines.
+- UPI references are unique per gym; a duplicate returns 409, also when two requests race.
+- Row locks (`SELECT … FOR UPDATE` on PostgreSQL) guard invoice numbers, plan limits and settlements.
+
+## Memberships
+
+- Leave `start_date` empty to renew: the new membership starts the day after the current one ends. Two active memberships of a member may not overlap (409).
+- `freeze` (1–90 days) pauses a membership and pushes its end date out; `unfreeze` ends the pause early and gives back the unused days. Check-in during a freeze says so.
+- `cancel` (owner, with a reason) ends a membership and closes its invoice as above.
 
 ## Scheduled work
 
@@ -100,21 +117,29 @@ erDiagram
 
 1. Moves a lapsed paid plan back to Starter.
 2. Marks lapsed memberships `expired`.
-3. Creates one reminder per membership for 7, 3 and 1 days before expiry. Each reminder carries `dedupe_key = renewal:<membership id>:<days>` (unique), so re-runs create nothing new. A reminder goes out on WhatsApp only on Basic or Pro, and only with the member's consent; otherwise it stays in the app.
+3. Creates one reminder per membership for 7, 3 and 1 days before expiry. Each reminder carries `dedupe_key = renewal:<membership id>:<days>` (unique), so re-runs create nothing new. A reminder goes out on WhatsApp only on Basic or Pro, and only with the member's consent; otherwise it stays in the app. Members see their reminders under *My card* (`GET /me/notifications`).
+4. Closes visits left open before today (`auto_closed`, no duration), so a forgotten check-out never swallows the next visit.
 
-After the gyms, it deletes failed-login rows older than a day. The `scheduler` service runs the job every hour, so each gym is handled within an hour of its own midnight. GET requests never change data.
+Each gym runs in its own try/rollback: one gym's error is logged and the rest still run. After the gyms, it deletes failed-login rows older than a day, expired refresh sessions and used reset tokens. The `scheduler` service runs the job every hour, so each gym is handled within an hour of its own midnight. GET requests never change data.
 
 ## Security
 
 - 30-minute access tokens and 7-day refresh tokens. Each token has a `type` claim, so neither can stand in for the other, and a `ver` claim that must match `users.token_version`.
+- **Refresh tokens rotate.** Each one names a row in `refresh_sessions` and works once. Using an already-used one more than 20 seconds later (a stolen copy) ends every session of that user and writes `auth.refresh_reuse` to the audit log. See [ADR 0006](adr/0006-refresh-token-rotation.md).
+- Passwords: PBKDF2-SHA256 with 600,000 iterations (`PASSWORD_HASH_ITERATIONS`), stored with their iteration count and upgraded at the next login. Unknown emails still run one hash, so timing doesn't reveal which accounts exist.
+- Change password (`/auth/change-password`), forgot password (emails a 30-minute single-use link; the answer is the same whether or not the email exists), and owner-managed staff logins (`PATCH /users/{id}`: role, on/off, new password). A super admin can set an owner's password (`POST /gyms/{id}/owner-password`).
 - Logging out, resetting a password, or switching off or archiving a member's login bumps `token_version`, which ends every session of that user.
 - The web app keeps its tokens in **httpOnly cookies** (`SameSite=Lax`, `Secure` outside dev). Page scripts can't read them. Writes made with a cookie must carry `X-Requested-With`, which a cross-site page can't add without passing CORS. API clients still use Bearer tokens. See [ADR 0003](adr/0003-httponly-cookie-sessions.md).
-- Login is rate-limited: 5 failures per IP and email per 15 minutes. The failures are counted in the `login_failures` table, so every API replica sees the same count.
+- Login is rate-limited in the `login_failures` table, shared by every API replica: 5 failures per IP and email, 20 per email from any IP, 50 per IP, each per 15 minutes. Password-reset requests and website demo requests are capped at 5 per IP.
+- Security headers on every API answer (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a deny-all CSP, HSTS when cookies are secure, `no-store` on `/auth`). The website sends its own CSP limited to itself and the API origin. Request ids are checked against `[A-Za-z0-9._-]{1,64}` and log lines are JSON, so a crafted header can't forge log entries.
 - uvicorn runs with `--proxy-headers`, so behind a reverse proxy the limiter sees the real client IP. `X-Forwarded-For` is trusted only from `FORWARDED_ALLOW_IPS`.
 - Migrations take a PostgreSQL advisory lock. Compose runs them in a one-off `migrate` service before any API container starts.
 - The member CSV export escapes cells that Excel would run as formulas (`=`, `+`, `-`, `@`). Plain phone numbers are left as they are.
-- The API refuses to start outside `dev`/`test` with the default or a short JWT secret.
-- Members are archived, not hard-deleted, so payment and attendance history keeps its foreign keys. DPDP export and erasure are still to do.
+- The API refuses to start outside `dev`/`test` with the default or a short JWT secret, with `SEED_DEMO=true`, or with a `BOOTSTRAP_ADMIN_PASSWORD` under 12 characters. The first super admin comes from `BOOTSTRAP_ADMIN_EMAIL`/`PASSWORD` or `python -m app.cli create-admin`.
+- Members are archived, not hard-deleted, so payment and attendance history keeps its foreign keys.
+- **DPDP Act:** members and owners can download everything held about a member as JSON; members can ask for deletion; the owner's erase removes personal details, logs, the login and devices, scrubs the name from the audit log, and keeps invoices and payments with amounts and dates only. See [ADR 0007](adr/0007-dpdp-export-and-erasure.md).
+- QR codes can be replaced (`/members/{id}/qr/rotate`, `/me/qr/rotate`); the old code stops checking in.
+- PostgreSQL connections use `pool_pre_ping` and are recycled every 30 minutes. The `backup` service keeps 14 daily `pg_dump` files; `scripts/restore.sh` restores one.
 
 ## SaaS tiers
 
@@ -129,4 +154,11 @@ Defined in `Backend/app/core/saas.py` and enforced on the server:
 - Going over a limit, or using a feature the plan lacks, returns 402 with the plan that unlocks it.
 - A paid plan runs until `subscription_valid_until`. After that date it counts as Starter straight away, and the daily job records the change.
 - Gyms pay GymFlow through a UPI link in Gym settings (`PLATFORM_UPI_ID`). The platform admin records the payment (`POST /gyms/{id}/subscription`), which extends the plan by the months paid. See [ADR 0004](adr/0004-subscriptions-paid-by-upi.md).
-- The admin can also set a plan by hand with no end date (for trials or support), onboard a gym in one call, or suspend a gym.
+- A new gym on Basic or Pro gets a 14-day trial. Moving to another paid plan converts the days left into days of the new plan (`credit_days = days left × old price ÷ new price`), so nothing paid is lost.
+- The admin can also set a plan by hand for trials or support, always with an end date at most a year ahead; onboard a gym in one call; or suspend a gym.
+
+## Website and app launch
+
+- The public website lives in the same Next.js app (`app/(site)`): landing, pricing, demo request, privacy policy, terms and the account-deletion page app stores ask for. Demo requests land in `leads`, which the super admin works through on the Platform page. Sitemap and robots are generated.
+- The web app is installable (manifest with PNG and maskable icons, a service worker that caches only build files and shows an offline page; it never caches the API or signed-in pages).
+- Store apps are prepared for, not built: `GET /public/meta` tells an app its minimum and latest version, `POST /me/devices` registers a push token, and bearer tokens with rotation already work for non-browser clients. The plan is in [MOBILE.md](MOBILE.md); the go-live checklist is in [LAUNCH.md](LAUNCH.md).

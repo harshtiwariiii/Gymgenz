@@ -1,12 +1,12 @@
 # GymFlow
 
-Gym management SaaS for small-city gyms in India: members, memberships, QR attendance, payments with UPI links, WhatsApp renewal reminders, a calorie tracker and a strength tracker, in English and Hindi. One deployment serves many gyms; each gym sees only its own data.
+Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker and a strength tracker, in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, pricing, demo requests, privacy, terms, account deletion).
 
 - **Backend:** FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, PostgreSQL 16 (SQLite for local dev and tests)
 - **Frontend:** Next.js 16, React 18, TypeScript, Tailwind, installable as a PWA
 - **Ops:** multi-stage non-root Docker images, Docker Compose, GitHub Actions (ruff, pytest, Postgres migration check, lint, typecheck, build, Trivy)
 
-How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Decisions: [docs/adr](docs/adr).
+How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Decisions: [docs/adr](docs/adr). Going live: [docs/LAUNCH.md](docs/LAUNCH.md). Phone apps: [docs/MOBILE.md](docs/MOBILE.md).
 
 ## Run it locally (no Docker)
 
@@ -43,11 +43,11 @@ npm ci
 npm run dev
 ```
 
-App: http://localhost:3000.
+Website: http://localhost:3000. App sign-in: http://localhost:3000/login.
 
 ### Demo logins (local only)
 
-`python -m app.seed` creates them when `SEED_DEMO=true` (the default when `APP_ENV=dev`). The password is `DEMO_PASSWORD` (default `password123`). Never enable the demo seed where real data lives.
+`python -m app.seed` creates them when `SEED_DEMO=true` (the default when `APP_ENV` is `dev` or `test`). The password is `DEMO_PASSWORD` (default `password123`). Outside dev and test the API and the seed refuse to run with `SEED_DEMO=true`, so these logins can't reach a real deployment.
 
 | Email | Role |
 |---|---|
@@ -69,14 +69,23 @@ Compose starts, in order: `postgres`, `migrate` (runs `alembic upgrade head` and
 
 Set `PLATFORM_UPI_ID` in `.env` to show gyms a UPI link for paying their GymFlow plan.
 
+### First admin, email and backups
+
+- **First super admin** on a real deployment: set `BOOTSTRAP_ADMIN_EMAIL` and a 12+ character `BOOTSTRAP_ADMIN_PASSWORD` for the first start (used only while no admin exists), or run `docker compose run --rm backend python -m app.cli create-admin you@example.com`. `python -m app.cli reset-password <email>` resets any login. Both read the password from `NEW_PASSWORD` or ask for it.
+- **Password-reset email** needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` and `APP_BASE_URL` (the site the link opens). Without SMTP, requests are accepted and a warning is logged.
+- **Backups:** the `backup` service runs `pg_dump` daily into `./backups` and keeps `BACKUP_KEEP_DAYS` (14). Copy that folder off the server. Restore with `scripts/restore.sh backups/<file>.dump`.
+- **App icons:** `python scripts/make_icons.py` redraws the PNG icons in `Frontend/public/icons`.
+
 ## Daily job
 
-`python -m app.jobs.daily` does four things in each gym's timezone:
+`python -m app.jobs.daily` does these things in each gym's timezone, each gym on its own so one failure doesn't stop the rest:
 
 - marks lapsed memberships expired;
 - queues renewal reminders 7, 3 and 1 days before expiry;
 - moves gyms whose paid plan has ended back to Starter;
-- clears failed-login rows older than a day.
+- closes visits nobody checked out of before today.
+
+Then it clears failed-login rows older than a day, expired sign-in sessions and old reset links.
 
 It is safe to run any number of times. With Docker, the `scheduler` service runs it every hour (`JOB_INTERVAL_MINUTES`). Without Docker, run `python -m app.jobs.scheduler`, or schedule `python -m app.jobs.daily` with cron or Windows Task Scheduler. `docker compose run --rm jobs` runs it once.
 
@@ -108,6 +117,10 @@ python -m alembic upgrade head
 | `Backend/app/jobs` | The daily job and the hourly scheduler that runs it |
 | `Backend/alembic` | Migrations, the only owner of the schema |
 | `Backend/tests` | API, tenant isolation, nutrition, strength, jobs, migration drift |
-| `Frontend/app` | Pages: one folder per screen |
-| `Frontend/lib` | API client (cookie session, refresh), session, English/Hindi dictionary |
+| `Frontend/app/(app)` | Signed-in screens: one folder per screen, plus the printable invoice |
+| `Frontend/app/(site)` | Public website: landing, pricing, contact, privacy, terms, delete-account |
+| `Frontend/public` | Icons, service worker (`sw.js`), offline page |
+| `Frontend/lib` | API client (cookie session, refresh), session, English/Hindi dictionary, website settings (`site.ts`) |
+| `scripts` | Database backup and restore, icon generator |
+| `docs` | Architecture, decisions (ADRs), launch checklist, phone-app plan |
 | `.github/workflows/ci.yml` | CI pipeline |
