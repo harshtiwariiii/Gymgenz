@@ -1,6 +1,6 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -14,13 +14,27 @@ from app.core.security import hash_password
 from app.core.timeutils import add_months, gym_today, gym_zone
 from app.models import new_id
 from app.repositories.domain import MemberRepository, UserRepository
-from app.schemas import GymOnboard, GymOut, GymStats, GymUpdate, SubscriptionPaymentCreate, SubscriptionPaymentOut, SubscriptionStatus, TierOut
+from app.schemas import GymOnboard, GymOut, GymStats, GymUpdate, OwnerPasswordReset, SubscriptionPaymentCreate, SubscriptionPaymentOut, SubscriptionStatus, TierOut
 from app.services import audit
+from app.services.auth_service import AuthService
 from app.services.messaging import upi_uri
 
 router = APIRouter()
 
 DEFAULT_PLANS = (("Monthly", 1, 999), ("Quarterly", 3, 2699), ("Half Yearly", 6, 4999), ("Annual", 12, 8999))
+TRIAL_DAYS = 14
+MAX_MANUAL_DAYS = 366
+
+
+def credit_days(gym: models.Gym, new_tier: str, today: date) -> int:
+    """Paid days left on the old tier, converted at the two prices into days of the new
+    tier (upgrade: fewer days, downgrade: more). Nothing paid is lost on a change."""
+    old = TIERS.get(gym.subscription_tier)
+    new = TIERS[new_tier]
+    if not old or old.code == new_tier or not old.price_inr_per_month or not gym.subscription_valid_until or gym.subscription_valid_until < today:
+        return 0
+    days_left = (gym.subscription_valid_until - today).days + 1
+    return days_left * old.price_inr_per_month // new.price_inr_per_month
 
 
 @router.get("/tiers", response_model=list[TierOut])
@@ -52,6 +66,9 @@ def onboard_gym(payload: GymOnboard, db: Session = Depends(get_db), user=Depends
     gym_zone(payload.timezone)
     data = payload.model_dump(exclude={"owner_email", "owner_password", "create_default_plans"})
     gym = models.Gym(**data, id=new_id())
+    if gym.subscription_tier != "free":
+        # A paid tier at sign-up is a trial; record a payment to extend it.
+        gym.subscription_valid_until = gym_today(gym.timezone) + timedelta(days=TRIAL_DAYS - 1)
     db.add(gym)
     db.flush()
     audit.record(db, gym.id, user, "gym.onboard", "gym", gym.id, f"{gym.name} on {gym.subscription_tier}")
@@ -82,15 +99,28 @@ def set_status(
 
 
 @router.patch("/{gym_id}/tier", response_model=GymOut)
-def set_tier(gym_id: str, tier: str = Query(..., pattern="^(free|basic|pro)$"), db: Session = Depends(get_db), user=Depends(require_roles("super_admin"))):
+def set_tier(
+    gym_id: str,
+    tier: str = Query(..., pattern="^(free|basic|pro)$"),
+    valid_until: date | None = Query(None, description="Required for basic/pro: when the free period ends"),
+    db: Session = Depends(get_db),
+    user=Depends(require_roles("super_admin")),
+):
+    """Set a tier by hand (trial, discount, support case). A paid tier always has an end
+    date, at most a year ahead; record payments with POST /gyms/{id}/subscription."""
     gym = db.get(models.Gym, gym_id)
     if not gym:
         raise HTTPException(status_code=404, detail="Gym not found")
-    """Set a tier by hand (trial, discount, support case). No end date; use
-    POST /gyms/{id}/subscription to record a paid period instead."""
+    today = gym_today(gym.timezone)
+    if tier == "free":
+        valid_until = None
+    elif valid_until is None:
+        valid_until = today + timedelta(days=TRIAL_DAYS - 1)
+    elif not today <= valid_until <= today + timedelta(days=MAX_MANUAL_DAYS):
+        raise HTTPException(status_code=422, detail=f"valid_until must be between today and {today + timedelta(days=MAX_MANUAL_DAYS)}")
     gym.subscription_tier = tier
-    gym.subscription_valid_until = None
-    audit.record(db, gym.id, user, "gym.tier", "gym", gym.id, f"{tier} (manual, no end date)")
+    gym.subscription_valid_until = valid_until
+    audit.record(db, gym.id, user, "gym.tier", "gym", gym.id, f"{tier} (manual) until {valid_until or 'no end'}")
     db.commit()
     db.refresh(gym)
     return gym
@@ -124,7 +154,7 @@ def record_subscription(gym_id: str, payload: SubscriptionPaymentCreate, db: Ses
     """Record a gym's payment to GymFlow and extend its paid period.
 
     Same tier: the new months start after the current end date. A different tier
-    starts today (the rest of the old period is not carried over).
+    starts today, and the paid days left on the old tier are added at the two prices.
     """
     gym = db.get(models.Gym, gym_id)
     if not gym:
@@ -133,17 +163,31 @@ def record_subscription(gym_id: str, payload: SubscriptionPaymentCreate, db: Ses
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This payment reference is already recorded")
     today = gym_today(gym.timezone)
     start = today
+    credit = credit_days(gym, payload.tier, today)
     if gym.subscription_tier == payload.tier and gym.subscription_valid_until and gym.subscription_valid_until >= today:
         start = gym.subscription_valid_until + timedelta(days=1)
-    valid_until = add_months(start, payload.months) - timedelta(days=1)
-    row = models.SubscriptionPayment(id=new_id(), gym_id=gym.id, valid_until=valid_until, recorded_by=user.id, **payload.model_dump())
+    valid_until = add_months(start, payload.months) - timedelta(days=1) + timedelta(days=credit)
+    row = models.SubscriptionPayment(id=new_id(), gym_id=gym.id, valid_until=valid_until, credit_days=credit, recorded_by=user.id, **payload.model_dump())
     db.add(row)
     gym.subscription_tier = payload.tier
     gym.subscription_valid_until = valid_until
-    audit.record(db, gym.id, user, "gym.subscription", "gym", gym.id, f"{payload.tier} x{payload.months} until {valid_until}, Rs {payload.amount}")
+    detail = f"{payload.tier} x{payload.months} until {valid_until}, Rs {payload.amount}" + (f", {credit} days carried over" if credit else "")
+    audit.record(db, gym.id, user, "gym.subscription", "gym", gym.id, detail)
     db.commit()
     db.refresh(row)
     return row
+
+
+@router.post("/{gym_id}/owner-password", status_code=status.HTTP_204_NO_CONTENT)
+def reset_owner_password(gym_id: str, payload: OwnerPasswordReset, db: Session = Depends(get_db), user=Depends(require_roles("super_admin"))):
+    """Support case: the owner forgot their password and has no email reset. Signs them out everywhere."""
+    owner = db.scalar(select(models.User).join(models.Role).where(models.User.gym_id == gym_id, models.Role.name == "gym_owner").order_by(models.User.created_at))
+    if not owner:
+        raise HTTPException(status_code=404, detail="Gym owner not found")
+    owner.password_hash = hash_password(payload.new_password)
+    audit.record(db, gym_id, user, "gym.owner_password_reset", "user", owner.id, owner.email)
+    AuthService(db).revoke(owner)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{gym_id}/subscription-payments", response_model=list[SubscriptionPaymentOut])
@@ -164,7 +208,7 @@ def update_my_gym(payload: GymUpdate, db: Session = Depends(get_db), scope: Scop
         if gym_zone(data["timezone"]).key != data["timezone"]:
             raise HTTPException(status_code=422, detail="Unknown timezone")
     for key, value in data.items():
-        if key in ("name", "mobile", "timezone", "language") and value is None:
+        if key in ("name", "mobile", "timezone", "language", "gst_rate", "prices_include_gst", "block_expired_checkin") and value is None:
             continue
         setattr(scope.gym, key, value)
     audit.record(db, scope.gym_id, scope.user, "gym.update", "gym", scope.gym_id, ", ".join(sorted(data)))

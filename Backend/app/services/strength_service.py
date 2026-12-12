@@ -10,7 +10,12 @@ weight, so the member's body weight must be saved first.
 Weekly progress, per exercise:
     best e1RM of each ISO week (Monday start) the exercise was trained,
     change vs the previous trained week (kg and %),
-    average weekly gain = (latest best - first best) / weeks between them.
+    average weekly gain = slope of a least-squares line through the weekly bests
+    (kg per week; % of the line's starting value). Unlike (last - first) / weeks,
+    one bad first week or a recent stall doesn't decide the number; with two weeks
+    it is the same as last - first.
+Volume and top weight use the load actually moved (body weight included for
+bodyweight exercises), so push-ups and pull-ups don't show 0 kg.
 Per muscle: an exercise counts fully for its main muscle and half for each
 helper muscle (bench press: chest 1, triceps and shoulders 0.5). The muscle's
 weekly volume and gains are weighted means over those exercises.
@@ -57,6 +62,7 @@ def set_out(s: models.WorkoutSet) -> dict:
         "primary_muscle": s.exercise.primary_muscle,
         "performed_on": s.performed_on,
         "weight_kg": s.weight_kg,
+        "load_kg": s.load_kg,
         "reps": s.reps,
         "e1rm_kg": s.e1rm_kg,
     }
@@ -70,6 +76,27 @@ def _weighted_mean(pairs: list[tuple[Decimal, Decimal]]) -> Decimal | None:
     """pairs of (value, weight)."""
     total = sum((w for _, w in pairs), Decimal(0))
     return _q(sum((v * w for v, w in pairs), Decimal(0)) / total) if total else None
+
+
+def trend_per_week(points: list[tuple[int, Decimal]]) -> tuple[Decimal, Decimal] | None:
+    """(slope per week, fitted value at the first week) of a least-squares line, or None
+    when fewer than two different weeks were trained."""
+    if len({x for x, _ in points}) < 2:
+        return None
+    n = Decimal(len(points))
+    mean_x = sum((Decimal(x) for x, _ in points), Decimal(0)) / n
+    mean_y = sum((y for _, y in points), Decimal(0)) / n
+    sxx = sum(((Decimal(x) - mean_x) ** 2 for x, _ in points), Decimal(0))
+    sxy = sum(((Decimal(x) - mean_x) * (y - mean_y) for x, y in points), Decimal(0))
+    slope = sxy / sxx
+    start = mean_y - slope * (mean_x - Decimal(points[0][0]))
+    return slope, start
+
+
+def _load(s) -> Decimal:
+    """Weight moved in a set. Sets saved before load_kg existed fall back to weight_kg."""
+    load = getattr(s, "load_kg", None)
+    return Decimal(load if load is not None else s.weight_kg)
 
 
 def build_progress(sets: list[models.WorkoutSet]) -> tuple[list[dict], list[dict]]:
@@ -95,19 +122,20 @@ def build_progress(sets: list[models.WorkoutSet]) -> tuple[list[dict], list[dict
             rows.append({
                 "week_start": wk,
                 "best_e1rm_kg": _q(best),
-                "top_weight_kg": _q(max(Decimal(s.weight_kg) for s in week_sets)),
-                "volume_kg": _q(sum(Decimal(s.weight_kg) * s.reps for s in week_sets), ONE_DP),
+                "top_weight_kg": _q(max(_load(s) for s in week_sets)),
+                "volume_kg": _q(sum(_load(s) * s.reps for s in week_sets), ONE_DP),
                 "sets": len(week_sets),
                 "change_kg": change_kg,
                 "change_pct": change_pct,
             })
             prev_best = best
         first, latest = rows[0], rows[-1]
-        span_weeks = (latest["week_start"] - first["week_start"]).days // 7
         gain_kg = gain_pct = None
-        if span_weeks > 0:
-            gain_kg = _q((latest["best_e1rm_kg"] - first["best_e1rm_kg"]) / span_weeks)
-            gain_pct = _q(gain_kg / first["best_e1rm_kg"] * 100) if first["best_e1rm_kg"] > 0 else None
+        fit = trend_per_week([((r["week_start"] - first["week_start"]).days // 7, r["best_e1rm_kg"]) for r in rows])
+        if fit is not None:
+            slope, start = fit
+            gain_kg = _q(slope)
+            gain_pct = _q(slope / start * 100) if start > 0 else None
         exercise_progress.append({
             "exercise_id": ex_id,
             "exercise_name": ex.name,
@@ -240,7 +268,7 @@ class StrengthService:
             load += Decimal(member.body_weight_kg)
         e1rm = epley_e1rm(load, reps)
         rows = [
-            models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=ex.id, performed_on=day, weight_kg=weight_kg, reps=reps, e1rm_kg=e1rm)
+            models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=ex.id, performed_on=day, weight_kg=weight_kg, reps=reps, e1rm_kg=e1rm, load_kg=_q(load))
             for _ in range(count)
         ]
         self.db.add_all(rows)

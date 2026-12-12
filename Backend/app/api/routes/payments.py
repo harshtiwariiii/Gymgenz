@@ -8,11 +8,9 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, get_owned, scope_for
 from app.core.database import get_db
-from app.models import new_id
 from app.repositories.base import BaseRepository
-from app.schemas import InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, UpiLink
-from app.services import audit
-from app.services.billing import apply_to_invoice, check_reference, settle
+from app.schemas import InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, UpiLink
+from app.services.billing import SAC_FITNESS, record_payment, settle, void_payment
 from app.services.messaging import upi_uri
 
 router = APIRouter()
@@ -26,6 +24,7 @@ def list_payments(
     date_from: date | None = None,
     date_to: date | None = None,
     has_due: bool | None = None,
+    include_void: bool = True,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -40,7 +39,9 @@ def list_payments(
     if date_to:
         filters.append(models.Payment.payment_date <= date_to)
     if has_due is True:
-        filters.append(models.Payment.due_amount > 0)
+        filters += [models.Payment.due_amount > 0, models.Payment.status == "ok"]
+    if not include_void:
+        filters.append(models.Payment.status == "ok")
     return BaseRepository(db, models.Payment).list(
         scope.gym_id, limit, offset, order_by=[models.Payment.payment_date.desc(), models.Payment.created_at.desc()], filters=filters
     )
@@ -48,6 +49,9 @@ def list_payments(
 
 @router.post("", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
 def create_payment(payload: PaymentCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """With invoice_id (or a membership_id that has an invoice) the payment reduces that
+    invoice and can't exceed what is due on it. Without one, amount - paid_amount stays
+    due on the payment itself."""
     member = get_owned(db, models.Member, payload.member_id, scope.gym_id, "Member")
     invoice = None
     if payload.invoice_id:
@@ -58,26 +62,23 @@ def create_payment(payload: PaymentCreate, db: Session = Depends(get_db), scope:
         ms = get_owned(db, models.Membership, payload.membership_id, scope.gym_id, "Membership")
         if ms.member_id != member.id:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Membership belongs to another member")
-        # A payment for a membership counts against that membership's invoice.
         invoice = invoice or db.scalar(select(models.Invoice).where(models.Invoice.membership_id == ms.id, models.Invoice.gym_id == scope.gym_id))
-    check_reference(db, scope.gym_id, payload.reference)
-    data = payload.model_dump()
-    data["invoice_id"] = invoice.id if invoice else None
-    data["due_amount"] = (payload.amount - payload.paid_amount).quantize(Decimal("0.01"))
-    payment = models.Payment(**data, id=new_id(), gym_id=scope.gym_id)
-    db.add(payment)
-    apply_to_invoice(invoice, payload.paid_amount)
-    audit.record(db, scope.gym_id, scope.user, "payment.create", "payment", payment.id, f"Rs {payload.paid_amount} of {payload.amount} from {member.name}")
-    db.commit()
-    db.refresh(payment)
-    return payment
+    return record_payment(db, scope.gym_id, member, invoice, payload.model_dump(), scope.user)
 
 
 @router.post("/{payment_id}/settle", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
 def settle_due(payment_id: str, payload: PaymentSettle, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
-    """Collect the due left on an earlier payment. The earlier payment's due goes down by this amount."""
+    """Collect the due left on an earlier payment that has no invoice."""
     original = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
     return settle(db, scope.gym_id, original, payload.model_dump(), scope.user)
+
+
+@router.post("/{payment_id}/void", response_model=PaymentOut)
+def void(payment_id: str, payload: PaymentVoid, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """Owner only. A payment entered by mistake, or money given back (refunded=true).
+    It stays in the history but no longer counts; what it paid is due again."""
+    payment = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
+    return void_payment(db, scope.gym_id, payment, payload.reason, payload.refunded, scope.user)
 
 
 @router.get("/upi-link", response_model=UpiLink)
@@ -87,6 +88,14 @@ def upi_link(member_id: str, amount: Decimal = Query(..., gt=0, le=Decimal("1000
     if not scope.gym.upi_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Set the gym's UPI id in Settings first")
     return UpiLink(upi_uri=upi_uri(scope.gym.upi_id, scope.gym.name, amount, f"GymFlow {member.name}"), amount=amount, payee=scope.gym.name)
+
+
+def invoice_out(inv: models.Invoice) -> InvoiceOut:
+    return InvoiceOut(
+        id=inv.id, member_id=inv.member_id, membership_id=inv.membership_id, invoice_number=inv.invoice_number, issued_on=inv.issued_on,
+        amount=inv.amount, due_amount=inv.due_amount, status=inv.status, member_name=inv.member.name,
+        gst_rate=inv.gst_rate, taxable_amount=inv.taxable_amount, tax_amount=inv.tax_amount, description=inv.description,
+    )
 
 
 @invoice_router.get("", response_model=list[InvoiceOut])
@@ -102,12 +111,32 @@ def list_invoices(
     if member_id:
         filters.append(models.Invoice.member_id == member_id)
     if unpaid:
-        filters.append(models.Invoice.due_amount > 0)
+        filters += [models.Invoice.due_amount > 0, models.Invoice.status.in_(("pending", "partial"))]
     rows = BaseRepository(db, models.Invoice).list(scope.gym_id, limit, offset, order_by=models.Invoice.created_at.desc(), filters=filters)
-    return [
-        InvoiceOut(
-            id=inv.id, member_id=inv.member_id, membership_id=inv.membership_id, invoice_number=inv.invoice_number, issued_on=inv.issued_on,
-            amount=inv.amount, due_amount=inv.due_amount, status=inv.status, member_name=inv.member.name,
-        )
-        for inv in rows
-    ]
+    return [invoice_out(inv) for inv in rows]
+
+
+def invoice_detail(db: Session, gym: models.Gym, inv: models.Invoice) -> dict:
+    payments = db.scalars(
+        select(models.Payment).where(models.Payment.invoice_id == inv.id).order_by(models.Payment.payment_date, models.Payment.created_at)
+    )
+    ms = inv.membership
+    half = (Decimal(inv.tax_amount) / 2).quantize(Decimal("0.01")) if inv.tax_amount is not None else None
+    return {
+        **invoice_out(inv).model_dump(),
+        "gym": {"name": gym.name, "address": gym.address, "city": gym.city, "mobile": gym.mobile, "email": gym.email, "gstin": inv.gstin},
+        "member": {"name": inv.member.name, "mobile_number": inv.member.mobile_number, "address": inv.member.address},
+        "line": inv.description or (f"{ms.plan.name} membership, {ms.start_date} to {ms.expiry_date}" if ms else "Gym services"),
+        "sac": SAC_FITNESS,
+        # Gym and member are in the same state, so GST splits into central and state halves.
+        "cgst": half,
+        "sgst": (Decimal(inv.tax_amount) - half) if half is not None else None,
+        "payments": [PaymentOut.model_validate(p).model_dump() for p in payments],
+    }
+
+
+@invoice_router.get("/{invoice_id}", response_model=InvoiceDetail)
+def get_invoice(invoice_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """Everything a printable (GST) invoice needs."""
+    inv = get_owned(db, models.Invoice, invoice_id, scope.gym_id, "Invoice")
+    return invoice_detail(db, scope.gym, inv)

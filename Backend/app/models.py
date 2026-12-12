@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, false, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -35,6 +35,15 @@ class Gym(Base, TimestampMixin):
     subscription_tier: Mapped[str] = mapped_column(String(20), default="free", server_default="free")
     # Paid tiers run until this date (inclusive); None = no end (free tier, or set by hand).
     subscription_valid_until: Mapped[date | None] = mapped_column(Date)
+    # GST: invoices show tax only when the gym has a GSTIN. Prices are usually quoted GST-inclusive.
+    gstin: Mapped[str | None] = mapped_column(String(15))
+    gst_rate: Mapped[Decimal] = mapped_column(Numeric(4, 2), default=Decimal("18.00"), server_default="18.00", nullable=False)
+    prices_include_gst: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    # False: the desk lets an expired member in and shows a warning. True: check-in is refused.
+    block_expired_checkin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # GST rules: invoice numbers run in one series per financial year (April to March), at most 16 characters.
+    invoice_fy: Mapped[str | None] = mapped_column(String(5))
+    invoice_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
 
 
 class Role(Base):
@@ -77,6 +86,9 @@ class Member(Base, TimestampMixin):
     whatsapp_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     daily_kcal_target: Mapped[int | None] = mapped_column(Integer)
     body_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    # DPDP Act: a member can ask for their data to be erased; the owner carries it out.
+    erasure_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     gym = relationship("Gym")
     user = relationship("User", lazy="selectin")
 
@@ -107,7 +119,12 @@ class Membership(Base, TimestampMixin):
     plan_id: Mapped[str] = mapped_column(String(36), ForeignKey("membership_plans.id"), nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     expiry_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
-    status: Mapped[str] = mapped_column(String(30), default="active", index=True)
+    status: Mapped[str] = mapped_column(String(30), default="active", index=True)  # active | expired | cancelled
+    # A freeze pauses the membership: expiry_date moves out by the frozen days.
+    frozen_from: Mapped[date | None] = mapped_column(Date)
+    frozen_until: Mapped[date | None] = mapped_column(Date)
+    cancelled_on: Mapped[date | None] = mapped_column(Date)
+    cancel_reason: Mapped[str | None] = mapped_column(String(255))
     member = relationship("Member")
     plan = relationship("MembershipPlan")
 
@@ -123,6 +140,8 @@ class AttendanceRecord(Base, TimestampMixin):
     check_out_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_minutes: Mapped[int | None] = mapped_column(Integer)
     source_type: Mapped[str] = mapped_column(String(40), default="qr_code")
+    # Closed by the system because the member never checked out (duration unknown).
+    auto_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     member = relationship("Member")
 
 
@@ -136,12 +155,19 @@ class Invoice(Base, TimestampMixin):
     gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
     member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
     membership_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("memberships.id"), index=True)
-    invoice_number: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
+    invoice_number: Mapped[str] = mapped_column(String(60), nullable=False)  # unique per gym
     issued_on: Mapped[date | None] = mapped_column(Date)
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     due_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
-    status: Mapped[str] = mapped_column(String(30), default="pending")  # pending | partial | paid
+    status: Mapped[str] = mapped_column(String(30), default="pending")  # pending | partial | paid | void
+    # GST snapshot at issue time (None when the gym had no GSTIN). amount = taxable + tax.
+    gst_rate: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    taxable_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    tax_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    gstin: Mapped[str | None] = mapped_column(String(15))
+    description: Mapped[str | None] = mapped_column(String(255))
     member = relationship("Member")
+    membership = relationship("Membership")
 
 
 class Payment(Base, TimestampMixin):
@@ -160,6 +186,13 @@ class Payment(Base, TimestampMixin):
     note: Mapped[str | None] = mapped_column(Text)
     # Set on a payment that clears (part of) an earlier payment's due.
     settles_payment_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("payments.id"), index=True)
+    # A wrong or refunded payment is voided, never deleted: it stays in the history but
+    # no longer counts in revenue or dues.
+    status: Mapped[str] = mapped_column(String(20), default="ok", server_default="ok", nullable=False)  # ok | void
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    voided_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    void_reason: Mapped[str | None] = mapped_column(String(255))
+    refunded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     member = relationship("Member")
     invoice = relationship("Invoice")
 
@@ -179,6 +212,8 @@ class Notification(Base, TimestampMixin):
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set by scheduled jobs so a re-run never creates the same reminder twice.
     dedupe_key: Mapped[str | None] = mapped_column(String(160), unique=True)
+    # When the member opened it in the app.
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     member = relationship("Member")
 
 
@@ -217,6 +252,8 @@ class SubscriptionPayment(Base, TimestampMixin):
     paid_on: Mapped[date] = mapped_column(Date, nullable=False)
     reference: Mapped[str | None] = mapped_column(String(120), unique=True)
     valid_until: Mapped[date] = mapped_column(Date, nullable=False)
+    # Days added for paid time left on the previous tier when the gym changed tier.
+    credit_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     recorded_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
 
 
@@ -293,7 +330,68 @@ class WorkoutSet(Base, TimestampMixin):
     reps: Mapped[int] = mapped_column(Integer, nullable=False)
     # Estimated one-rep max (Epley), stored so progress queries don't recompute it.
     e1rm_kg: Mapped[Decimal] = mapped_column(Numeric(7, 2), nullable=False)
+    # Weight actually moved: weight_kg, plus body weight for bodyweight exercises. Volume uses it.
+    load_kg: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
     exercise = relationship("Exercise", lazy="joined")
+
+
+# --- Sessions, password resets ------------------------------------------------
+
+class RefreshSession(Base):
+    """One row per refresh token. A refresh token works once: using it revokes the row
+    and issues a new one. Using a revoked token again means it was copied, so every
+    session of that user ends."""
+
+    __tablename__ = "refresh_sessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    replaced_by: Mapped[str | None] = mapped_column(String(36))
+    user_agent: Mapped[str | None] = mapped_column(String(255))
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    user = relationship("User")
+
+
+# --- Website and apps ---------------------------------------------------------
+
+class Lead(Base):
+    """A gym owner asking for a demo from the public website."""
+
+    __tablename__ = "leads"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    gym_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    city: Mapped[str] = mapped_column(String(80), nullable=False)
+    phone: Mapped[str] = mapped_column(String(30), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(180))
+    members: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="new", server_default="new", nullable=False)  # new | contacted | won | lost
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False, index=True)
+
+
+class Device(Base):
+    """A phone or browser that can receive push notifications (Android, iOS, web)."""
+
+    __tablename__ = "devices"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # android | ios | web
+    push_token: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)
+    app_version: Mapped[str | None] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
 
 
 Index("ix_members_gym_search", Member.gym_id, Member.name, Member.mobile_number, Member.email)
@@ -304,4 +402,6 @@ Index("ix_notifications_gym_member", Notification.gym_id, Notification.member_id
 Index("ix_food_logs_gym_member_date", FoodLog.gym_id, FoodLog.member_id, FoodLog.log_date)
 Index("ix_login_failures_key_time", LoginFailure.key, LoginFailure.failed_at)
 Index("ix_payments_gym_reference", Payment.gym_id, Payment.reference, unique=True)
+Index("ix_invoices_gym_number", Invoice.gym_id, Invoice.invoice_number, unique=True)
+Index("ix_payments_gym_status", Payment.gym_id, Payment.status)
 Index("ix_workout_sets_gym_member_date", WorkoutSet.gym_id, WorkoutSet.member_id, WorkoutSet.performed_on)

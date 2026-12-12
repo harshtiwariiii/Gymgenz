@@ -47,9 +47,9 @@ def test_member_crud_search_and_clear_field(client, auth):
 
 
 def test_membership_expiry_uses_calendar_months(client, auth):
-    members = client.get(f"{API}/members", headers=auth()).json()
+    member = client.post(f"{API}/members", headers=auth(), json={"name": "Calendar Chetan", "mobile_number": "9333300001", "join_date": "2026-01-15"}).json()
     annual = next(p for p in client.get(f"{API}/membership-plans", headers=auth()).json() if p["name"] == "Annual")
-    ms = client.post(f"{API}/memberships", headers=auth(), json={"member_id": members[0]["id"], "plan_id": annual["id"], "start_date": "2026-01-15"})
+    ms = client.post(f"{API}/memberships", headers=auth(), json={"member_id": member["id"], "plan_id": annual["id"], "start_date": "2026-01-15"})
     assert ms.status_code == 201, ms.text
     assert ms.json()["expiry_date"] == "2027-01-14"  # B11: 12 calendar months, not 360 days
     assert ms.json()["plan_name"] == "Annual"

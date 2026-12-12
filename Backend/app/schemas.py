@@ -12,6 +12,9 @@ Meal = Literal["breakfast", "lunch", "dinner", "snack"]
 PaymentMethod = Literal["cash", "upi", "card", "bank"]
 MemberStatus = Literal["active", "inactive", "archived"]
 PlanName = Literal["Monthly", "Quarterly", "Half Yearly", "Annual"]
+Password = Annotated[str, Field(min_length=8, max_length=128)]
+# GSTIN: 2-digit state code, 10-character PAN, entity number, Z, check character.
+GSTIN_PATTERN = r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
 
 
 class ORMModel(BaseModel):
@@ -40,6 +43,24 @@ class LoginRequest(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: str | None = None
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
+
+
+class PasswordForgot(BaseModel):
+    email: EmailStr
+
+
+class PasswordReset(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: Password
+
+
+class OwnerPasswordReset(BaseModel):
+    new_password: Password
 
 
 class RoleOut(ORMModel):
@@ -82,7 +103,7 @@ class GymCreate(BaseModel):
 
 class GymOnboard(GymCreate):
     owner_email: EmailStr
-    owner_password: str = Field(min_length=8)
+    owner_password: Password
     create_default_plans: bool = True
 
 
@@ -94,6 +115,15 @@ class GymUpdate(BaseModel):
     timezone: str | None = None
     language: Literal["en", "hi"] | None = None
     upi_id: str | None = None
+    gstin: str | None = Field(default=None, pattern=GSTIN_PATTERN)
+    gst_rate: Decimal | None = Field(default=None, ge=0, le=28, max_digits=4, decimal_places=2)
+    prices_include_gst: bool | None = None
+    block_expired_checkin: bool | None = None
+
+    @field_validator("gstin", mode="before")
+    @classmethod
+    def upper_gstin(cls, v):
+        return v.strip().upper() or None if isinstance(v, str) else v
 
 
 class GymOut(ORMModel):
@@ -110,6 +140,10 @@ class GymOut(ORMModel):
     upi_id: str | None
     subscription_tier: str
     subscription_valid_until: date | None = None
+    gstin: str | None = None
+    gst_rate: Decimal = Decimal("18.00")
+    prices_include_gst: bool = True
+    block_expired_checkin: bool = False
 
 
 class GymStats(GymOut):
@@ -157,6 +191,7 @@ class SubscriptionPaymentOut(ORMModel):
     paid_on: date
     reference: str | None
     valid_until: date
+    credit_days: int = 0
 
 
 # --- Members -----------------------------------------------------------------
@@ -208,11 +243,11 @@ class MemberLoginCreate(BaseModel):
     """Front desk gives a member their own login for the member app."""
 
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: Password
 
 
 class MemberLoginUpdate(BaseModel):
-    password: str | None = Field(default=None, min_length=8, max_length=128)
+    password: Password | None = None
     is_active: bool | None = None
 
 
@@ -222,6 +257,8 @@ class MemberOut(ORMModel, MemberBase):
     login_active: bool | None = None
     gym_id: str
     qr_token: str
+    erasure_requested_at: datetime | None = None
+    erased_at: datetime | None = None
 
 
 # --- Plans and memberships ---------------------------------------------------
@@ -239,10 +276,21 @@ class PlanOut(ORMModel, PlanCreate):
 
 
 class MembershipCreate(BaseModel):
+    """Leave start_date empty to renew: it starts the day after the current membership ends."""
+
     member_id: str
     plan_id: str
-    start_date: date
+    start_date: date | None = None
     expiry_date: date | None = None
+
+
+class MembershipCancel(BaseModel):
+    reason: str = Field(min_length=2, max_length=255)
+
+
+class MembershipFreeze(BaseModel):
+    days: int = Field(ge=1, le=90)
+    start_date: date | None = None
 
 
 class MembershipOut(ORMModel):
@@ -253,6 +301,10 @@ class MembershipOut(ORMModel):
     start_date: date
     expiry_date: date
     status: str
+    frozen_from: date | None = None
+    frozen_until: date | None = None
+    cancelled_on: date | None = None
+    cancel_reason: str | None = None
 
 
 class MembershipDetail(MembershipOut):
@@ -280,6 +332,7 @@ class AttendanceOut(ORMModel):
     check_out_time: datetime | None
     duration_minutes: int | None
     source_type: str
+    auto_closed: bool = False
 
 
 class CheckInResult(AttendanceOut):
@@ -310,6 +363,13 @@ class PaymentCreate(BaseModel):
         return self
 
 
+class PaymentVoid(BaseModel):
+    """refunded=true when the money was given back; false when it was entered by mistake."""
+
+    reason: str = Field(min_length=2, max_length=255)
+    refunded: bool = False
+
+
 class PaymentSettle(BaseModel):
     """Collect (part of) the due left on an earlier payment."""
 
@@ -330,6 +390,30 @@ class InvoiceOut(ORMModel):
     due_amount: Decimal
     status: str
     member_name: str
+    gst_rate: Decimal | None = None
+    taxable_amount: Decimal | None = None
+    tax_amount: Decimal | None = None
+    description: str | None = None
+
+
+class InvoiceParty(BaseModel):
+    name: str
+    address: str | None = None
+    city: str | None = None
+    mobile: str | None = None
+    mobile_number: str | None = None
+    email: str | None = None
+    gstin: str | None = None
+
+
+class InvoiceDetail(InvoiceOut):
+    gym: InvoiceParty
+    member: InvoiceParty
+    line: str
+    sac: str
+    cgst: Decimal | None = None
+    sgst: Decimal | None = None
+    payments: list["PaymentOut"]
 
 
 class AuditOut(BaseModel):
@@ -356,6 +440,10 @@ class PaymentOut(ORMModel):
     payment_method: str
     reference: str | None
     note: str | None
+    status: str = "ok"
+    void_reason: str | None = None
+    refunded: bool = False
+    voided_at: datetime | None = None
 
 
 class UpiLink(BaseModel):
@@ -391,6 +479,15 @@ class NotificationOut(ORMModel):
 
 class NotificationStatusUpdate(BaseModel):
     status: Literal["pending", "sent", "failed", "dismissed"]
+
+
+class MyNotification(ORMModel):
+    id: str
+    notification_type: str
+    title: str
+    message: str
+    created_at: datetime | None = None
+    read_at: datetime | None = None
 
 
 # --- Dashboard ---------------------------------------------------------------
@@ -578,6 +675,7 @@ class WorkoutSetOut(ORMModel):
     primary_muscle: str
     performed_on: date
     weight_kg: Decimal
+    load_kg: Decimal | None = None
     reps: int
     e1rm_kg: Decimal
 
@@ -635,3 +733,58 @@ class StrengthProgress(BaseModel):
     to_week: date
     exercises: list[ExerciseProgress]
     muscles: list[MuscleProgress]
+
+
+# --- Public website and apps ---------------------------------------------------
+
+class AppMeta(BaseModel):
+    api_version: str
+    min_app_version: str
+    latest_app_version: str
+    platform_name: str
+
+
+class LeadCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    gym_name: str = Field(min_length=2, max_length=160)
+    city: str = Field(min_length=2, max_length=80)
+    phone: str = Field(min_length=10, max_length=30, pattern=r"^[0-9+\-\s()]+$")
+    email: EmailStr | None = None
+    members: int | None = Field(default=None, ge=0, le=100000)
+    message: str | None = Field(default=None, max_length=2000)
+    # Honeypot: hidden on the website, so only bots fill it.
+    website: str | None = Field(default=None, max_length=200)
+
+
+class LeadOut(ORMModel):
+    id: str
+    name: str
+    gym_name: str
+    city: str
+    phone: str
+    email: str | None
+    members: int | None
+    message: str | None
+    status: str
+    created_at: datetime
+
+
+class LeadUpdate(BaseModel):
+    status: Literal["new", "contacted", "won", "lost"]
+
+
+class DeviceRegister(BaseModel):
+    platform: Literal["android", "ios", "web"]
+    push_token: str = Field(min_length=10, max_length=512)
+    app_version: str | None = Field(default=None, max_length=20)
+
+
+class DeviceOut(ORMModel):
+    id: str
+    platform: str
+    app_version: str | None
+    created_at: datetime
+    last_seen_at: datetime
+
+
+InvoiceDetail.model_rebuild()

@@ -8,6 +8,8 @@ os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test_gymflow.db")
 os.environ["JWT_SECRET_KEY"] = "test-secret"
 os.environ["SEED_DEMO"] = "true"
+# Real deployments use 600,000 iterations; tests use fewer so the suite stays fast.
+os.environ.setdefault("PASSWORD_HASH_ITERATIONS", "1000")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -97,3 +99,32 @@ def gym_b(client, auth):
     member = client.post("/api/v1/members", headers=headers_b, json={"name": "Bhavya B", "mobile_number": "9876500000", "join_date": "2026-12-01"})
     assert member.status_code == 201, member.text
     return {"gym": response.json(), "headers": headers_b, "member": member.json()}
+
+
+@pytest.fixture(scope="session")
+def make_gym(client, auth):
+    """Factory for a fresh tenant with its own owner, so a test can change settings,
+    plans or sessions without touching the shared demo gym."""
+    import itertools
+    counter = itertools.count(1)
+
+    def make(tier: str = "pro", **gym_fields) -> dict:
+        i = next(counter)
+        admin = auth("admin@gymflow.example.com")
+        owner = {"email": f"fresh-owner-{i}@example.com", "password": f"fresh-pass-{i}-ok"}
+        r = client.post("/api/v1/gyms/onboard", headers=admin, json={
+            "name": f"Fresh Gym {i}", "owner_name": "Faiz Owner", "email": f"fresh-gym-{i}@example.com", "mobile": "+91 90000 55555",
+            "owner_email": owner["email"], "owner_password": owner["password"], **gym_fields})
+        assert r.status_code == 201, r.text
+        gym = r.json()
+        if tier != "free":
+            paid = client.post(f"/api/v1/gyms/{gym['id']}/subscription", headers=admin, json={
+                "tier": tier, "months": 1, "amount": "599" if tier == "pro" else "299", "paid_on": "2026-12-01", "reference": f"SUB-FRESH-{i}"})
+            assert paid.status_code == 201, paid.text
+        login = client.post("/api/v1/auth/login", json=owner)
+        assert login.status_code == 200, login.text
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        plans = {p["name"]: p for p in client.get("/api/v1/membership-plans", headers=headers).json()}
+        return {"gym": gym, "headers": headers, "owner": owner, "plans": plans, "admin": admin}
+
+    return make

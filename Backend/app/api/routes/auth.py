@@ -13,12 +13,20 @@ from sqlalchemy.orm import Session
 from app.api.deps import ACCESS_COOKIE, CSRF_HEADER, REFRESH_COOKIE, get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.schemas import LoginRequest, RefreshRequest, Token, UserOut
+from app.schemas import LoginRequest, PasswordChange, PasswordForgot, PasswordReset, RefreshRequest, Token, UserOut
 from app.services.auth_service import AuthService
 
 router = APIRouter()
 settings = get_settings()
 REFRESH_PATH = f"{settings.api_prefix}/auth"
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _agent(request: Request) -> str | None:
+    return request.headers.get("user-agent")
 
 
 def _browser(request: Request) -> bool:
@@ -45,14 +53,13 @@ def _respond(request: Request, response: Response, tokens: dict) -> Token:
 
 @router.post("/login", response_model=Token, response_model_exclude_none=True)
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    client_ip = request.client.host if request.client else "unknown"
-    return _respond(request, response, AuthService(db).login(payload.email, payload.password, client_ip))
+    return _respond(request, response, AuthService(db).login(payload.email, payload.password, _client_ip(request), _agent(request)))
 
 
 @router.post("/refresh", response_model=Token, response_model_exclude_none=True)
 def refresh(request: Request, response: Response, payload: RefreshRequest | None = None, db: Session = Depends(get_db)):
     token = payload.refresh_token if payload and payload.refresh_token else request.cookies.get(REFRESH_COOKIE)
-    return _respond(request, response, AuthService(db).refresh(token))
+    return _respond(request, response, AuthService(db).refresh(token, _agent(request)))
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -75,3 +82,23 @@ def logout(request: Request, payload: RefreshRequest | None = None, db: Session 
 @router.get("/me", response_model=UserOut)
 def me(current_user=Depends(get_current_user)):
     return current_user
+
+
+@router.post("/change-password", response_model=Token, response_model_exclude_none=True)
+def change_password(payload: PasswordChange, request: Request, response: Response, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    """Signs out every other device; this one gets fresh tokens."""
+    return _respond(request, response, AuthService(db).change_password(current_user, payload.current_password, payload.new_password, _agent(request)))
+
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(payload: PasswordForgot, request: Request, db: Session = Depends(get_db)):
+    """Emails a one-time reset link if the account exists. The answer is the same
+    either way, so this can't be used to find out who has an account."""
+    AuthService(db).request_reset(payload.email, _client_ip(request))
+    return {"detail": "If that email has a GymFlow account, a reset link is on its way."}
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+def reset_password(payload: PasswordReset, db: Session = Depends(get_db)):
+    AuthService(db).reset_password(payload.token, payload.new_password)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

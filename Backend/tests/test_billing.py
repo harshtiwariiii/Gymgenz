@@ -46,7 +46,15 @@ def test_membership_issues_an_invoice_and_payments_pay_it_off(client, auth):
     invoice = client.get(f"{API}/invoices?member_id={m['id']}", headers=h).json()[0]
     assert invoice["status"] == "partial" and Decimal(invoice["due_amount"]) == Decimal(plan["price"]) - 500
 
-    client.post(f"{API}/payments/{pay['id']}/settle", headers=h, json={"paid_amount": str(Decimal(plan["price"]) - 500), "payment_date": "2026-12-03", "payment_method": "upi"})
+    # The rest is owed on the invoice, not on the payment: settling the payment is refused,
+    # and a second payment against the invoice clears it.
+    assert Decimal(pay["due_amount"]) == 0 and Decimal(pay["amount"]) == 500
+    rest = str(Decimal(plan["price"]) - 500)
+    assert client.post(f"{API}/payments/{pay['id']}/settle", headers=h, json={"paid_amount": rest, "payment_date": "2026-12-03", "payment_method": "upi"}).status_code == 409
+    over = client.post(f"{API}/payments", headers=h, json={"member_id": m["id"], "invoice_id": invoice["id"], "amount": plan["price"], "paid_amount": plan["price"], "payment_date": "2026-12-03", "payment_method": "upi"})
+    assert over.status_code == 422  # more than is due on the invoice
+    second = client.post(f"{API}/payments", headers=h, json={"member_id": m["id"], "invoice_id": invoice["id"], "amount": rest, "paid_amount": rest, "payment_date": "2026-12-03", "payment_method": "upi"})
+    assert second.status_code == 201, second.text
     invoice = client.get(f"{API}/invoices?member_id={m['id']}", headers=h).json()[0]
     assert invoice["status"] == "paid" and Decimal(invoice["due_amount"]) == 0
     assert all(i["member_id"] != m["id"] for i in client.get(f"{API}/invoices?unpaid=true", headers=h).json())

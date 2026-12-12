@@ -35,8 +35,24 @@ def test_whatsapp_link_normalizes_indian_numbers():
 
 def test_b9_refuses_default_secret_outside_dev(monkeypatch):
     monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.setenv("SEED_DEMO", "false")
     monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
     with pytest.raises(RuntimeError):
         Settings().validate()
     monkeypatch.setenv("JWT_SECRET_KEY", "x" * 40)
     Settings().validate()
+
+
+def test_prod_refuses_demo_logins(monkeypatch):
+    """The demo admin's password is published, so demo data can never start in prod."""
+    monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.setenv("JWT_SECRET_KEY", "x" * 40)
+    monkeypatch.setenv("SEED_DEMO", "true")
+    with pytest.raises(RuntimeError, match="SEED_DEMO"):
+        Settings().validate()
+    monkeypatch.delenv("SEED_DEMO")
+    assert Settings().seed_demo is False  # off by default outside dev/test
+    Settings().validate()
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "short")
+    with pytest.raises(RuntimeError, match="BOOTSTRAP_ADMIN_PASSWORD"):
+        Settings().validate()

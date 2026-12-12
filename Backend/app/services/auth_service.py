@@ -1,10 +1,52 @@
+"""Logins, sessions and passwords.
+
+Sessions: an access token (30 min) and a refresh token (7 days). Each refresh token
+names a row in refresh_sessions and works once. Refreshing revokes that row and
+issues a new pair. If a revoked refresh token comes back, someone copied it, so
+every session of that user ends (token_version goes up).
+
+Passwords: PBKDF2-SHA256 at PASSWORD_HASH_ITERATIONS. Older, weaker hashes are
+re-hashed the next time the person signs in.
+"""
+
+import logging
+import secrets
+from datetime import UTC, datetime, timedelta
+
 import jwt
 from fastapi import HTTPException, status
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import models
-from app.core.security import create_access_token, create_refresh_token, decode_token, login_limiter, token_is_current, verify_password
+from app.core.config import get_settings
+from app.core.security import (
+    burn_password_check,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    hash_password,
+    hash_reset_token,
+    login_limiter,
+    needs_rehash,
+    token_is_current,
+    verify_password,
+)
+from app.models import new_id
 from app.repositories.domain import UserRepository
+from app.services import audit, mailer
+
+logger = logging.getLogger("gymflow.auth")
+settings = get_settings()
+
+# Two tabs refreshing at the same moment both send the same token; the second one
+# inside this window is not treated as theft.
+REUSE_GRACE_SECONDS = 20
+RESET_REQUESTS_PER_WINDOW = 5
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 class AuthService:
@@ -12,39 +54,132 @@ class AuthService:
         self.db = db
         self.users = UserRepository(db)
 
-    def _tokens(self, user: models.User) -> dict:
+    # Tokens ------------------------------------------------------------------
+    def _tokens(self, user: models.User, user_agent: str | None = None) -> dict:
+        now = datetime.now(UTC)
+        session = models.RefreshSession(
+            id=new_id(), user_id=user.id, created_at=now,
+            expires_at=now + timedelta(days=settings.refresh_token_expire_days),
+            user_agent=(user_agent or "")[:255] or None,
+        )
+        self.db.add(session)
+        self.db.commit()
         return {
             "access_token": create_access_token(user.id, user.token_version, {"role": user.role.name, "gym_id": user.gym_id}),
-            "refresh_token": create_refresh_token(user.id, user.token_version),
+            "refresh_token": create_refresh_token(user.id, user.token_version, session.id),
         }
 
-    def login(self, email: str, password: str, client_ip: str) -> dict:
-        key = f"{client_ip}:{email.lower()}"
-        if login_limiter.is_blocked(self.db, key):
+    def login(self, email: str, password: str, client_ip: str, user_agent: str | None = None) -> dict:
+        if login_limiter.login_blocked(self.db, client_ip, email):
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many failed logins. Try again in 15 minutes.")
         user = self.users.by_email(email)
+        if user is None:
+            burn_password_check(password)  # same time as a real check: no hint that the email is unknown
         if not user or not user.is_active or not verify_password(password, user.password_hash):
-            login_limiter.record_failure(self.db, key)
+            login_limiter.record_login_failure(self.db, client_ip, email)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-        login_limiter.reset(self.db, key)
-        return self._tokens(user)
+        if needs_rehash(user.password_hash):
+            user.password_hash = hash_password(password)
+        login_limiter.login_succeeded(self.db, client_ip, email)
+        return self._tokens(user, user_agent)
 
-    def user_from_refresh(self, refresh_token: str | None) -> models.User:
+    def _decode_refresh(self, refresh_token: str | None) -> dict:
         if not refresh_token:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
         try:
-            payload = decode_token(refresh_token, "refresh")
+            return decode_token(refresh_token, "refresh")
         except jwt.PyJWTError as exc:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token") from exc
+
+    def user_from_refresh(self, refresh_token: str | None) -> models.User:
+        payload = self._decode_refresh(refresh_token)
         user = self.db.get(models.User, payload.get("sub"))
         if not user or not user.is_active or not token_is_current(payload, user.token_version):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Sign in again.")
         return user
 
-    def refresh(self, refresh_token: str | None) -> dict:
-        return self._tokens(self.user_from_refresh(refresh_token))
+    def refresh(self, refresh_token: str | None, user_agent: str | None = None) -> dict:
+        payload = self._decode_refresh(refresh_token)
+        user = self.user_from_refresh(refresh_token)
+        session = self.db.get(models.RefreshSession, payload.get("jti")) if payload.get("jti") else None
+        if session is None or session.user_id != user.id:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Sign in again.")
+        now = datetime.now(UTC)
+        if session.revoked_at is not None:
+            if (now - _aware(session.revoked_at)).total_seconds() > REUSE_GRACE_SECONDS:
+                logger.warning('{"event":"refresh_token_reuse","user_id":"%s"}', user.id)
+                audit.record(self.db, user.gym_id, user, "auth.refresh_reuse", "user", user.id, "Old refresh token used again; all sessions ended")
+                self.revoke(user)
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Sign in again.")
+        tokens = self._tokens(user, user_agent)
+        new_jti = decode_token(tokens["refresh_token"], "refresh")["jti"]
+        if session.revoked_at is None:
+            session.revoked_at = now
+            session.replaced_by = new_jti
+        self.db.commit()
+        return tokens
 
     def revoke(self, user: models.User) -> None:
         """End every session of this user: all tokens issued so far stop working."""
         user.token_version += 1
+        self.db.execute(
+            update(models.RefreshSession)
+            .where(models.RefreshSession.user_id == user.id, models.RefreshSession.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
         self.db.commit()
+
+    # Passwords ---------------------------------------------------------------
+    def change_password(self, user: models.User, current: str, new: str, user_agent: str | None = None) -> dict:
+        if not verify_password(current, user.password_hash):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is wrong")
+        if current == new:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Choose a password different from the current one")
+        user.password_hash = hash_password(new)
+        audit.record(self.db, user.gym_id, user, "auth.password_change", "user", user.id, None)
+        self.revoke(user)  # other devices are signed out; this one gets new tokens
+        self.db.refresh(user)
+        return self._tokens(user, user_agent)
+
+    def request_reset(self, email: str, client_ip: str) -> None:
+        """Always succeeds from the caller's view, so it can't be used to find accounts."""
+        key = f"reset:{client_ip}"
+        if login_limiter.is_blocked(self.db, key, RESET_REQUESTS_PER_WINDOW):
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many reset requests. Try again in 15 minutes.")
+        login_limiter.record_failure(self.db, key)  # counts requests, not failures
+        user = self.users.by_email(email)
+        if not user or not user.is_active:
+            return
+        token = secrets.token_urlsafe(32)
+        now = datetime.now(UTC)
+        self.db.add(models.PasswordResetToken(
+            id=new_id(), user_id=user.id, token_hash=hash_reset_token(token), created_at=now,
+            expires_at=now + timedelta(minutes=settings.password_reset_minutes),
+        ))
+        audit.record(self.db, user.gym_id, None, "auth.password_reset_requested", "user", user.id, None)
+        self.db.commit()
+        link = f"{settings.app_base_url}/reset-password?token={token}"
+        mailer.send(
+            user.email,
+            "Reset your GymFlow password",
+            f"Hi {user.name},\n\nSomeone asked to reset your GymFlow password. If it was you, open this link "
+            f"within {settings.password_reset_minutes} minutes:\n\n{link}\n\nIf it wasn't you, ignore this email; "
+            "your password stays the same.\n\nGymFlow",
+        )
+
+    def reset_password(self, token: str, new_password: str) -> None:
+        row = self.db.scalar(select(models.PasswordResetToken).where(models.PasswordResetToken.token_hash == hash_reset_token(token)))
+        now = datetime.now(UTC)
+        if not row or row.used_at is not None or _aware(row.expires_at) < now or not row.user.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This reset link is invalid or has expired. Ask for a new one.")
+        row.used_at = now
+        user = row.user
+        user.password_hash = hash_password(new_password)
+        # Other outstanding links for this user stop working too.
+        self.db.execute(
+            update(models.PasswordResetToken)
+            .where(models.PasswordResetToken.user_id == user.id, models.PasswordResetToken.used_at.is_(None))
+            .values(used_at=now)
+        )
+        audit.record(self.db, user.gym_id, user, "auth.password_reset", "user", user.id, None)
+        self.revoke(user)

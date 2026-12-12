@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -48,7 +48,7 @@ class MembershipRepository(BaseRepository[models.Membership]):
     def current_for_member(self, gym_id: str, member_id: str) -> models.Membership | None:
         return self.db.scalar(
             select(models.Membership)
-            .where(models.Membership.gym_id == gym_id, models.Membership.member_id == member_id)
+            .where(models.Membership.gym_id == gym_id, models.Membership.member_id == member_id, models.Membership.status != "cancelled")
             .order_by(models.Membership.expiry_date.desc())
             .limit(1)
         )
@@ -93,14 +93,33 @@ class AttendanceRepository(BaseRepository[models.AttendanceRecord]):
     def __init__(self, db: Session):
         super().__init__(db, models.AttendanceRecord)
 
-    def open_for_member(self, gym_id: str, member_id: str) -> models.AttendanceRecord | None:
-        return self.db.scalar(
-            select(models.AttendanceRecord).where(
-                models.AttendanceRecord.gym_id == gym_id,
-                models.AttendanceRecord.member_id == member_id,
-                models.AttendanceRecord.check_out_time.is_(None),
-            )
+    def open_for_member(self, gym_id: str, member_id: str, since: datetime | None = None) -> models.AttendanceRecord | None:
+        """The member's open visit. With since, only one that started after it (today's)."""
+        stmt = select(models.AttendanceRecord).where(
+            models.AttendanceRecord.gym_id == gym_id,
+            models.AttendanceRecord.member_id == member_id,
+            models.AttendanceRecord.check_out_time.is_(None),
         )
+        if since is not None:
+            stmt = stmt.where(models.AttendanceRecord.check_in_time >= since)
+        return self.db.scalar(stmt.order_by(models.AttendanceRecord.check_in_time.desc()).limit(1))
+
+    def close_stale(self, gym_id: str, before: datetime, member_id: str | None = None) -> int:
+        """Visits left open before `before` (the member never checked out) are closed with
+        no duration, so they stop blocking the next visit."""
+        stmt = select(models.AttendanceRecord).where(
+            models.AttendanceRecord.gym_id == gym_id,
+            models.AttendanceRecord.check_out_time.is_(None),
+            models.AttendanceRecord.check_in_time < before,
+        )
+        if member_id:
+            stmt = stmt.where(models.AttendanceRecord.member_id == member_id)
+        rows = list(self.db.scalars(stmt))
+        for row in rows:
+            row.check_out_time = row.check_in_time
+            row.duration_minutes = None
+            row.auto_closed = True
+        return len(rows)
 
     def count_on_day(self, gym_id: str, tz_name: str, day: date) -> int:
         start, end = gym_day_bounds_utc(tz_name, day)
@@ -117,14 +136,23 @@ class PaymentRepository(BaseRepository[models.Payment]):
         super().__init__(db, models.Payment)
 
     def revenue(self, gym_id: str, since: date | None = None) -> Decimal:
-        stmt = select(func.coalesce(func.sum(models.Payment.paid_amount), 0)).where(models.Payment.gym_id == gym_id)
+        """Money actually received. Voided (wrong or refunded) payments don't count."""
+        stmt = select(func.coalesce(func.sum(models.Payment.paid_amount), 0)).where(models.Payment.gym_id == gym_id, models.Payment.status == "ok")
         if since:
             stmt = stmt.where(models.Payment.payment_date >= since)
         return Decimal(str(self.db.scalar(stmt) or 0)).quantize(Decimal("0.01"))
 
     def dues(self, gym_id: str) -> Decimal:
-        stmt = select(func.coalesce(func.sum(models.Payment.due_amount), 0)).where(models.Payment.gym_id == gym_id)
-        return Decimal(str(self.db.scalar(stmt) or 0)).quantize(Decimal("0.01"))
+        """What members still owe: open invoice dues plus dues on payments that have no invoice.
+        Payments linked to an invoice carry no due of their own, so nothing is counted twice."""
+        invoices = select(func.coalesce(func.sum(models.Invoice.due_amount), 0)).where(
+            models.Invoice.gym_id == gym_id, models.Invoice.status.in_(("pending", "partial"))
+        )
+        loose = select(func.coalesce(func.sum(models.Payment.due_amount), 0)).where(
+            models.Payment.gym_id == gym_id, models.Payment.status == "ok", models.Payment.invoice_id.is_(None)
+        )
+        total = Decimal(str(self.db.scalar(invoices) or 0)) + Decimal(str(self.db.scalar(loose) or 0))
+        return total.quantize(Decimal("0.01"))
 
 
 class DashboardRepository:

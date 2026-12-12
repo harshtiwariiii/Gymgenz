@@ -1,3 +1,4 @@
+import json
 from typing import Literal
 
 import segno
@@ -43,6 +44,12 @@ def member_qr(member_id: str, db: Session = Depends(get_db), scope: Scope = Depe
     return RawResponse(content=svg, media_type="image/svg+xml")
 
 
+@router.post("/{member_id}/qr/rotate", response_model=MemberOut)
+def rotate_qr(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """Issue a new QR card (lost card, or a shared screenshot). The old code stops working."""
+    return MemberService(db).rotate_qr(scope.gym_id, member_id, scope.user)
+
+
 @router.put("/{member_id}", response_model=MemberOut)
 @router.patch("/{member_id}", response_model=MemberOut)
 def update_member(member_id: str, payload: MemberUpdate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
@@ -65,3 +72,21 @@ def create_member_login(member_id: str, payload: MemberLoginCreate, db: Session 
 def update_member_login(member_id: str, payload: MemberLoginUpdate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
     """Reset the password or switch the login off/on. Either signs the member out everywhere."""
     return MemberService(db).update_login(scope.gym_id, member_id, payload.password, payload.is_active, scope.user)
+
+
+@router.get("/{member_id}/export")
+def export_member(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """All data held about the member, as a JSON download (DPDP Act right to access)."""
+    data = MemberService(db).export(scope.gym_id, member_id)
+    return Response(
+        content=json.dumps(data, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f"attachment; filename=member-{member_id}.json"},
+    )
+
+
+@router.post("/{member_id}/erase", response_model=MemberOut)
+def erase_member(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """Owner only, can't be undone: removes personal data, logs and the login. Invoices
+    and payments keep amounts and dates only (accounts must be kept for tax)."""
+    return MemberService(db).erase(scope.gym_id, member_id, scope.user)

@@ -1,4 +1,6 @@
+import json
 import logging
+import re
 import time
 import uuid
 
@@ -14,8 +16,21 @@ settings.validate()
 logger = logging.getLogger("gymflow.request")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
+# A client may send its own request id (to quote in support chats). Anything that
+# isn't a short plain token is replaced, so it can't forge or break log lines.
+REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-site",
+    # The API only returns JSON, SVG and CSV: nothing in a response may run scripts.
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+}
+
 # The schema is owned by Alembic (B10): run `alembic upgrade head` before starting.
-app = FastAPI(title=settings.app_name, version="0.2.0")
+app = FastAPI(title=settings.app_name, version=settings.api_version)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -27,13 +42,22 @@ app.add_middleware(
 
 @app.middleware("http")
 async def request_log(request: Request, call_next):
-    """One structured log line per request, with a request id the client can quote."""
-    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    """One JSON log line per request, with a request id the client can quote."""
+    sent = request.headers.get("x-request-id", "")
+    request_id = sent if REQUEST_ID.fullmatch(sent) else uuid.uuid4().hex[:12]
     start = time.perf_counter()
     response = await call_next(request)
     response.headers["x-request-id"] = request_id
-    logger.info('{"request_id":"%s","method":"%s","path":"%s","status":%d,"ms":%.1f}',
-                request_id, request.method, request.url.path, response.status_code, (time.perf_counter() - start) * 1000)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if settings.cookie_secure:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if request.url.path.startswith(f"{settings.api_prefix}/auth"):
+        response.headers["Cache-Control"] = "no-store"
+    logger.info(json.dumps({
+        "request_id": request_id, "method": request.method, "path": request.url.path,
+        "status": response.status_code, "ms": round((time.perf_counter() - start) * 1000, 1),
+    }))
     return response
 
 
@@ -42,4 +66,4 @@ app.include_router(api_router, prefix=settings.api_prefix)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "gymflow-api", "env": settings.app_env}
+    return {"status": "ok", "service": "gymflow-api", "version": settings.api_version}

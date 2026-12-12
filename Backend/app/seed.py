@@ -1,8 +1,11 @@
 """Idempotent seed: safe to run on every deploy.
 
 * Reference data (always): roles, the shared food catalogue, the shared exercise catalogue.
-* Demo data (only when SEED_DEMO=true, the default in dev): one demo gym with staff,
-  members, payments, a week of food logs and six weeks of strength sets.
+* First platform admin (when BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD are
+  set and no admin exists yet). This is how a real deployment gets its operator.
+* Demo data (only when SEED_DEMO=true, and only in dev/test): one demo gym with staff,
+  members, payments, a week of food logs and six weeks of strength sets. Its logins
+  share a published password, so it is refused anywhere else.
 
 Food values are approximate per-100 g figures for common Indian home-style dishes.
 Gyms can add their own foods or correct a value for their area.
@@ -179,16 +182,16 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
     ]
     db.add_all(memberships)
     db.flush()
-    neha_invoice = issue_invoice(db, gym.id, members[0].id, memberships[0].id, Decimal("999"), neha_start)
-    rohan_invoice = issue_invoice(db, gym.id, members[1].id, memberships[1].id, Decimal("2699"), rohan_start)
+    neha_invoice = issue_invoice(db, gym, members[0].id, memberships[0].id, Decimal("999"), neha_start, "Monthly membership")
+    rohan_invoice = issue_invoice(db, gym, members[1].id, memberships[1].id, Decimal("2699"), rohan_start, "Quarterly membership")
     neha_invoice.due_amount, neha_invoice.status = Decimal("0"), "paid"
-    rohan_invoice.due_amount, rohan_invoice.status = Decimal("1199"), "partial"
+    rohan_invoice.due_amount, rohan_invoice.status = Decimal("1199"), "partial"  # Rs 1199 still due on the invoice
     db.flush()
     now = datetime.now(UTC)
     db.add_all([
         models.AttendanceRecord(gym_id=gym.id, member_id=members[0].id, check_in_time=now - timedelta(hours=2), check_out_time=now - timedelta(hours=1), duration_minutes=61),
         models.Payment(gym_id=gym.id, member_id=members[0].id, membership_id=memberships[0].id, invoice_id=neha_invoice.id, amount=999, paid_amount=999, due_amount=0, payment_date=neha_start, payment_method="upi"),
-        models.Payment(gym_id=gym.id, member_id=members[1].id, membership_id=memberships[1].id, invoice_id=rohan_invoice.id, amount=2699, paid_amount=1500, due_amount=1199, payment_date=rohan_start, payment_method="cash"),
+        models.Payment(gym_id=gym.id, member_id=members[1].id, membership_id=memberships[1].id, invoice_id=rohan_invoice.id, amount=1500, paid_amount=1500, due_amount=0, payment_date=rohan_start, payment_method="cash"),
     ])
 
     # A few days of food for Neha so the calorie tracker has something to show.
@@ -213,17 +216,34 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
         for name, base, step, reps in program:
             weight = Decimal(str(base + step * week))
             for _ in range(3):
-                db.add(models.WorkoutSet(gym_id=gym.id, member_id=members[0].id, exercise_id=exercises[name].id, performed_on=day, weight_kg=weight, reps=reps, e1rm_kg=epley_e1rm(weight, reps)))
+                db.add(models.WorkoutSet(gym_id=gym.id, member_id=members[0].id, exercise_id=exercises[name].id, performed_on=day, weight_kg=weight, reps=reps, e1rm_kg=epley_e1rm(weight, reps), load_kg=weight))
 
     db.add(models.Notification(gym_id=gym.id, member_id=members[1].id, channel="whatsapp", notification_type="membership_expiry", title="Membership expiring soon", message="Hi Rohan Mehta, your Quarterly membership at GymFlow Demo Fitness ends soon. Renew at the desk or pay by UPI to keep training.", status="pending"))
     db.commit()
 
 
+def seed_admin(db: Session, roles: dict[str, models.Role], email: str, password: str) -> bool:
+    """Create the first platform admin if there is none. Never changes an existing one."""
+    if not email or not password:
+        return False
+    if db.scalar(select(models.User).where(models.User.role_id == roles["super_admin"].id)):
+        return False
+    if db.scalar(select(models.User).where(models.User.email == email)):
+        raise RuntimeError(f"BOOTSTRAP_ADMIN_EMAIL {email} already belongs to another login")
+    db.add(models.User(gym_id=None, role=roles["super_admin"], name="Platform admin", email=email, password_hash=hash_password(password)))
+    db.commit()
+    return True
+
+
 def run() -> None:
     settings = get_settings()
+    if settings.seed_demo and not settings.is_local:
+        raise RuntimeError("SEED_DEMO=true is only allowed with APP_ENV=dev or test")
     db = SessionLocal()
     try:
         roles = seed_reference(db)
+        if seed_admin(db, roles, settings.bootstrap_admin_email, settings.bootstrap_admin_password):
+            print(f"Created platform admin {settings.bootstrap_admin_email}.")
         if settings.seed_demo:
             seed_demo(db, roles, settings.demo_password)
     finally:
