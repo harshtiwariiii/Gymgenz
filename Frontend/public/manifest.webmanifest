@@ -1,0 +1,10 @@
+{
+  "name": "GymFlow",
+  "short_name": "GymFlow",
+  "description": "Gym management, calorie and strength tracking",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#f6f8fa",
+  "theme_color": "#0f766e",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

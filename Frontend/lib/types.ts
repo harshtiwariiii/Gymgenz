@@ -1,8 +1,25 @@
+// Money and other decimals arrive as strings (exact Decimal on the server). Use num() to do maths.
+export type Dec = string;
+export const num = (v: Dec | number | null | undefined) => Number(v ?? 0);
+export const inr = (v: Dec | number | null | undefined) => `₹${num(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+export type Role = "super_admin" | "gym_owner" | "receptionist" | "trainer" | "member";
+
+export type GymBrief = { id: string; name: string; timezone: string; language: "en" | "hi"; subscription_tier: string };
+
+export type User = { id: string; gym_id: string | null; name: string; email: string; is_active: boolean; role: { id: string; name: Role }; gym: GymBrief | null };
+
+export type Gym = GymBrief & { owner_name: string; email: string; mobile: string; address: string | null; city: string | null; status: string; upi_id: string | null };
+export type GymStats = Gym & { member_count: number; active_memberships: number };
+export type Tier = { code: string; name: string; price_inr_per_month: number; member_limit: number | null; features: string[] };
+
 export type DashboardSummary = {
   total_members: number;
   active_members: number;
   expiring_memberships: number;
-  revenue: number;
+  revenue: Dec;
+  revenue_this_month: Dec;
+  dues_outstanding: Dec;
   todays_attendance: number;
   inactive_members: number;
 };
@@ -16,25 +33,76 @@ export type Member = {
   address?: string | null;
   emergency_contact?: string | null;
   join_date: string;
-  status: string;
+  status: "active" | "inactive" | "archived";
   qr_token: string;
+  whatsapp_consent: boolean;
+  daily_kcal_target: number | null;
+  body_weight_kg: Dec | null;
 };
+
+export type Plan = { id: string; name: string; duration_months: number; price: Dec; is_active: boolean };
+export type Membership = { id: string; member_id: string; plan_id: string; start_date: string; expiry_date: string; status: string; member_name: string; plan_name: string; days_left: number };
+
+export type CheckInResult = { id: string; member_id: string; check_in_time: string; member_name: string; membership_status: "active" | "expired" | "none"; expiry_date: string | null };
+export type Attendance = { id: string; member_id: string; check_in_time: string; check_out_time: string | null; duration_minutes: number | null; source_type: string };
 
 export type Payment = {
   id: string;
   member_id: string;
-  amount: number;
-  paid_amount: number;
-  due_amount: number;
+  amount: Dec;
+  paid_amount: Dec;
+  due_amount: Dec;
   payment_date: string;
   payment_method: string;
+  reference: string | null;
+  note: string | null;
 };
 
 export type Notification = {
   id: string;
+  member_id: string | null;
   notification_type: string;
   title: string;
   message: string;
   channel: string;
   status: string;
+  created_at: string | null;
+  whatsapp_link: string | null;
 };
+
+export type MyProfile = { member: Member; gym: GymBrief; membership: Membership | null };
+
+export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
+export type Food = {
+  id: string;
+  gym_id: string | null;
+  name: string;
+  name_hi: string | null;
+  category: string;
+  kcal_per_100g: Dec;
+  protein_per_100g: Dec;
+  carbs_per_100g: Dec;
+  fat_per_100g: Dec;
+  serving_name: string;
+  serving_grams: Dec;
+};
+export type Totals = { kcal: Dec; protein_g: Dec; carbs_g: Dec; fat_g: Dec };
+export type FoodLog = Totals & { id: string; member_id: string; food_id: string; food_name: string; food_name_hi: string | null; serving_name: string; serving_grams: Dec; log_date: string; meal: Meal; grams: Dec };
+export type NutritionDay = { member_id: string; log_date: string; target_kcal: number | null; totals: Totals; by_meal: Record<Meal, Totals>; entries: FoodLog[] };
+export type TrendDay = { log_date: string; kcal: Dec; protein_g: Dec };
+
+export type Exercise = { id: string; gym_id: string | null; name: string; name_hi: string | null; primary_muscle: string; equipment: string };
+export type WorkoutSet = { id: string; exercise_id: string; exercise_name: string; primary_muscle: string; performed_on: string; weight_kg: Dec; reps: number; e1rm_kg: Dec };
+export type ExerciseWeek = { week_start: string; best_e1rm_kg: Dec; top_weight_kg: Dec; volume_kg: Dec; sets: number; change_kg: Dec | null; change_pct: Dec | null };
+export type ExerciseProgress = {
+  exercise_id: string;
+  exercise_name: string;
+  primary_muscle: string;
+  weeks: ExerciseWeek[];
+  first_e1rm_kg: Dec;
+  latest_e1rm_kg: Dec;
+  avg_weekly_gain_kg: Dec | null;
+  avg_weekly_gain_pct: Dec | null;
+};
+export type MuscleProgress = { muscle: string; exercises: number; weeks: { week_start: string; volume_kg: Dec; sets: number; avg_change_pct: Dec | null }[]; avg_weekly_gain_pct: Dec | null };
+export type StrengthProgress = { member_id: string; from_week: string; to_week: string; exercises: ExerciseProgress[]; muscles: MuscleProgress[] };
