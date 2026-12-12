@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Droplet, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, del, patch, post, put } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { Food, FoodLog, Meal, NutritionDay, TrendDay } from "@/lib/types";
@@ -13,6 +13,9 @@ import { LineChart } from "@/components/line-chart";
 const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
 const today = () => new Date().toLocaleDateString("en-CA");
 const fmt = (v: number, digits = 0) => v.toLocaleString("en-IN", { maximumFractionDigits: digits });
+// Home cooking varies most in oil: each teaspoon (5 g) adds 45 kcal and 5 g fat.
+const OIL_KCAL = 45;
+const OIL_STEPS = ["0", "0.5", "1", "1.5", "2", "3", "4", "5"];
 
 export default function NutritionPage() {
   const { t, lang } = useI18n();
@@ -61,6 +64,7 @@ export default function NutritionPage() {
         <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
           <div className="space-y-4">
             <AddFood memberId={memberId} day={day} onAdded={load} onError={setError} foodName={foodName} />
+            {staff ? <GymFoods onError={setError} /> : null}
             {MEALS.map((meal) => {
               const entries = data.entries.filter((e) => e.meal === meal);
               const totals = data.by_meal[meal];
@@ -117,6 +121,7 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
   const [foods, setFoods] = useState<Food[]>([]);
   const [food, setFood] = useState<Food | null>(null);
   const [grams, setGrams] = useState("");
+  const [oil, setOil] = useState("0");
   const [meal, setMeal] = useState<Meal>(() => {
     const h = new Date().getHours();
     return h < 11 ? "breakfast" : h < 16 ? "lunch" : h < 19 ? "snack" : "dinner";
@@ -134,13 +139,14 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
     setGrams(String(num(f.serving_grams)));
   }
 
-  const preview = food && num(grams) > 0 ? (num(food.kcal_per_100g) * num(grams)) / 100 : 0;
+  const preview = food && num(grams) > 0 ? (num(food.kcal_per_100g) * num(grams)) / 100 + num(oil) * OIL_KCAL : 0;
 
   async function add() {
     if (!food || !(num(grams) > 0)) return;
     try {
-      await post("/nutrition/logs", { food_id: food.id, grams, meal, log_date: day, ...(memberId ? { member_id: memberId } : {}) });
+      await post("/nutrition/logs", { food_id: food.id, grams, extra_oil_tsp: oil, meal, log_date: day, ...(memberId ? { member_id: memberId } : {}) });
       setFood(null);
+      setOil("0");
       setQ("");
       onAdded();
     } catch (e) {
@@ -164,7 +170,7 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
         ))}
       </div>
       {food ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_0.8fr_1fr_auto] sm:items-end">
           <Field label={`${t("grams")} (1 ${food.serving_name} = ${num(food.serving_grams)} g)`}>
             <div className="flex gap-1">
               <Input type="number" min={1} max={5000} step={5} value={grams} onChange={(e) => setGrams(e.target.value)} />
@@ -177,6 +183,11 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
               </Button>
             ))}
           </div>
+          <Field label="Extra oil / ghee">
+            <Select value={oil} onChange={(e) => setOil(e.target.value)} aria-label="Extra oil in teaspoons">
+              {OIL_STEPS.map((o) => <option key={o} value={o}>{o === "0" ? "None" : `${o} tsp (+${fmt(num(o) * OIL_KCAL)} kcal)`}</option>)}
+            </Select>
+          </Field>
           <Field label="">
             <Select value={meal} onChange={(e) => setMeal(e.target.value as Meal)} aria-label="Meal">
               {MEALS.map((m) => <option key={m} value={m}>{t(`meal.${m}`)}</option>)}
@@ -193,8 +204,9 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
   const { t } = useI18n();
   const [grams, setGrams] = useState(String(num(entry.grams)));
   useEffect(() => setGrams(String(num(entry.grams))), [entry.grams]);
-  const perGram = num(entry.grams) > 0 ? num(entry.kcal) / num(entry.grams) : 0;
-  const live = num(grams) > 0 ? perGram * num(grams) : 0;
+  const oilKcal = num(entry.extra_oil_tsp) * OIL_KCAL;
+  const perGram = num(entry.grams) > 0 ? (num(entry.kcal) - oilKcal) / num(entry.grams) : 0;
+  const live = num(grams) > 0 ? perGram * num(grams) + oilKcal : 0;
   const step = Math.max(5, Math.round(num(entry.serving_grams) / 4));
 
   async function save(value: string) {
@@ -219,6 +231,7 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold text-ink">{label}</div>
         <div className="text-xs text-muted">
+          {num(entry.extra_oil_tsp) > 0 ? <span className="font-semibold text-amber-800">+{fmt(num(entry.extra_oil_tsp), 1)} tsp oil · </span> : null}
           {fmt(num(entry.protein_g), 1)} g {t("protein")} · {fmt(num(entry.carbs_g), 1)} g {t("carbs")} · {fmt(num(entry.fat_g), 1)} g {t("fat")}
         </div>
       </div>
@@ -240,6 +253,24 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
         <span className="text-xs text-muted">g</span>
         <Button variant="ghost" className="h-9 w-9 px-0" onClick={() => nudge(step)} aria-label="More"><Plus size={14} /></Button>
       </div>
+      <label className="flex items-center gap-1 text-xs text-muted" title="Extra oil or ghee, in teaspoons">
+        <Droplet size={14} aria-hidden />
+        <Select
+          className="h-9 w-20 px-2"
+          aria-label={`Extra oil: ${label}`}
+          value={String(num(entry.extra_oil_tsp))}
+          onChange={async (e) => {
+            try {
+              await patch(`/nutrition/logs/${entry.id}`, { extra_oil_tsp: e.target.value });
+              onChanged();
+            } catch (err) {
+              onError(errorText(err));
+            }
+          }}
+        >
+          {Array.from(new Set([...OIL_STEPS, String(num(entry.extra_oil_tsp))])).map((o) => <option key={o} value={o}>{o === "0" ? "0 tsp" : `${o} tsp`}</option>)}
+        </Select>
+      </label>
       <div className="w-20 text-right font-bold text-ink">{fmt(live)} <span className="text-xs font-medium text-muted">{t("kcal")}</span></div>
       <button
         className="rounded-md p-2 text-muted hover:bg-red-50 hover:text-red-700"
@@ -316,6 +347,93 @@ function DayTotals({ data, memberId, onSaved, onError }: { data: NutritionDay; m
         </Field>
         <Button variant="ghost" onClick={saveTarget}>{t("save")}</Button>
       </div>
+    </Card>
+  );
+}
+
+const blankFood = { name: "", name_hi: "", kcal_per_100g: "", protein_per_100g: "", carbs_per_100g: "", fat_per_100g: "", serving_name: "katori", serving_grams: "150" };
+
+/** Coaches add foods local to their area, correct them, and delete unused ones. The shared catalogue stays read-only. */
+function GymFoods({ onError }: { onError: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [foods, setFoods] = useState<Food[]>([]);
+  const [form, setForm] = useState(blankFood);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const load = useCallback(() => api<Food[]>("/nutrition/foods?limit=200").then((all) => setFoods(all.filter((f) => f.gym_id))).catch(() => undefined), []);
+  useEffect(() => {
+    if (open) load();
+  }, [open, load]);
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    const body = { ...form, name_hi: form.name_hi || null, protein_per_100g: form.protein_per_100g || "0", carbs_per_100g: form.carbs_per_100g || "0", fat_per_100g: form.fat_per_100g || "0" };
+    try {
+      if (editing) await patch(`/nutrition/foods/${editing}`, body);
+      else await post("/nutrition/foods", body);
+      setForm(blankFood);
+      setEditing(null);
+      load();
+    } catch (e) {
+      onError(errorText(e));
+    }
+  }
+
+  function edit(f: Food) {
+    setEditing(f.id);
+    setForm({ name: f.name, name_hi: f.name_hi ?? "", kcal_per_100g: f.kcal_per_100g, protein_per_100g: f.protein_per_100g, carbs_per_100g: f.carbs_per_100g, fat_per_100g: f.fat_per_100g, serving_name: f.serving_name, serving_grams: f.serving_grams });
+  }
+
+  const set = (k: keyof typeof blankFood) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+
+  return (
+    <Card className="p-4">
+      <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
+        Your gym&apos;s foods <span className="text-xs font-semibold text-brand">{open ? "Hide" : "Add or correct local foods"}</span>
+      </button>
+      {open ? (
+        <>
+          <form onSubmit={save} className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5 lg:items-end">
+            <Field label="Name"><Input required minLength={2} value={form.name} onChange={set("name")} /></Field>
+            <Field label="Hindi name"><Input value={form.name_hi} onChange={set("name_hi")} /></Field>
+            <Field label="kcal per 100 g"><Input required type="number" min={0} max={950} step="0.1" value={form.kcal_per_100g} onChange={set("kcal_per_100g")} /></Field>
+            <Field label="Protein g / 100 g"><Input type="number" min={0} max={100} step="0.1" value={form.protein_per_100g} onChange={set("protein_per_100g")} /></Field>
+            <Field label="Carbs g / 100 g"><Input type="number" min={0} max={100} step="0.1" value={form.carbs_per_100g} onChange={set("carbs_per_100g")} /></Field>
+            <Field label="Fat g / 100 g"><Input type="number" min={0} max={100} step="0.1" value={form.fat_per_100g} onChange={set("fat_per_100g")} /></Field>
+            <Field label="Serving"><Input required value={form.serving_name} onChange={set("serving_name")} placeholder="katori, piece, plate" /></Field>
+            <Field label="Grams per serving"><Input required type="number" min={1} max={5000} value={form.serving_grams} onChange={set("serving_grams")} /></Field>
+            <div className="flex gap-2">
+              <Button type="submit">{editing ? "Save changes" : <><Plus size={16} />Add food</>}</Button>
+              {editing ? <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(blankFood); }}>Cancel</Button> : null}
+            </div>
+          </form>
+          <p className="mt-2 text-xs text-muted">Changing a food doesn&apos;t change meals already logged. A food that has been logged can&apos;t be deleted; rename it instead.</p>
+          <ul className="mt-2 divide-y divide-border">
+            {foods.map((f) => (
+              <li key={f.id} className="flex items-center gap-2 py-2 text-sm">
+                <span className="flex-1 font-semibold">{f.name}{f.name_hi ? <span className="ml-1 font-normal text-muted">{f.name_hi}</span> : null}</span>
+                <span className="text-xs text-muted">{fmt(num(f.kcal_per_100g))} kcal/100 g · 1 {f.serving_name} = {fmt(num(f.serving_grams))} g</span>
+                <button className="rounded-md p-1 text-muted hover:bg-slate-100" aria-label={`Edit ${f.name}`} onClick={() => edit(f)}><Pencil size={14} /></button>
+                <button
+                  className="rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-700"
+                  aria-label={`Delete ${f.name}`}
+                  onClick={async () => {
+                    try {
+                      await del(`/nutrition/foods/${f.id}`);
+                      load();
+                    } catch (e) {
+                      onError(errorText(e));
+                    }
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+            {foods.length === 0 ? <li className="py-2 text-sm text-muted">No local foods yet.</li> : null}
+          </ul>
+        </>
+      ) : null}
     </Card>
   );
 }

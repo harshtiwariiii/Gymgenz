@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, TrendingDown, TrendingUp } from "lucide-react";
-import { api, del, post } from "@/lib/api";
+import { Pencil, Plus, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { api, del, patch, post, put } from "@/lib/api";
 import { MUSCLE_NAMES, useI18n } from "@/lib/i18n";
 import type { Exercise, ExerciseProgress, StrengthProgress, WorkoutSet } from "@/lib/types";
 import { num } from "@/lib/types";
@@ -12,6 +12,11 @@ import { LineChart } from "@/components/line-chart";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const kg = (v: number | string | null | undefined) => `${num(v).toLocaleString("en-IN", { maximumFractionDigits: 1 })} kg`;
+// Rep-max formulas lose accuracy past ~12 reps, so the server counts more reps as 12 (a safe lower bound).
+const EPLEY_MAX_REPS = 12;
+const e1rmOf = (weight: number, reps: number) => (reps > 1 ? weight * (1 + Math.min(reps, EPLEY_MAX_REPS) / 30) : weight);
+const MUSCLE_KEYS = ["chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core"];
+const EQUIPMENT = ["barbell", "dumbbell", "machine", "cable", "bodyweight", "kettlebell", "band", "other"];
 const signed = (v: number, unit: string) => `${v > 0 ? "+" : ""}${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}${unit}`;
 
 function GainBadge({ pct }: { pct: string | null }) {
@@ -67,7 +72,8 @@ export default function StrengthPage() {
         }
       />
       <ErrorBox message={error} />
-      <LogSets memberId={memberId} muscleName={muscleName} onLogged={load} onError={setError} />
+      <LogSets memberId={memberId} bodyWeight={progress?.body_weight_kg ?? null} muscleName={muscleName} onLogged={load} onError={setError} />
+      {staff ? <GymExercises muscleName={muscleName} onError={setError} /> : null}
 
       <h2 className="mb-3 mt-6 text-lg font-bold text-ink">{t("strength.byMuscle")}</h2>
       {progress && progress.muscles.length === 0 ? <p className="text-sm text-muted">{t("noData")}</p> : null}
@@ -81,7 +87,8 @@ export default function StrengthPage() {
                 <GainBadge pct={m.avg_weekly_gain_pct} />
               </div>
               <div className="mt-2 text-xs text-muted">
-                {m.exercises} exercise{m.exercises > 1 ? "s" : ""} · last week {last ? `${kg(last.volume_kg)} volume, ${last.sets} sets` : "—"}
+                {m.exercises} main exercise{m.exercises === 1 ? "" : "s"}
+                {m.assisting_exercises ? ` + ${m.assisting_exercises} helping` : ""} · last week {last ? `${kg(last.volume_kg)} volume, ${last.sets} sets` : "—"}
               </div>
               {last?.avg_change_pct !== null && last?.avg_change_pct !== undefined ? (
                 <div className="mt-1 text-xs font-semibold text-ink">vs previous week: {signed(num(last.avg_change_pct), "%")}</div>
@@ -96,7 +103,8 @@ export default function StrengthPage() {
         {progress?.exercises.map((ex) => <ExerciseCard key={ex.exercise_id} ex={ex} muscleName={muscleName} />)}
       </div>
       <p className="mt-3 text-xs text-muted">
-        Strength = estimated one-rep max (e1RM) = weight × (1 + reps ÷ 30), the best set of each week. Weekly gain = (latest − first) ÷ weeks between them.
+        Strength = estimated one-rep max (e1RM) = weight × (1 + reps ÷ 30), the best set of each week; sets above 12 reps count as 12. Weekly gain = (latest − first) ÷ weeks
+        between them. A muscle counts its main exercises fully and exercises it helps in (bench press for triceps) at half weight.
       </p>
 
       <h2 className="mb-3 mt-6 text-lg font-bold text-ink">{t("strength.recent")}</h2>
@@ -171,7 +179,7 @@ function ExerciseCard({ ex, muscleName }: { ex: ExerciseProgress; muscleName: (m
   );
 }
 
-function LogSets({ memberId, muscleName, onLogged, onError }: { memberId: string; muscleName: (m: string) => string; onLogged: () => void; onError: (m: string) => void }) {
+function LogSets({ memberId, bodyWeight, muscleName, onLogged, onError }: { memberId: string; bodyWeight: string | null; muscleName: (m: string) => string; onLogged: () => void; onError: (m: string) => void }) {
   const { t } = useI18n();
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [muscle, setMuscle] = useState("chest");
@@ -180,6 +188,8 @@ function LogSets({ memberId, muscleName, onLogged, onError }: { memberId: string
   const [reps, setReps] = useState("8");
   const [count, setCount] = useState("3");
   const [day, setDay] = useState(today());
+  const [bw, setBw] = useState("");
+  useEffect(() => setBw(bodyWeight ? String(num(bodyWeight)) : ""), [bodyWeight]);
 
   useEffect(() => {
     api<Exercise[]>("/strength/exercises").then(setExercises).catch(() => setExercises([]));
@@ -190,8 +200,18 @@ function LogSets({ memberId, muscleName, onLogged, onError }: { memberId: string
     if (!options.some((o) => o.id === exerciseId)) setExerciseId(options[0]?.id ?? "");
   }, [options, exerciseId]);
 
-  const e1rm = num(reps) > 1 ? num(weight) * (1 + num(reps) / 30) : num(weight);
   const selected = options.find((o) => o.id === exerciseId);
+  const bodyweightMove = selected?.equipment === "bodyweight";
+  const e1rm = e1rmOf(num(weight) + (bodyweightMove ? num(bodyWeight) : 0), num(reps));
+
+  async function saveBodyWeight() {
+    try {
+      await put("/strength/body-weight", { body_weight_kg: bw, ...(memberId ? { member_id: memberId } : {}) });
+      onLogged();
+    } catch (e) {
+      onError(errorText(e));
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -229,8 +249,118 @@ function LogSets({ memberId, muscleName, onLogged, onError }: { memberId: string
         <Field label={t("date")}>
           <Input type="date" max={today()} value={day} onChange={(e) => setDay(e.target.value)} required />
         </Field>
-        <Button type="submit" disabled={!exerciseId}><Plus size={16} />e1RM {e1rm.toFixed(1)}</Button>
+        <Button type="submit" disabled={!exerciseId || (bodyweightMove && !bodyWeight)}><Plus size={16} />e1RM {e1rm.toFixed(1)}</Button>
       </form>
+      {bodyweightMove || !bodyWeight ? (
+        <div className="mt-3 flex flex-wrap items-end gap-2 rounded-md bg-slate-50 p-3">
+          <Field label="Body weight kg" className="w-40">
+            <Input type="number" min={21} max={399} step={0.1} value={bw} onChange={(e) => setBw(e.target.value)} />
+          </Field>
+          <Button variant="ghost" disabled={!(num(bw) > 20)} onClick={saveBodyWeight}>{t("save")}</Button>
+          <p className="flex-1 text-xs text-muted">
+            {bodyweightMove
+              ? `${selected?.name} lifts your body weight, so strength = (body weight + added kg). ${bodyWeight ? "" : "Save your body weight first."}`
+              : "Save your body weight to track push-ups, pull-ups and dips."}
+          </p>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+const blankExercise = { name: "", primary_muscle: "chest", secondary_muscles: [] as string[], equipment: "barbell" };
+
+/** Coaches add exercises their gym uses, with the muscles they help, and edit or delete unused ones. */
+function GymExercises({ muscleName, onError }: { muscleName: (m: string) => string; onError: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<Exercise[]>([]);
+  const [form, setForm] = useState(blankExercise);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const load = useCallback(() => api<Exercise[]>("/strength/exercises").then((all) => setList(all.filter((e) => e.gym_id))).catch(() => undefined), []);
+  useEffect(() => {
+    if (open) load();
+  }, [open, load]);
+
+  function toggleHelper(m: string) {
+    const has = form.secondary_muscles.includes(m);
+    setForm({ ...form, secondary_muscles: has ? form.secondary_muscles.filter((x) => x !== m) : [...form.secondary_muscles, m].slice(0, 4) });
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      if (editing) await patch(`/strength/exercises/${editing}`, form);
+      else await post("/strength/exercises", form);
+      setForm(blankExercise);
+      setEditing(null);
+      load();
+    } catch (e) {
+      onError(errorText(e));
+    }
+  }
+
+  return (
+    <Card className="mt-4 p-4">
+      <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
+        Your gym&apos;s exercises <span className="text-xs font-semibold text-brand">{open ? "Hide" : "Add machines and moves your gym has"}</span>
+      </button>
+      {open ? (
+        <>
+          <form onSubmit={save} className="mt-3 space-y-3">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Field label="Name"><Input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+              <Field label="Main muscle">
+                <Select value={form.primary_muscle} onChange={(e) => setForm({ ...form, primary_muscle: e.target.value, secondary_muscles: form.secondary_muscles.filter((m) => m !== e.target.value) })}>
+                  {MUSCLE_KEYS.map((m) => <option key={m} value={m}>{muscleName(m)}</option>)}
+                </Select>
+              </Field>
+              <Field label="Equipment">
+                <Select value={form.equipment} onChange={(e) => setForm({ ...form, equipment: e.target.value })}>{EQUIPMENT.map((q) => <option key={q} value={q}>{q}</option>)}</Select>
+              </Field>
+            </div>
+            <fieldset>
+              <legend className="text-sm font-semibold text-ink">Helper muscles (count at half weight, up to 4)</legend>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {MUSCLE_KEYS.filter((m) => m !== form.primary_muscle).map((m) => (
+                  <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${form.secondary_muscles.includes(m) ? "border-brand bg-teal-50 text-brand" : "border-border text-slate-600"}`}>
+                    <input type="checkbox" className="sr-only" checked={form.secondary_muscles.includes(m)} onChange={() => toggleHelper(m)} />
+                    {muscleName(m)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="flex gap-2">
+              <Button type="submit">{editing ? "Save changes" : <><Plus size={16} />Add exercise</>}</Button>
+              {editing ? <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(blankExercise); }}>Cancel</Button> : null}
+            </div>
+          </form>
+          <ul className="mt-3 divide-y divide-border">
+            {list.map((ex) => (
+              <li key={ex.id} className="flex items-center gap-2 py-2 text-sm">
+                <span className="flex-1 font-semibold">{ex.name}</span>
+                <span className="text-xs text-muted">{muscleName(ex.primary_muscle)}{ex.secondary_muscles.length ? ` + ${ex.secondary_muscles.map(muscleName).join(", ")}` : ""} · {ex.equipment}</span>
+                <button className="rounded-md p-1 text-muted hover:bg-slate-100" aria-label={`Edit ${ex.name}`} onClick={() => { setEditing(ex.id); setForm({ name: ex.name, primary_muscle: ex.primary_muscle, secondary_muscles: ex.secondary_muscles, equipment: ex.equipment }); }}><Pencil size={14} /></button>
+                <button
+                  className="rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-700"
+                  aria-label={`Delete ${ex.name}`}
+                  onClick={async () => {
+                    try {
+                      await del(`/strength/exercises/${ex.id}`);
+                      load();
+                    } catch (e) {
+                      onError(errorText(e));
+                    }
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+            {list.length === 0 ? <li className="py-2 text-sm text-muted">No gym exercises yet. The shared list has 28.</li> : null}
+          </ul>
+        </>
+      ) : null}
     </Card>
   );
 }

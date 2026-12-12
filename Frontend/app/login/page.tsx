@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Activity } from "lucide-react";
 import { Button, Card, ErrorBox, Field, Input } from "@/components/ui";
-import { API_BASE, api, setTokens } from "@/lib/api";
+import { api, login } from "@/lib/api";
 import { homeFor } from "@/lib/session";
 import type { User } from "@/lib/types";
 
@@ -20,15 +20,7 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`${API_BASE}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password })
-      });
-      if (response.status === 429) throw new Error("Too many attempts. Wait 15 minutes and try again.");
-      if (!response.ok) throw new Error("Wrong email or password.");
-      const data = await response.json();
-      setTokens(data.access_token, data.refresh_token);
+      await login(email, password);
       const me = await api<User>("/auth/me");
       // Full navigation so the session provider loads the new user.
       window.location.href = homeFor(me.role.name);

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { api, getToken } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { Role, User } from "@/lib/types";
 
 type Session = { user: User | null; loading: boolean; reload: () => void };
@@ -12,11 +12,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (!getToken()) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
+    // The session cookie is httpOnly, so the only way to know who is signed in is to ask.
     api<User>("/auth/me")
       .then(setUser)
       .catch(() => setUser(null))

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Activity, Apple, BarChart3, Bell, Building2, ClipboardList, CreditCard, Dumbbell, IdCard, LayoutDashboard, LogOut, Menu, QrCode, Settings, Users, X } from "lucide-react";
-import { clearToken } from "@/lib/api";
+import { logout as endSession } from "@/lib/api";
 import { hasSavedLanguage, useI18n } from "@/lib/i18n";
 import { homeFor, useSession } from "@/lib/session";
 import type { Role } from "@/lib/types";
@@ -60,9 +60,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <div className="grid min-h-screen place-items-center text-sm text-muted">{t("loading")}</div>;
   }
 
-  function logout() {
-    clearToken();
-    router.push("/login");
+  async function logout() {
+    await endSession();
+    window.location.href = "/login";
   }
 
   return (

@@ -1,7 +1,12 @@
+/**
+ * API client. The session lives in httpOnly cookies set by the API, so page scripts
+ * (and any injected script) never see a token. Every request:
+ *  - sends cookies (credentials: "include"),
+ *  - sends X-Requested-With, which the API requires for cookie-authenticated writes (CSRF guard).
+ */
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-const ACCESS_KEY = "gymflow_token";
-const REFRESH_KEY = "gymflow_refresh";
 const GYM_KEY = "gymflow_gym_id";
+const BROWSER_HEADER = { "X-Requested-With": "gymflow" };
 
 export class ApiError extends Error {
   status: number;
@@ -13,34 +18,17 @@ export class ApiError extends Error {
 
 const isBrowser = () => typeof window !== "undefined";
 
-export function getToken() {
-  return isBrowser() ? window.localStorage.getItem(ACCESS_KEY) : null;
-}
-
-export function setTokens(access: string, refresh: string) {
-  window.localStorage.setItem(ACCESS_KEY, access);
-  window.localStorage.setItem(REFRESH_KEY, refresh);
-}
-
-export function clearToken() {
-  if (!isBrowser()) return;
-  window.localStorage.removeItem(ACCESS_KEY);
-  window.localStorage.removeItem(REFRESH_KEY);
-  window.localStorage.removeItem(GYM_KEY);
-}
-
-/** Super admin only: which gym the admin is acting in (sent as X-Gym-Id). */
+/** Super admin only: which gym the admin is acting in (sent as X-Gym-Id). Not a secret. */
 export function setActingGym(gymId: string | null) {
   if (gymId) window.localStorage.setItem(GYM_KEY, gymId);
   else window.localStorage.removeItem(GYM_KEY);
 }
 
 function headers(extra?: HeadersInit): Record<string, string> {
-  const token = getToken();
   const gym = isBrowser() ? window.localStorage.getItem(GYM_KEY) : null;
   return {
     "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...BROWSER_HEADER,
     ...(gym ? { "X-Gym-Id": gym } : {}),
     ...((extra as Record<string, string>) || {})
   };
@@ -48,20 +36,10 @@ function headers(extra?: HeadersInit): Record<string, string> {
 
 let refreshing: Promise<boolean> | null = null;
 
-async function refreshTokens(): Promise<boolean> {
-  const refresh = isBrowser() ? window.localStorage.getItem(REFRESH_KEY) : null;
-  if (!refresh) return false;
-  refreshing ??= fetch(`${API_BASE}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: refresh })
-  })
-    .then(async (r) => {
-      if (!r.ok) return false;
-      const data = await r.json();
-      setTokens(data.access_token, data.refresh_token);
-      return true;
-    })
+/** Swap the refresh cookie for a new pair of cookies. One refresh at a time. */
+async function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch(`${API_BASE}/auth/refresh`, { method: "POST", credentials: "include", headers: headers() })
+    .then((r) => r.ok)
     .catch(() => false)
     .finally(() => {
       refreshing = null;
@@ -81,10 +59,9 @@ function errorMessage(status: number, text: string): string {
 }
 
 async function request(path: string, options: RequestInit, retry: boolean): Promise<Response> {
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers: headers(options.headers) });
-  if (response.status === 401 && retry && (await refreshTokens())) return request(path, options, false);
-  if (response.status === 401 && isBrowser() && !window.location.pathname.startsWith("/login")) {
-    clearToken();
+  const response = await fetch(`${API_BASE}${path}`, { ...options, credentials: "include", headers: headers(options.headers) });
+  if (response.status === 401 && retry && (await refreshSession())) return request(path, options, false);
+  if (response.status === 401 && isBrowser() && !window.location.pathname.startsWith("/login") && path !== "/auth/me") {
     window.location.href = "/login";
   }
   if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, await response.text()));
@@ -97,10 +74,26 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   return response.json() as Promise<T>;
 }
 
-/** For SVG (QR codes) and CSV downloads, which need the auth header too. */
+/** For SVG (QR codes) and CSV downloads, which need the session cookie too. */
 export async function apiBlobUrl(path: string): Promise<string> {
   const response = await request(path, {}, true);
   return URL.createObjectURL(await response.blob());
+}
+
+/** Signs in; the API answers with httpOnly cookies and no tokens in the body. */
+export async function login(email: string, password: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/auth/login`, { method: "POST", credentials: "include", headers: headers(), body: JSON.stringify({ email, password }) });
+  if (response.status === 429) throw new ApiError(429, "Too many attempts. Wait 15 minutes and try again.");
+  if (!response.ok) throw new ApiError(response.status, "Wrong email or password.");
+  // Older versions kept tokens in localStorage; make sure none are left behind.
+  window.localStorage.removeItem("gymflow_token");
+  window.localStorage.removeItem("gymflow_refresh");
+}
+
+/** Ends the session on every device and clears the cookies. */
+export async function logout(): Promise<void> {
+  await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "include", headers: headers() }).catch(() => undefined);
+  if (isBrowser()) window.localStorage.removeItem(GYM_KEY);
 }
 
 export const post = <T,>(path: string, body: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(body) });

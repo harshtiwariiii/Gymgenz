@@ -9,9 +9,24 @@ export type GymBrief = { id: string; name: string; timezone: string; language: "
 
 export type User = { id: string; gym_id: string | null; name: string; email: string; is_active: boolean; role: { id: string; name: Role }; gym: GymBrief | null };
 
-export type Gym = GymBrief & { owner_name: string; email: string; mobile: string; address: string | null; city: string | null; status: string; upi_id: string | null };
+export type Gym = GymBrief & { owner_name: string; email: string; mobile: string; address: string | null; city: string | null; status: string; upi_id: string | null; subscription_valid_until: string | null };
 export type GymStats = Gym & { member_count: number; active_memberships: number };
-export type Tier = { code: string; name: string; price_inr_per_month: number; member_limit: number | null; features: string[] };
+export type Tier = { code: string; name: string; price_inr_per_month: number; member_limit: number | null; staff_limit: number | null; features: string[] };
+export type Subscription = {
+  tier: string;
+  tier_name: string;
+  effective_tier: string;
+  valid_until: string | null;
+  days_left: number | null;
+  member_count: number;
+  member_limit: number | null;
+  staff_count: number;
+  staff_limit: number | null;
+  features: string[];
+  pay_links: Record<string, string>;
+};
+export type SubscriptionPayment = { id: string; gym_id: string; tier: string; months: number; amount: Dec; paid_on: string; reference: string | null; valid_until: string };
+export type AuditEntry = { id: string; action: string; entity_type: string; entity_id: string | null; detail: string | null; actor_name: string | null; created_at: string | null };
 
 export type DashboardSummary = {
   total_members: number;
@@ -38,6 +53,8 @@ export type Member = {
   whatsapp_consent: boolean;
   daily_kcal_target: number | null;
   body_weight_kg: Dec | null;
+  has_login: boolean;
+  login_active: boolean | null;
 };
 
 export type Plan = { id: string; name: string; duration_months: number; price: Dec; is_active: boolean };
@@ -49,6 +66,8 @@ export type Attendance = { id: string; member_id: string; check_in_time: string;
 export type Payment = {
   id: string;
   member_id: string;
+  invoice_id: string | null;
+  settles_payment_id: string | null;
   amount: Dec;
   paid_amount: Dec;
   due_amount: Dec;
@@ -57,6 +76,8 @@ export type Payment = {
   reference: string | null;
   note: string | null;
 };
+
+export type Invoice = { id: string; member_id: string; membership_id: string | null; invoice_number: string; issued_on: string | null; amount: Dec; due_amount: Dec; status: "pending" | "partial" | "paid"; member_name: string };
 
 export type Notification = {
   id: string;
@@ -87,11 +108,11 @@ export type Food = {
   serving_grams: Dec;
 };
 export type Totals = { kcal: Dec; protein_g: Dec; carbs_g: Dec; fat_g: Dec };
-export type FoodLog = Totals & { id: string; member_id: string; food_id: string; food_name: string; food_name_hi: string | null; serving_name: string; serving_grams: Dec; log_date: string; meal: Meal; grams: Dec };
+export type FoodLog = Totals & { id: string; member_id: string; food_id: string; food_name: string; food_name_hi: string | null; serving_name: string; serving_grams: Dec; log_date: string; meal: Meal; grams: Dec; extra_oil_tsp: Dec };
 export type NutritionDay = { member_id: string; log_date: string; target_kcal: number | null; totals: Totals; by_meal: Record<Meal, Totals>; entries: FoodLog[] };
 export type TrendDay = { log_date: string; kcal: Dec; protein_g: Dec };
 
-export type Exercise = { id: string; gym_id: string | null; name: string; name_hi: string | null; primary_muscle: string; equipment: string };
+export type Exercise = { id: string; gym_id: string | null; name: string; name_hi: string | null; primary_muscle: string; secondary_muscles: string[]; equipment: string };
 export type WorkoutSet = { id: string; exercise_id: string; exercise_name: string; primary_muscle: string; performed_on: string; weight_kg: Dec; reps: number; e1rm_kg: Dec };
 export type ExerciseWeek = { week_start: string; best_e1rm_kg: Dec; top_weight_kg: Dec; volume_kg: Dec; sets: number; change_kg: Dec | null; change_pct: Dec | null };
 export type ExerciseProgress = {
@@ -104,5 +125,5 @@ export type ExerciseProgress = {
   avg_weekly_gain_kg: Dec | null;
   avg_weekly_gain_pct: Dec | null;
 };
-export type MuscleProgress = { muscle: string; exercises: number; weeks: { week_start: string; volume_kg: Dec; sets: number; avg_change_pct: Dec | null }[]; avg_weekly_gain_pct: Dec | null };
-export type StrengthProgress = { member_id: string; from_week: string; to_week: string; exercises: ExerciseProgress[]; muscles: MuscleProgress[] };
+export type MuscleProgress = { muscle: string; exercises: number; assisting_exercises: number; weeks: { week_start: string; volume_kg: Dec; sets: number; avg_change_pct: Dec | null }[]; avg_weekly_gain_pct: Dec | null };
+export type StrengthProgress = { member_id: string; body_weight_kg: Dec | null; from_week: string; to_week: string; exercises: ExerciseProgress[]; muscles: MuscleProgress[] };
