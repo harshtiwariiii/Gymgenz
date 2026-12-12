@@ -27,6 +27,8 @@ const NAV: NavItem[] = [
   { href: "/settings", key: "nav.settings", icon: Settings, roles: ["gym_owner"] }
 ];
 
+const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -48,7 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!role) return;
-    const allowed = items.some((i) => pathname.startsWith(i.href));
+    const allowed = items.some((i) => matches(pathname, i.href));
     if (!allowed) router.replace(homeFor(role));
   }, [role, pathname, items, router]);
 
@@ -77,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto">
           {items.map((item) => {
-            const active = pathname.startsWith(item.href);
+            const active = matches(pathname, item.href);
             const Icon = item.icon;
             return (
               <Link key={item.href} href={item.href} className={`flex h-10 items-center gap-3 rounded-md px-3 text-sm font-semibold ${active ? "bg-teal-50 text-brand" : "text-slate-600 hover:bg-slate-100"}`}>
