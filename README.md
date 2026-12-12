@@ -63,14 +63,22 @@ App: http://localhost:3000.
 cp .env.example .env        # Windows: copy .env.example .env
 # fill POSTGRES_PASSWORD and JWT_SECRET_KEY in .env
 docker compose up --build
-docker compose run --rm jobs   # the daily job: expire memberships, queue reminders
 ```
 
-The backend container runs `alembic upgrade head` and the idempotent seed before it starts.
+Compose starts, in order: `postgres`, `migrate` (runs `alembic upgrade head` and the seed once, then exits), then `backend`, `scheduler` and `frontend`. Only `migrate` touches the schema, so you can run several backend containers. Use `localhost` (not `127.0.0.1`) for both the app and the API in the browser, so the session cookie is sent.
+
+Set `PLATFORM_UPI_ID` in `.env` to show gyms a UPI link for paying their GymFlow plan.
 
 ## Daily job
 
-`python -m app.jobs.daily` marks lapsed memberships expired and queues renewal reminders 7, 3 and 1 days before expiry, in each gym's timezone. It is safe to run more than once a day. Schedule it with cron, Windows Task Scheduler or a Kubernetes CronJob.
+`python -m app.jobs.daily` does four things in each gym's timezone:
+
+- marks lapsed memberships expired;
+- queues renewal reminders 7, 3 and 1 days before expiry;
+- moves gyms whose paid plan has ended back to Starter;
+- clears failed-login rows older than a day.
+
+It is safe to run any number of times. With Docker, the `scheduler` service runs it every hour (`JOB_INTERVAL_MINUTES`). Without Docker, run `python -m app.jobs.scheduler`, or schedule `python -m app.jobs.daily` with cron or Windows Task Scheduler. `docker compose run --rm jobs` runs it once.
 
 ## Tests and checks
 
@@ -79,7 +87,11 @@ cd Backend && python -m pytest -q && python -m ruff check .
 cd Frontend && npm run lint && npm run typecheck && npm run build
 ```
 
-The test database is built from the Alembic migration, and `tests/test_migrations.py` fails if a model changes without a migration. Every change to the schema goes through Alembic:
+The test database is built from the Alembic migrations, and `tests/test_migrations.py` fails if a model changes without a migration. Tests run on SQLite by default. To run them on PostgreSQL, as CI does, set `TEST_DATABASE_URL`; this wipes that database:
+
+```bash
+TEST_DATABASE_URL=postgresql+psycopg2://gymflow:<password>@localhost:5432/gymflow_test python -m pytest -q
+``` Every change to the schema goes through Alembic:
 
 ```bash
 python -m alembic revision --autogenerate -m "describe the change"
@@ -91,11 +103,11 @@ python -m alembic upgrade head
 | Path | What it holds |
 |---|---|
 | `Backend/app/api` | Routes, plus `deps.py`: auth, roles and the gym scope every tenant route uses |
-| `Backend/app/services` | Business logic: attendance, members, dashboard, nutrition, strength, messaging |
+| `Backend/app/services` | Business logic: attendance, members and their logins, billing (invoices, dues), audit, dashboard, nutrition, strength, messaging |
 | `Backend/app/repositories` | Database queries, every one filtered by `gym_id` |
-| `Backend/app/jobs` | Scheduled jobs |
+| `Backend/app/jobs` | The daily job and the hourly scheduler that runs it |
 | `Backend/alembic` | Migrations, the only owner of the schema |
 | `Backend/tests` | API, tenant isolation, nutrition, strength, jobs, migration drift |
 | `Frontend/app` | Pages: one folder per screen |
-| `Frontend/lib` | API client (token refresh), session, English/Hindi dictionary |
+| `Frontend/lib` | API client (cookie session, refresh), session, English/Hindi dictionary |
 | `.github/workflows/ci.yml` | CI pipeline |

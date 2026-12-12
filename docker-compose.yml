@@ -1,4 +1,6 @@
 # Local stack. Secrets come from .env (copy .env.example and fill it in); none live in this file.
+#   docker compose up --build          postgres, migrate (once), backend, scheduler, frontend
+#   docker compose run --rm jobs       run the daily job by hand
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,8 +8,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-gymflow}
       POSTGRES_USER: ${POSTGRES_USER:-gymflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    # Bound to this machine only; other computers on the network can't reach the database.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,7 +19,9 @@ services:
       timeout: 5s
       retries: 10
 
-  backend:
+  # Runs migrations and the seed once, then exits. Everything else waits for it,
+  # so two API containers never migrate at the same time.
+  migrate:
     build:
       context: ./Backend
     environment: &backend-env
@@ -25,12 +30,44 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PLATFORM_UPI_ID: ${PLATFORM_UPI_ID:-}
       SEED_DEMO: ${SEED_DEMO:-true}
-    ports:
-      - "8000:8000"
+      RUN_MIGRATIONS: "false"
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
+    healthcheck:
+      disable: true
     depends_on:
       postgres:
         condition: service_healthy
+
+  backend:
+    build:
+      context: ./Backend
+    environment:
+      <<: *backend-env
+      # IPs allowed to set X-Forwarded-For. Put your reverse proxy's address here.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Runs the daily job every hour (reminders, expiries, lapsed plans). Idempotent.
+  scheduler:
+    build:
+      context: ./Backend
+    environment:
+      <<: *backend-env
+      JOB_INTERVAL_MINUTES: ${JOB_INTERVAL_MINUTES:-60}
+    command: ["python", "-m", "app.jobs.scheduler"]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   # One-off daily job: docker compose run --rm jobs
   jobs:
@@ -39,11 +76,12 @@ services:
     profiles: ["jobs"]
     environment:
       <<: *backend-env
-      RUN_MIGRATIONS: "false"
     command: ["python", "-m", "app.jobs.daily"]
+    healthcheck:
+      disable: true
     depends_on:
-      backend:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   frontend:
     build:
