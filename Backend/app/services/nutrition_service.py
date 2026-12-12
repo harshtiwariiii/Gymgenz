@@ -2,8 +2,10 @@
 
 Each food stores nutrition per 100 g plus a typical serving (katori, bowl, piece).
 A log entry stores the grams actually eaten and a snapshot of kcal and macros:
-    kcal = kcal_per_100g * grams / 100
-Editing the grams of an entry recomputes the snapshot.
+    kcal = kcal_per_100g * grams / 100  +  45 * extra_oil_tsp
+Catalogue values are typical home-style averages; the biggest swing in Indian home
+cooking is oil, so each entry can add teaspoons of oil (5 g = 45 kcal, 5 g fat).
+Editing the grams or oil of an entry recomputes the snapshot.
 """
 
 from collections import OrderedDict
@@ -16,23 +18,33 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.core.timeutils import gym_today
+from app.models import new_id
+from app.services import audit
 
 MEAL_ORDER = ("breakfast", "lunch", "dinner", "snack")
 ONE_DP = Decimal("0.1")
+OIL_KCAL_PER_TSP = Decimal("45")
+OIL_FAT_G_PER_TSP = Decimal("5")
 
 
 def _q(value: Decimal) -> Decimal:
     return Decimal(value).quantize(ONE_DP, rounding=ROUND_HALF_UP)
 
 
-def nutrition_for(food: models.Food, grams: Decimal) -> dict[str, Decimal]:
+def nutrition_for(food: models.Food, grams: Decimal, extra_oil_tsp: Decimal = Decimal(0)) -> dict[str, Decimal]:
     factor = Decimal(grams) / Decimal(100)
+    oil = Decimal(extra_oil_tsp or 0)
     return {
-        "kcal": _q(Decimal(food.kcal_per_100g) * factor),
+        "kcal": _q(Decimal(food.kcal_per_100g) * factor + OIL_KCAL_PER_TSP * oil),
         "protein_g": _q(Decimal(food.protein_per_100g) * factor),
         "carbs_g": _q(Decimal(food.carbs_per_100g) * factor),
-        "fat_g": _q(Decimal(food.fat_per_100g) * factor),
+        "fat_g": _q(Decimal(food.fat_per_100g) * factor + OIL_FAT_G_PER_TSP * oil),
     }
+
+
+def not_in_future(day: date, gym: models.Gym) -> None:
+    if day > gym_today(gym.timezone):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
 
 
 def _zero() -> dict[str, Decimal]:
@@ -51,6 +63,7 @@ def log_out(entry: models.FoodLog) -> dict:
         "log_date": entry.log_date,
         "meal": entry.meal,
         "grams": entry.grams,
+        "extra_oil_tsp": entry.extra_oil_tsp,
         "kcal": entry.kcal,
         "protein_g": entry.protein_g,
         "carbs_g": entry.carbs_g,
@@ -76,29 +89,70 @@ class NutritionService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Food not found")
         return food
 
-    def create_food(self, gym_id: str, data: dict) -> models.Food:
-        exists = self.db.scalar(select(models.Food).where(models.Food.gym_id == gym_id, func.lower(models.Food.name) == data["name"].lower()))
-        if exists:
+    def _name_taken(self, gym_id: str, name: str, except_id: str | None = None) -> None:
+        stmt = select(models.Food.id).where(models.Food.gym_id == gym_id, func.lower(models.Food.name) == name.lower())
+        if except_id:
+            stmt = stmt.where(models.Food.id != except_id)
+        if self.db.scalar(stmt):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A food with this name already exists in your gym")
-        food = models.Food(**data, gym_id=gym_id)
+
+    def create_food(self, gym_id: str, data: dict, actor: models.User) -> models.Food:
+        self._name_taken(gym_id, data["name"])
+        food = models.Food(**data, id=new_id(), gym_id=gym_id)
         self.db.add(food)
+        audit.record(self.db, gym_id, actor, "food.create", "food", food.id, data["name"])
         self.db.commit()
         self.db.refresh(food)
         return food
 
+    def own_food(self, gym_id: str, food_id: str) -> models.Food:
+        """Gyms edit only their own foods; the shared catalogue is read-only (add your own version instead)."""
+        food = self.visible_food(gym_id, food_id)
+        if food.gym_id is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Shared catalogue foods can't be changed. Add your own version instead.")
+        return food
+
+    def update_food(self, gym_id: str, food_id: str, data: dict, actor: models.User) -> models.Food:
+        """Past logs keep their saved numbers; only new logs use the new values."""
+        food = self.own_food(gym_id, food_id)
+        if data.get("name"):
+            self._name_taken(gym_id, data["name"], food.id)
+        for key, value in data.items():
+            if value is not None or key == "name_hi":
+                setattr(food, key, value)
+        audit.record(self.db, gym_id, actor, "food.update", "food", food.id, ", ".join(sorted(data)))
+        self.db.commit()
+        self.db.refresh(food)
+        return food
+
+    def delete_food(self, gym_id: str, food_id: str, actor: models.User) -> None:
+        food = self.own_food(gym_id, food_id)
+        used = int(self.db.scalar(select(func.count()).select_from(models.FoodLog).where(models.FoodLog.food_id == food.id)) or 0)
+        if used:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{used} food log{'s' if used > 1 else ''} use this food, so it can't be deleted. Rename it instead.")
+        audit.record(self.db, gym_id, actor, "food.delete", "food", food.id, food.name)
+        self.db.delete(food)
+        self.db.commit()
+
     # Logs -----------------------------------------------------------------
-    def add_log(self, gym: models.Gym, member: models.Member, food_id: str, grams: Decimal | None, servings: Decimal | None, meal: str, log_date: date | None) -> models.FoodLog:
+    def add_log(
+        self, gym: models.Gym, member: models.Member, food_id: str, grams: Decimal | None, servings: Decimal | None,
+        meal: str, log_date: date | None, extra_oil_tsp: Decimal = Decimal(0),
+    ) -> models.FoodLog:
         food = self.visible_food(gym.id, food_id)
         if grams is None:
             grams = Decimal(food.serving_grams) * (servings or Decimal(1))
+        day = log_date or gym_today(gym.timezone)
+        not_in_future(day, gym)
         entry = models.FoodLog(
             gym_id=gym.id,
             member_id=member.id,
             food_id=food.id,
-            log_date=log_date or gym_today(gym.timezone),
+            log_date=day,
             meal=meal,
             grams=_q(grams),
-            **nutrition_for(food, grams),
+            extra_oil_tsp=_q(extra_oil_tsp),
+            **nutrition_for(food, grams, extra_oil_tsp),
         )
         self.db.add(entry)
         self.db.commit()
@@ -111,10 +165,13 @@ class NutritionService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Food log not found")
         return entry
 
-    def update_log(self, entry: models.FoodLog, grams: Decimal | None, meal: str | None) -> models.FoodLog:
-        if grams is not None:
-            entry.grams = _q(grams)
-            for key, value in nutrition_for(entry.food, grams).items():
+    def update_log(self, entry: models.FoodLog, grams: Decimal | None, meal: str | None, extra_oil_tsp: Decimal | None = None) -> models.FoodLog:
+        if grams is not None or extra_oil_tsp is not None:
+            if grams is not None:
+                entry.grams = _q(grams)
+            if extra_oil_tsp is not None:
+                entry.extra_oil_tsp = _q(extra_oil_tsp)
+            for key, value in nutrition_for(entry.food, entry.grams, entry.extra_oil_tsp).items():
                 setattr(entry, key, value)
         if meal is not None:
             entry.meal = meal

@@ -1,5 +1,7 @@
 """Core flows: auth, dashboard, members, memberships, attendance, payments, RBAC."""
 
+import dataclasses
+
 API = "/api/v1"
 
 
@@ -119,7 +121,7 @@ def test_subscription_member_limit(client, auth):
     owner = auth("tiny-owner@example.com", "tiny-pass-123")
     from app.core import saas
     original = saas.TIERS["free"]
-    saas.TIERS["free"] = saas.Tier("free", "Starter", 0, 1, original.features)
+    saas.TIERS["free"] = dataclasses.replace(original, member_limit=1)
     try:
         first = client.post(f"{API}/members", headers=owner, json={"name": "One", "mobile_number": "9000000001", "join_date": "2026-12-01"})
         second = client.post(f"{API}/members", headers=owner, json={"name": "Two", "mobile_number": "9000000002", "join_date": "2026-12-01"})

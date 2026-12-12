@@ -26,6 +26,12 @@ class Settings:
         self.default_timezone = os.getenv("DEFAULT_TIMEZONE", "Asia/Kolkata")
         self.seed_demo = os.getenv("SEED_DEMO", "true" if self.app_env == "dev" else "false").lower() == "true"
         self.demo_password = os.getenv("DEMO_PASSWORD", "password123")
+        # Browser sessions use httpOnly cookies. Secure (HTTPS-only) everywhere but local dev/test.
+        self.cookie_secure = os.getenv("COOKIE_SECURE", "false" if self.app_env in {"dev", "test"} else "true").lower() == "true"
+        self.cookie_domain = os.getenv("COOKIE_DOMAIN") or None
+        # Where gyms pay their GymFlow subscription (UPI, zero fees). Empty = pay links hidden.
+        self.platform_upi_id = os.getenv("PLATFORM_UPI_ID", "")
+        self.platform_name = os.getenv("PLATFORM_NAME", "GymFlow")
 
     def validate(self) -> None:
         if self.app_env not in {"dev", "test"}:

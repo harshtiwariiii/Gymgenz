@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, scope_for
 from app.core.database import get_db
-from app.schemas import MemberCreate, MemberOut, MemberUpdate
+from app.schemas import MemberCreate, MemberLoginCreate, MemberLoginUpdate, MemberOut, MemberUpdate
 from app.services.member_service import MemberService
 
 router = APIRouter()
@@ -27,7 +27,7 @@ def list_members(
 
 @router.post("", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
 def create_member(payload: MemberCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
-    return MemberService(db).create(scope.gym, payload.model_dump())
+    return MemberService(db).create(scope.gym, payload.model_dump(), scope.user)
 
 
 @router.get("/{member_id}", response_model=MemberOut)
@@ -46,10 +46,22 @@ def member_qr(member_id: str, db: Session = Depends(get_db), scope: Scope = Depe
 @router.put("/{member_id}", response_model=MemberOut)
 @router.patch("/{member_id}", response_model=MemberOut)
 def update_member(member_id: str, payload: MemberUpdate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
-    return MemberService(db).update(scope.gym_id, member_id, payload.model_dump(exclude_unset=True))
+    return MemberService(db).update(scope.gym_id, member_id, payload.model_dump(exclude_unset=True), scope.user)
 
 
 @router.delete("/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
 def archive_member(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
-    MemberService(db).archive(scope.gym_id, member_id)
+    MemberService(db).archive(scope.gym_id, member_id, scope.user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{member_id}/login", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
+def create_member_login(member_id: str, payload: MemberLoginCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """Give a member their own login: card, membership, calorie and strength tracker."""
+    return MemberService(db).create_login(scope.gym_id, member_id, payload.email, payload.password, scope.user)
+
+
+@router.patch("/{member_id}/login", response_model=MemberOut)
+def update_member_login(member_id: str, payload: MemberLoginUpdate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """Reset the password or switch the login off/on. Either signs the member out everywhere."""
+    return MemberService(db).update_login(scope.gym_id, member_id, payload.password, payload.is_active, scope.user)

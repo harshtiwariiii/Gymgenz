@@ -1,26 +1,34 @@
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.core.saas import TIERS
-from app.repositories.domain import MemberRepository
+from app.core.saas import effective_tier
+from app.core.security import hash_password
+from app.core.timeutils import gym_today
+from app.models import new_id
+from app.repositories.domain import MemberRepository, UserRepository
+from app.services import audit
 
 
 class MemberService:
     def __init__(self, db: Session):
+        self.db = db
         self.repo = MemberRepository(db)
 
     def list(self, gym_id: str, q: str | None = None, status_filter: str | None = None, limit: int = 50, offset: int = 0) -> list[models.Member]:
         return self.repo.search(gym_id, q, status_filter, limit, offset)
 
-    def create(self, gym: models.Gym, data: dict) -> models.Member:
-        tier = TIERS.get(gym.subscription_tier, TIERS["free"])
+    def create(self, gym: models.Gym, data: dict, actor: models.User) -> models.Member:
+        tier = effective_tier(gym, gym_today(gym.timezone))
         if tier.member_limit is not None and self.repo.count(gym.id) >= tier.member_limit:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=f"The {tier.name} plan allows {tier.member_limit} members. Upgrade to add more.",
             )
-        return self.repo.create({**data, "gym_id": gym.id})
+        member_id = new_id()
+        audit.record(self.db, gym.id, actor, "member.create", "member", member_id, data.get("name"))
+        return self.repo.create({**data, "id": member_id, "gym_id": gym.id})
 
     def _get(self, gym_id: str, member_id: str) -> models.Member:
         member = self.repo.get(member_id)
@@ -31,10 +39,61 @@ class MemberService:
     def get(self, gym_id: str, member_id: str) -> models.Member:
         return self._get(gym_id, member_id)
 
-    def update(self, gym_id: str, member_id: str, data: dict) -> models.Member:
-        return self.repo.update(self._get(gym_id, member_id), data)
-
-    def archive(self, gym_id: str, member_id: str) -> None:
-        """Soft delete: history (payments, attendance) keeps its foreign keys."""
+    def update(self, gym_id: str, member_id: str, data: dict, actor: models.User) -> models.Member:
         member = self._get(gym_id, member_id)
+        audit.record(self.db, gym_id, actor, "member.update", "member", member.id, ", ".join(sorted(data)))
+        if data.get("status") == "archived":
+            self._disable_login(member)
+        return self.repo.update(member, data)
+
+    def archive(self, gym_id: str, member_id: str, actor: models.User) -> None:
+        """Soft delete: history (payments, attendance) keeps its foreign keys; the login stops working."""
+        member = self._get(gym_id, member_id)
+        audit.record(self.db, gym_id, actor, "member.archive", "member", member.id, member.name)
+        self._disable_login(member)
         self.repo.update(member, {"status": "archived"})
+
+    # Member app logins ---------------------------------------------------------
+    def _disable_login(self, member: models.Member) -> None:
+        if member.user:
+            member.user.is_active = False
+            member.user.token_version += 1
+
+    def create_login(self, gym_id: str, member_id: str, email: str, password: str, actor: models.User) -> models.Member:
+        member = self._get(gym_id, member_id)
+        if member.status == "archived":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Archived members can't get a login")
+        if member.user_id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This member already has a login. Reset the password instead.")
+        if UserRepository(self.db).by_email(email):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+        role = self.db.scalar(select(models.Role).where(models.Role.name == "member"))
+        user = models.User(id=new_id(), gym_id=gym_id, role=role, name=member.name, email=email.lower(), password_hash=hash_password(password))
+        self.db.add(user)
+        member.user_id = user.id
+        audit.record(self.db, gym_id, actor, "member.login.create", "member", member.id, email.lower())
+        self.db.commit()
+        self.db.refresh(member)
+        return member
+
+    def update_login(self, gym_id: str, member_id: str, password: str | None, is_active: bool | None, actor: models.User) -> models.Member:
+        member = self._get(gym_id, member_id)
+        if not member.user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This member has no login yet")
+        user = member.user
+        changes = []
+        if password:
+            user.password_hash = hash_password(password)
+            user.token_version += 1  # sign out everywhere with the old password
+            changes.append("password reset")
+        if is_active is not None:
+            if is_active and member.status == "archived":
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Unarchive the member first")
+            user.is_active = is_active
+            if not is_active:
+                user.token_version += 1
+            changes.append("enabled" if is_active else "disabled")
+        audit.record(self.db, gym_id, actor, "member.login.update", "member", member.id, ", ".join(changes) or None)
+        self.db.commit()
+        self.db.refresh(member)
+        return member

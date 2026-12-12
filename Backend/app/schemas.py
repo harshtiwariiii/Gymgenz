@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 Money = Annotated[Decimal, Field(max_digits=10, decimal_places=2, ge=0)]
 Grams = Annotated[Decimal, Field(gt=0, le=5000, max_digits=7, decimal_places=1)]
+OilTsp = Annotated[Decimal, Field(ge=0, le=10, max_digits=3, decimal_places=1)]
 Muscle = Literal["chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core"]
 Meal = Literal["breakfast", "lunch", "dinner", "snack"]
 PaymentMethod = Literal["cash", "upi", "card", "bank"]
@@ -25,8 +26,10 @@ class Page(BaseModel):
 # --- Auth --------------------------------------------------------------------
 
 class Token(BaseModel):
-    access_token: str
-    refresh_token: str
+    """Browser logins get token_type "cookie" and no tokens in the body."""
+
+    access_token: str | None = None
+    refresh_token: str | None = None
     token_type: str = "bearer"
 
 
@@ -36,7 +39,7 @@ class LoginRequest(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str | None = None
 
 
 class RoleOut(ORMModel):
@@ -106,6 +109,7 @@ class GymOut(ORMModel):
     language: str
     upi_id: str | None
     subscription_tier: str
+    subscription_valid_until: date | None = None
 
 
 class GymStats(GymOut):
@@ -118,7 +122,41 @@ class TierOut(BaseModel):
     name: str
     price_inr_per_month: int
     member_limit: int | None
+    staff_limit: int | None
     features: list[str]
+
+
+class SubscriptionStatus(BaseModel):
+    tier: str
+    tier_name: str
+    effective_tier: str
+    valid_until: date | None
+    days_left: int | None
+    member_count: int
+    member_limit: int | None
+    staff_count: int
+    staff_limit: int | None
+    features: list[str]
+    pay_links: dict[str, str]
+
+
+class SubscriptionPaymentCreate(BaseModel):
+    tier: Literal["basic", "pro"]
+    months: int = Field(ge=1, le=24)
+    amount: Money
+    paid_on: date
+    reference: str | None = Field(default=None, max_length=120)
+
+
+class SubscriptionPaymentOut(ORMModel):
+    id: str
+    gym_id: str
+    tier: str
+    months: int
+    amount: Decimal
+    paid_on: date
+    reference: str | None
+    valid_until: date
 
 
 # --- Members -----------------------------------------------------------------
@@ -166,8 +204,22 @@ class MemberUpdate(BaseModel):
         return self
 
 
+class MemberLoginCreate(BaseModel):
+    """Front desk gives a member their own login for the member app."""
+
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+
+class MemberLoginUpdate(BaseModel):
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+    is_active: bool | None = None
+
+
 class MemberOut(ORMModel, MemberBase):
     id: str
+    has_login: bool = False
+    login_active: bool | None = None
     gym_id: str
     qr_token: str
 
@@ -243,6 +295,7 @@ class PaymentCreate(BaseModel):
 
     member_id: str
     membership_id: str | None = None
+    invoice_id: str | None = None
     amount: Money
     paid_amount: Money
     payment_date: date
@@ -257,12 +310,45 @@ class PaymentCreate(BaseModel):
         return self
 
 
+class PaymentSettle(BaseModel):
+    """Collect (part of) the due left on an earlier payment."""
+
+    paid_amount: Money = Field(gt=0)
+    payment_date: date
+    payment_method: PaymentMethod
+    reference: str | None = Field(default=None, max_length=120)
+    note: str | None = None
+
+
+class InvoiceOut(ORMModel):
+    id: str
+    member_id: str
+    membership_id: str | None
+    invoice_number: str
+    issued_on: date | None
+    amount: Decimal
+    due_amount: Decimal
+    status: str
+    member_name: str
+
+
+class AuditOut(BaseModel):
+    id: str
+    action: str
+    entity_type: str
+    entity_id: str | None
+    detail: str | None
+    actor_name: str | None
+    created_at: datetime | None
+
+
 class PaymentOut(ORMModel):
     id: str
     gym_id: str
     member_id: str
     membership_id: str | None
     invoice_id: str | None
+    settles_payment_id: str | None = None
     amount: Decimal
     paid_amount: Decimal
     due_amount: Decimal
@@ -342,6 +428,18 @@ class FoodCreate(BaseModel):
     serving_grams: Grams = Decimal("150")
 
 
+class FoodUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    name_hi: str | None = None
+    category: str | None = None
+    kcal_per_100g: Decimal | None = Field(default=None, ge=0, le=950)
+    protein_per_100g: Decimal | None = Field(default=None, ge=0, le=100)
+    carbs_per_100g: Decimal | None = Field(default=None, ge=0, le=100)
+    fat_per_100g: Decimal | None = Field(default=None, ge=0, le=100)
+    serving_name: str | None = None
+    serving_grams: Grams | None = None
+
+
 class FoodOut(ORMModel, FoodCreate):
     id: str
     gym_id: str | None
@@ -352,12 +450,14 @@ class FoodLogCreate(BaseModel):
     food_id: str
     grams: Grams | None = None
     servings: Decimal | None = Field(default=None, gt=0, le=20)
+    extra_oil_tsp: OilTsp = Decimal("0")
     meal: Meal = "lunch"
     log_date: date | None = None
 
 
 class FoodLogUpdate(BaseModel):
     grams: Grams | None = None
+    extra_oil_tsp: OilTsp | None = None
     meal: Meal | None = None
 
 
@@ -372,6 +472,7 @@ class FoodLogOut(ORMModel):
     log_date: date
     meal: str
     grams: Decimal
+    extra_oil_tsp: Decimal
     kcal: Decimal
     protein_g: Decimal
     carbs_g: Decimal
@@ -407,16 +508,52 @@ class NutritionTargetUpdate(BaseModel):
 
 # --- Strength ------------------------------------------------------------------
 
+Equipment = Literal["barbell", "dumbbell", "machine", "cable", "bodyweight", "kettlebell", "band", "other"]
+
+
+def _split_muscles(value):
+    return [m for m in value.split(",") if m] if isinstance(value, str) else value
+
+
 class ExerciseCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     name_hi: str | None = None
     primary_muscle: Muscle
-    equipment: str = "barbell"
+    secondary_muscles: list[Muscle] = Field(default_factory=list, max_length=4)
+    equipment: Equipment = "barbell"
+
+    @field_validator("secondary_muscles", mode="before")
+    @classmethod
+    def split(cls, v):
+        return _split_muscles(v)
 
 
-class ExerciseOut(ORMModel, ExerciseCreate):
+class ExerciseUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    name_hi: str | None = None
+    primary_muscle: Muscle | None = None
+    secondary_muscles: list[Muscle] | None = Field(default=None, max_length=4)
+    equipment: Equipment | None = None
+
+    @field_validator("secondary_muscles", mode="before")
+    @classmethod
+    def split(cls, v):
+        return _split_muscles(v)
+
+
+class ExerciseOut(ORMModel):
     id: str
     gym_id: str | None
+    name: str
+    name_hi: str | None
+    primary_muscle: str
+    secondary_muscles: list[str]
+    equipment: str
+
+    @field_validator("secondary_muscles", mode="before")
+    @classmethod
+    def split(cls, v):
+        return _split_muscles(v)
 
 
 class WorkoutSetCreate(BaseModel):
@@ -476,12 +613,24 @@ class MuscleWeek(BaseModel):
 class MuscleProgress(BaseModel):
     muscle: str
     exercises: int
+    assisting_exercises: int = 0
     weeks: list[MuscleWeek]
     avg_weekly_gain_pct: Decimal | None
 
 
+class BodyWeightUpdate(BaseModel):
+    member_id: str | None = None
+    body_weight_kg: Decimal = Field(gt=20, lt=400, max_digits=4, decimal_places=1)
+
+
+class BodyWeightOut(BaseModel):
+    member_id: str
+    body_weight_kg: Decimal | None
+
+
 class StrengthProgress(BaseModel):
     member_id: str
+    body_weight_kg: Decimal | None = None
     from_week: date
     to_week: date
     exercises: list[ExerciseProgress]

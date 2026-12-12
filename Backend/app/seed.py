@@ -19,6 +19,7 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.core.timeutils import membership_expiry
+from app.services.billing import issue_invoice
 from app.services.nutrition_service import nutrition_for
 from app.services.strength_service import epley_e1rm
 
@@ -76,36 +77,36 @@ FOODS = [
     ("Sugar", "चीनी", "other", 387, 0.0, 100.0, 0.0, "tsp", 5),
 ]
 
-# name, primary muscle, equipment
+# name, primary muscle, helper muscles, equipment
 EXERCISES = [
-    ("Barbell Bench Press", "chest", "barbell"),
-    ("Incline Dumbbell Press", "chest", "dumbbell"),
-    ("Chest Press Machine", "chest", "machine"),
-    ("Cable Fly", "chest", "cable"),
-    ("Push-up", "chest", "bodyweight"),
-    ("Deadlift", "back", "barbell"),
-    ("Barbell Row", "back", "barbell"),
-    ("Lat Pulldown", "back", "cable"),
-    ("Seated Cable Row", "back", "cable"),
-    ("Pull-up", "back", "bodyweight"),
-    ("Overhead Press", "shoulders", "barbell"),
-    ("Dumbbell Shoulder Press", "shoulders", "dumbbell"),
-    ("Lateral Raise", "shoulders", "dumbbell"),
-    ("Barbell Curl", "biceps", "barbell"),
-    ("Hammer Curl", "biceps", "dumbbell"),
-    ("Tricep Pushdown", "triceps", "cable"),
-    ("Close-Grip Bench Press", "triceps", "barbell"),
-    ("Dips", "triceps", "bodyweight"),
-    ("Wrist Curl", "forearms", "dumbbell"),
-    ("Back Squat", "quads", "barbell"),
-    ("Leg Press", "quads", "machine"),
-    ("Leg Extension", "quads", "machine"),
-    ("Romanian Deadlift", "hamstrings", "barbell"),
-    ("Leg Curl", "hamstrings", "machine"),
-    ("Hip Thrust", "glutes", "barbell"),
-    ("Standing Calf Raise", "calves", "machine"),
-    ("Cable Crunch", "core", "cable"),
-    ("Hanging Leg Raise", "core", "bodyweight"),
+    ("Barbell Bench Press", "chest", "triceps,shoulders", "barbell"),
+    ("Incline Dumbbell Press", "chest", "shoulders,triceps", "dumbbell"),
+    ("Chest Press Machine", "chest", "triceps,shoulders", "machine"),
+    ("Cable Fly", "chest", "shoulders", "cable"),
+    ("Push-up", "chest", "triceps,shoulders,core", "bodyweight"),
+    ("Deadlift", "back", "hamstrings,glutes,forearms", "barbell"),
+    ("Barbell Row", "back", "biceps,forearms", "barbell"),
+    ("Lat Pulldown", "back", "biceps", "cable"),
+    ("Seated Cable Row", "back", "biceps", "cable"),
+    ("Pull-up", "back", "biceps,forearms", "bodyweight"),
+    ("Overhead Press", "shoulders", "triceps,core", "barbell"),
+    ("Dumbbell Shoulder Press", "shoulders", "triceps", "dumbbell"),
+    ("Lateral Raise", "shoulders", "", "dumbbell"),
+    ("Barbell Curl", "biceps", "forearms", "barbell"),
+    ("Hammer Curl", "biceps", "forearms", "dumbbell"),
+    ("Tricep Pushdown", "triceps", "", "cable"),
+    ("Close-Grip Bench Press", "triceps", "chest,shoulders", "barbell"),
+    ("Dips", "triceps", "chest,shoulders", "bodyweight"),
+    ("Wrist Curl", "forearms", "", "dumbbell"),
+    ("Back Squat", "quads", "glutes,hamstrings,core", "barbell"),
+    ("Leg Press", "quads", "glutes", "machine"),
+    ("Leg Extension", "quads", "", "machine"),
+    ("Romanian Deadlift", "hamstrings", "glutes,back", "barbell"),
+    ("Leg Curl", "hamstrings", "", "machine"),
+    ("Hip Thrust", "glutes", "hamstrings", "barbell"),
+    ("Standing Calf Raise", "calves", "", "machine"),
+    ("Cable Crunch", "core", "", "cable"),
+    ("Hanging Leg Raise", "core", "forearms", "bodyweight"),
 ]
 
 
@@ -119,10 +120,12 @@ def seed_reference(db: Session) -> dict[str, models.Role]:
     for name, hi, cat, kcal, p, c, f, serving, grams in FOODS:
         if name not in existing_foods:
             db.add(models.Food(gym_id=None, name=name, name_hi=hi, category=cat, kcal_per_100g=kcal, protein_per_100g=p, carbs_per_100g=c, fat_per_100g=f, serving_name=serving, serving_grams=grams))
-    existing_ex = set(db.scalars(select(models.Exercise.name).where(models.Exercise.gym_id.is_(None))))
-    for name, muscle, equipment in EXERCISES:
+    existing_ex = {e.name: e for e in db.scalars(select(models.Exercise).where(models.Exercise.gym_id.is_(None)))}
+    for name, muscle, helpers, equipment in EXERCISES:
         if name not in existing_ex:
-            db.add(models.Exercise(gym_id=None, name=name, primary_muscle=muscle, equipment=equipment))
+            db.add(models.Exercise(gym_id=None, name=name, primary_muscle=muscle, secondary_muscles=helpers, equipment=equipment))
+        elif not existing_ex[name].secondary_muscles and helpers:
+            existing_ex[name].secondary_muscles = helpers  # fill in helpers on databases seeded before they existed
     db.commit()
     return roles
 
@@ -135,6 +138,7 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
         name="GymFlow Demo Fitness", owner_name="Aarav Sharma", email="demo@gymflow.example.com",
         mobile="+91 90000 00000", address="Civil Lines", city="Bareilly",
         timezone="Asia/Kolkata", language="en", upi_id="gymflowdemo@upi", subscription_tier="basic",
+        subscription_valid_until=today + timedelta(days=30),
     )
     db.add(gym)
     db.flush()
@@ -168,16 +172,23 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
 
     neha_start = today - timedelta(days=22)
     rohan_start = today - timedelta(days=85)
-    db.add_all([
+    memberships = [
         models.Membership(gym_id=gym.id, member_id=members[0].id, plan_id=plans[0].id, start_date=neha_start, expiry_date=membership_expiry(neha_start, 1), status="active"),
         models.Membership(gym_id=gym.id, member_id=members[1].id, plan_id=plans[1].id, start_date=rohan_start, expiry_date=membership_expiry(rohan_start, 3), status="active"),
         models.Membership(gym_id=gym.id, member_id=members[2].id, plan_id=plans[0].id, start_date=today - timedelta(days=60), expiry_date=today - timedelta(days=30), status="expired"),
-    ])
+    ]
+    db.add_all(memberships)
+    db.flush()
+    neha_invoice = issue_invoice(db, gym.id, members[0].id, memberships[0].id, Decimal("999"), neha_start)
+    rohan_invoice = issue_invoice(db, gym.id, members[1].id, memberships[1].id, Decimal("2699"), rohan_start)
+    neha_invoice.due_amount, neha_invoice.status = Decimal("0"), "paid"
+    rohan_invoice.due_amount, rohan_invoice.status = Decimal("1199"), "partial"
+    db.flush()
     now = datetime.now(UTC)
     db.add_all([
         models.AttendanceRecord(gym_id=gym.id, member_id=members[0].id, check_in_time=now - timedelta(hours=2), check_out_time=now - timedelta(hours=1), duration_minutes=61),
-        models.Payment(gym_id=gym.id, member_id=members[0].id, amount=999, paid_amount=999, due_amount=0, payment_date=neha_start, payment_method="upi"),
-        models.Payment(gym_id=gym.id, member_id=members[1].id, amount=2699, paid_amount=1500, due_amount=1199, payment_date=rohan_start, payment_method="cash"),
+        models.Payment(gym_id=gym.id, member_id=members[0].id, membership_id=memberships[0].id, invoice_id=neha_invoice.id, amount=999, paid_amount=999, due_amount=0, payment_date=neha_start, payment_method="upi"),
+        models.Payment(gym_id=gym.id, member_id=members[1].id, membership_id=memberships[1].id, invoice_id=rohan_invoice.id, amount=2699, paid_amount=1500, due_amount=1199, payment_date=rohan_start, payment_method="cash"),
     ])
 
     # A few days of food for Neha so the calorie tracker has something to show.

@@ -18,9 +18,9 @@ def _set(ex, day, weight, reps):
 
 
 def test_weekly_progress_per_exercise_and_muscle():
-    bench = SimpleNamespace(id="b", name="Bench", primary_muscle="chest")
-    fly = SimpleNamespace(id="f", name="Fly", primary_muscle="chest")
-    squat = SimpleNamespace(id="s", name="Squat", primary_muscle="quads")
+    bench = SimpleNamespace(id="b", name="Bench", primary_muscle="chest", secondary_list=[])
+    fly = SimpleNamespace(id="f", name="Fly", primary_muscle="chest", secondary_list=[])
+    squat = SimpleNamespace(id="s", name="Squat", primary_muscle="quads", secondary_list=[])
     mon = date(2026, 11, 2)  # a Monday
     sets = [
         _set(bench, mon, "60", 5), _set(bench, mon + timedelta(days=2), "62.5", 5),          # week 1 best: 62.5x5 = 72.92
@@ -73,3 +73,85 @@ def test_log_sets_and_bodyweight_load(client, auth):
     assert client.delete(f"{API}/strength/sets/{rows.json()[0]['id']}", headers=me).status_code == 204
     assert client.post(f"{API}/strength/sets", headers=me, json={"exercise_id": pullup["id"], "weight_kg": "10", "reps": 0}).status_code == 422
     assert client.get(f"{API}/strength/muscles", headers=me).json()[0] == "chest"
+
+
+def test_reps_above_12_count_as_12():
+    """Rep-max formulas break down past ~12 reps; 12 reps is a safe lower bound."""
+    assert epley_e1rm(Decimal("100"), 12) == Decimal("140.00")
+    assert epley_e1rm(Decimal("100"), 25) == Decimal("140.00")
+
+
+def test_helper_muscles_count_half():
+    bench = SimpleNamespace(id="b", name="Bench", primary_muscle="chest", secondary_list=["triceps", "shoulders"])
+    pushdown = SimpleNamespace(id="p", name="Pushdown", primary_muscle="triceps", secondary_list=[])
+    mon = date(2026, 11, 2)
+    sets = [
+        _set(bench, mon, "60", 5), _set(bench, mon + timedelta(days=7), "66", 5),        # +10 %
+        _set(pushdown, mon, "20", 10), _set(pushdown, mon + timedelta(days=7), "21", 10),  # 26.67 -> 28.00 kg e1RM
+    ]
+    _, muscles = build_progress(sets)
+    triceps = next(m for m in muscles if m["muscle"] == "triceps")
+    assert triceps["exercises"] == 1 and triceps["assisting_exercises"] == 1
+    week1 = triceps["weeks"][0]
+    assert week1["volume_kg"] == Decimal("350.0")  # pushdown 200 + half of bench 300
+    assert week1["sets"] == 1  # only sets of its main exercises
+    # Weighted: (pushdown +4.99 % x 1 + bench +10 % x 0.5) / 1.5 = 6.66 % (e1RMs are rounded to 0.01 kg first)
+    assert triceps["weeks"][1]["avg_change_pct"] == Decimal("6.66")
+    assert next(m for m in muscles if m["muscle"] == "shoulders")["exercises"] == 0
+
+
+def test_catalogue_exercises_list_their_helper_muscles(client, auth):
+    me = auth("member@gymflow.example.com")
+    bench = next(e for e in client.get(f"{API}/strength/exercises?muscle=chest", headers=me).json() if e["name"] == "Barbell Bench Press")
+    assert bench["secondary_muscles"] == ["triceps", "shoulders"]
+    data = client.get(f"{API}/strength/progress?weeks=8", headers=me).json()
+    triceps = next(m for m in data["muscles"] if m["muscle"] == "triceps")
+    assert triceps["assisting_exercises"] >= 1
+
+
+def test_bodyweight_exercise_needs_the_members_weight(client, auth):
+    coach = auth("trainer@gymflow.example.com")
+    sara = next(m for m in client.get(f"{API}/members?q=Sara&status=inactive", headers=coach).json())
+    assert sara["body_weight_kg"] is None
+    pushup = next(e for e in client.get(f"{API}/strength/exercises?muscle=chest", headers=coach).json() if e["name"] == "Push-up")
+    r = client.post(f"{API}/strength/sets", headers=coach, json={"member_id": sara["id"], "exercise_id": pushup["id"], "weight_kg": "0", "reps": 10})
+    assert r.status_code == 422 and "body weight" in r.json()["detail"]
+    saved = client.put(f"{API}/strength/body-weight", headers=coach, json={"member_id": sara["id"], "body_weight_kg": "55"})
+    assert saved.status_code == 200 and saved.json()["body_weight_kg"] == "55.0"
+    r = client.post(f"{API}/strength/sets", headers=coach, json={"member_id": sara["id"], "exercise_id": pushup["id"], "weight_kg": "0", "reps": 10})
+    assert r.status_code == 201 and r.json()[0]["e1rm_kg"] == "73.33"  # 55 x (1 + 10/30)
+
+
+def test_members_update_their_own_body_weight(client, auth):
+    me = auth("member@gymflow.example.com")
+    assert client.put(f"{API}/strength/body-weight", headers=me, json={"body_weight_kg": "58.5"}).json()["body_weight_kg"] == "58.5"
+    assert client.get(f"{API}/strength/progress", headers=me).json()["body_weight_kg"] == "58.5"
+    rohan = next(m for m in client.get(f"{API}/members?q=Rohan", headers=auth()).json())
+    assert client.put(f"{API}/strength/body-weight", headers=me, json={"member_id": rohan["id"], "body_weight_kg": "99"}).status_code == 404
+    client.put(f"{API}/strength/body-weight", headers=me, json={"body_weight_kg": "58"})
+
+
+def test_sets_cannot_be_in_the_future(client, auth):
+    me = auth("member@gymflow.example.com")
+    squat = next(e for e in client.get(f"{API}/strength/exercises?muscle=quads", headers=me).json() if e["name"] == "Back Squat")
+    r = client.post(f"{API}/strength/sets", headers=me, json={"exercise_id": squat["id"], "weight_kg": "40", "reps": 5, "performed_on": "2099-01-01"})
+    assert r.status_code == 422
+
+
+def test_gym_exercises_duplicate_edit_and_delete(client, auth):
+    coach = auth("trainer@gymflow.example.com")
+    body = {"name": "Landmine Press", "primary_muscle": "shoulders", "secondary_muscles": ["chest", "triceps", "shoulders"], "equipment": "barbell"}
+    ex = client.post(f"{API}/strength/exercises", headers=coach, json=body)
+    assert ex.status_code == 201, ex.text
+    assert ex.json()["secondary_muscles"] == ["chest", "triceps"]  # the main muscle is not its own helper
+    dup = client.post(f"{API}/strength/exercises", headers=coach, json={**body, "name": "landmine press"})
+    assert dup.status_code == 409  # was a 500 before
+    edited = client.patch(f"{API}/strength/exercises/{ex.json()['id']}", headers=coach, json={"secondary_muscles": ["triceps"], "equipment": "dumbbell"})
+    assert edited.status_code == 200 and edited.json()["secondary_muscles"] == ["triceps"] and edited.json()["equipment"] == "dumbbell"
+    shared = next(e for e in client.get(f"{API}/strength/exercises?muscle=chest", headers=coach).json() if e["gym_id"] is None)
+    assert client.patch(f"{API}/strength/exercises/{shared['id']}", headers=coach, json={"name": "Mine now"}).status_code == 403
+    me = auth("member@gymflow.example.com")
+    s = client.post(f"{API}/strength/sets", headers=me, json={"exercise_id": ex.json()["id"], "weight_kg": "20", "reps": 8}).json()[0]
+    assert client.delete(f"{API}/strength/exercises/{ex.json()['id']}", headers=coach).status_code == 409
+    client.delete(f"{API}/strength/sets/{s['id']}", headers=me)
+    assert client.delete(f"{API}/strength/exercises/{ex.json()['id']}", headers=coach).status_code == 204

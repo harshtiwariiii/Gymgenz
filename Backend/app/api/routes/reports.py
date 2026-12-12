@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -7,12 +8,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.api.deps import STAFF_ROLES, Scope, scope_for
+from app.api.deps import STAFF_ROLES, Scope, check_feature, scope_for
 from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.services.dashboard_service import DashboardService
 
 router = APIRouter()
+
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+PLAIN_NUMBER = re.compile(r"[+-]?[\d\s-]+")
+
+
+def csv_safe(value: str) -> str:
+    """Stop CSV injection: Excel runs a cell starting with = + - @ as a formula, so such
+    cells get a leading apostrophe. Phone numbers like +91 98765 43210 can't run
+    anything and are left as they are."""
+    if value.startswith(FORMULA_START) and not PLAIN_NUMBER.fullmatch(value):
+        return f"'{value}"
+    return value
 
 
 @router.get("/business-overview")
@@ -32,12 +45,13 @@ def business_overview(db: Session = Depends(get_db), scope: Scope = Depends(scop
 
 @router.get("/members.csv")
 def members_csv(db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
-    """CSV export for the owner (opens in Excel)."""
+    """CSV export for the owner (opens in Excel). Pro plan."""
+    check_feature(scope.gym, "reports_export")
     rows = db.scalars(select(models.Member).where(models.Member.gym_id == scope.gym_id).order_by(models.Member.name))
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(["name", "mobile_number", "email", "join_date", "status"])
     for m in rows:
-        writer.writerow([m.name, m.mobile_number, m.email or "", m.join_date.isoformat(), m.status])
+        writer.writerow([csv_safe(v) for v in (m.name, m.mobile_number, m.email or "", m.join_date.isoformat(), m.status)])
     filename = f"members-{gym_today(scope.gym.timezone).isoformat()}.csv"
     return StreamingResponse(iter([buffer.getvalue()]), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={filename}"})

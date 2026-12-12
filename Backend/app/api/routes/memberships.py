@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -6,8 +8,11 @@ from app import models
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, get_owned, scope_for
 from app.core.database import get_db
 from app.core.timeutils import gym_today, membership_expiry
+from app.models import new_id
 from app.repositories.base import BaseRepository
 from app.schemas import MembershipCreate, MembershipDetail, MembershipOut, PlanCreate, PlanOut
+from app.services import audit
+from app.services.billing import issue_invoice
 
 router = APIRouter()
 membership_router = APIRouter()
@@ -20,7 +25,9 @@ def list_plans(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*
 
 @router.post("", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
 def create_plan(payload: PlanCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
-    return BaseRepository(db, models.MembershipPlan).create({**payload.model_dump(), "gym_id": scope.gym_id})
+    plan_id = new_id()
+    audit.record(db, scope.gym_id, scope.user, "plan.create", "membership_plan", plan_id, f"{payload.name} Rs {payload.price}")
+    return BaseRepository(db, models.MembershipPlan).create({**payload.model_dump(), "id": plan_id, "gym_id": scope.gym_id})
 
 
 def detail(ms: models.Membership, today) -> dict:
@@ -46,7 +53,6 @@ def list_memberships(
     if member_id:
         stmt = stmt.where(models.Membership.member_id == member_id)
     if expiring_within_days is not None:
-        from datetime import timedelta
         stmt = stmt.where(models.Membership.status == "active", models.Membership.expiry_date.between(today, today + timedelta(days=expiring_within_days)))
     rows = db.scalars(stmt.order_by(models.Membership.expiry_date).limit(limit).offset(offset))
     return [detail(ms, today) for ms in rows]
@@ -59,8 +65,14 @@ def create_membership(payload: MembershipCreate, db: Session = Depends(get_db), 
     expiry = payload.expiry_date or membership_expiry(payload.start_date, plan.duration_months)
     if expiry < payload.start_date:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="expiry_date is before start_date")
-    ms = BaseRepository(db, models.Membership).create({
-        "gym_id": scope.gym_id, "member_id": member.id, "plan_id": plan.id,
-        "start_date": payload.start_date, "expiry_date": expiry, "status": "active",
-    })
-    return detail(ms, gym_today(scope.gym.timezone))
+    today = gym_today(scope.gym.timezone)
+    ms = models.Membership(
+        id=new_id(), gym_id=scope.gym_id, member_id=member.id, plan_id=plan.id,
+        start_date=payload.start_date, expiry_date=expiry, status="active",
+    )
+    db.add(ms)
+    invoice = issue_invoice(db, scope.gym_id, member.id, ms.id, plan.price, today)
+    audit.record(db, scope.gym_id, scope.user, "membership.create", "membership", ms.id, f"{plan.name} for {member.name}, invoice {invoice.invoice_number}")
+    db.commit()
+    db.refresh(ms)
+    return detail(ms, today)

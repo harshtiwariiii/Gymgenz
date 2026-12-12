@@ -2,14 +2,18 @@
 
 Strength is measured as an estimated one-rep max (e1RM) with the Epley formula:
     e1RM = load x (1 + reps / 30)        (load itself when reps == 1)
-For bodyweight exercises the load is the member's body weight plus any added weight.
+Rep-max formulas lose accuracy past about 12 reps, so reps above 12 count as 12.
+That gives a safe lower bound: anyone who can do 20 reps can certainly do 12.
+For bodyweight exercises the load is the member's body weight plus any added
+weight, so the member's body weight must be saved first.
 
 Weekly progress, per exercise:
     best e1RM of each ISO week (Monday start) the exercise was trained,
     change vs the previous trained week (kg and %),
     average weekly gain = (latest best - first best) / weeks between them.
-Per muscle: the weekly volume of all its exercises, and the mean of its
-exercises' week-over-week and average weekly gains.
+Per muscle: an exercise counts fully for its main muscle and half for each
+helper muscle (bench press: chest 1, triceps and shoulders 0.5). The muscle's
+weekly volume and gains are weighted means over those exercises.
 """
 
 from collections import defaultdict
@@ -17,15 +21,19 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import models
 from app.core.timeutils import gym_today, week_start
+from app.models import new_id
+from app.services import audit
 
 MUSCLES = ("chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core")
 TWO_DP = Decimal("0.01")
 ONE_DP = Decimal("0.1")
+EPLEY_MAX_REPS = 12
+HELPER_WEIGHT = Decimal("0.5")
 
 
 def _q(value, step=TWO_DP) -> Decimal:
@@ -36,7 +44,8 @@ def epley_e1rm(load_kg: Decimal, reps: int) -> Decimal:
     load = Decimal(load_kg)
     if reps <= 1:
         return _q(load)
-    return _q(load * (1 + Decimal(reps) / Decimal(30)))
+    counted = min(reps, EPLEY_MAX_REPS)
+    return _q(load * (1 + Decimal(counted) / Decimal(30)))
 
 
 def set_out(s: models.WorkoutSet) -> dict:
@@ -55,6 +64,12 @@ def set_out(s: models.WorkoutSet) -> dict:
 
 def _mean(values: list[Decimal]) -> Decimal | None:
     return _q(sum(values) / len(values)) if values else None
+
+
+def _weighted_mean(pairs: list[tuple[Decimal, Decimal]]) -> Decimal | None:
+    """pairs of (value, weight)."""
+    total = sum((w for _, w in pairs), Decimal(0))
+    return _q(sum((v * w for v, w in pairs), Decimal(0)) / total) if total else None
 
 
 def build_progress(sets: list[models.WorkoutSet]) -> tuple[list[dict], list[dict]]:
@@ -97,6 +112,7 @@ def build_progress(sets: list[models.WorkoutSet]) -> tuple[list[dict], list[dict
             "exercise_id": ex_id,
             "exercise_name": ex.name,
             "primary_muscle": ex.primary_muscle,
+            "_helpers": ex.secondary_list,
             "weeks": rows,
             "first_e1rm_kg": first["best_e1rm_kg"],
             "latest_e1rm_kg": latest["best_e1rm_kg"],
@@ -105,27 +121,33 @@ def build_progress(sets: list[models.WorkoutSet]) -> tuple[list[dict], list[dict
         })
     exercise_progress.sort(key=lambda e: (MUSCLES.index(e["primary_muscle"]) if e["primary_muscle"] in MUSCLES else 99, e["exercise_name"]))
 
-    by_muscle: dict[str, list[dict]] = defaultdict(list)
+    # Each muscle collects (exercise, weight): 1 for the main muscle, 0.5 for helpers.
+    by_muscle: dict[str, list[tuple[dict, Decimal]]] = defaultdict(list)
     for ep in exercise_progress:
-        by_muscle[ep["primary_muscle"]].append(ep)
+        by_muscle[ep["primary_muscle"]].append((ep, Decimal(1)))
+        for helper in ep.pop("_helpers"):
+            if helper != ep["primary_muscle"]:
+                by_muscle[helper].append((ep, HELPER_WEIGHT))
     muscle_progress = []
     for muscle, eps in by_muscle.items():
         weekly: dict[date, dict] = defaultdict(lambda: {"volume_kg": Decimal(0), "sets": 0, "changes": []})
-        for ep in eps:
+        for ep, weight in eps:
             for w in ep["weeks"]:
                 bucket = weekly[w["week_start"]]
-                bucket["volume_kg"] += w["volume_kg"]
-                bucket["sets"] += w["sets"]
+                bucket["volume_kg"] += w["volume_kg"] * weight
+                if weight == 1:
+                    bucket["sets"] += w["sets"]
                 if w["change_pct"] is not None:
-                    bucket["changes"].append(w["change_pct"])
+                    bucket["changes"].append((w["change_pct"], weight))
         muscle_progress.append({
             "muscle": muscle,
-            "exercises": len(eps),
+            "exercises": sum(1 for _, w in eps if w == 1),
+            "assisting_exercises": sum(1 for _, w in eps if w != 1),
             "weeks": [
-                {"week_start": wk, "volume_kg": _q(b["volume_kg"], ONE_DP), "sets": b["sets"], "avg_change_pct": _mean(b["changes"])}
+                {"week_start": wk, "volume_kg": _q(b["volume_kg"], ONE_DP), "sets": b["sets"], "avg_change_pct": _weighted_mean(b["changes"])}
                 for wk, b in sorted(weekly.items())
             ],
-            "avg_weekly_gain_pct": _mean([ep["avg_weekly_gain_pct"] for ep in eps if ep["avg_weekly_gain_pct"] is not None]),
+            "avg_weekly_gain_pct": _weighted_mean([(ep["avg_weekly_gain_pct"], w) for ep, w in eps if ep["avg_weekly_gain_pct"] is not None]),
         })
     muscle_progress.sort(key=lambda m: MUSCLES.index(m["muscle"]) if m["muscle"] in MUSCLES else 99)
     return exercise_progress, muscle_progress
@@ -147,20 +169,76 @@ class StrengthService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found")
         return ex
 
-    def create_exercise(self, gym_id: str, data: dict) -> models.Exercise:
-        ex = models.Exercise(**data, gym_id=gym_id)
+    def _name_taken(self, gym_id: str, name: str, except_id: str | None = None) -> None:
+        stmt = select(models.Exercise.id).where(models.Exercise.gym_id == gym_id, func.lower(models.Exercise.name) == name.lower())
+        if except_id:
+            stmt = stmt.where(models.Exercise.id != except_id)
+        if self.db.scalar(stmt):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An exercise with this name already exists in your gym")
+
+    @staticmethod
+    def _store(data: dict) -> dict:
+        data = dict(data)
+        if "secondary_muscles" in data:
+            helpers = [m for m in dict.fromkeys(data["secondary_muscles"] or []) if m != data.get("primary_muscle")]
+            data["secondary_muscles"] = ",".join(helpers)
+        return data
+
+    def create_exercise(self, gym_id: str, data: dict, actor: models.User) -> models.Exercise:
+        self._name_taken(gym_id, data["name"])
+        ex = models.Exercise(**self._store(data), id=new_id(), gym_id=gym_id)
         self.db.add(ex)
+        audit.record(self.db, gym_id, actor, "exercise.create", "exercise", ex.id, data["name"])
         self.db.commit()
         self.db.refresh(ex)
         return ex
 
+    def own_exercise(self, gym_id: str, exercise_id: str) -> models.Exercise:
+        ex = self.visible_exercise(gym_id, exercise_id)
+        if ex.gym_id is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Shared catalogue exercises can't be changed. Add your own version instead.")
+        return ex
+
+    def update_exercise(self, gym_id: str, exercise_id: str, data: dict, actor: models.User) -> models.Exercise:
+        """Past sets keep their saved e1RM; muscle grouping follows the new values."""
+        ex = self.own_exercise(gym_id, exercise_id)
+        if data.get("name"):
+            self._name_taken(gym_id, data["name"], ex.id)
+        data = self._store({**data, "primary_muscle": data.get("primary_muscle") or ex.primary_muscle})
+        for key, value in data.items():
+            if value is not None or key == "name_hi":
+                setattr(ex, key, value)
+        audit.record(self.db, gym_id, actor, "exercise.update", "exercise", ex.id, ", ".join(sorted(data)))
+        self.db.commit()
+        self.db.refresh(ex)
+        return ex
+
+    def delete_exercise(self, gym_id: str, exercise_id: str, actor: models.User) -> None:
+        ex = self.own_exercise(gym_id, exercise_id)
+        used = int(self.db.scalar(select(func.count()).select_from(models.WorkoutSet).where(models.WorkoutSet.exercise_id == ex.id)) or 0)
+        if used:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"{used} logged set{'s' if used > 1 else ''} use this exercise, so it can't be deleted. Rename it instead.",
+            )
+        audit.record(self.db, gym_id, actor, "exercise.delete", "exercise", ex.id, ex.name)
+        self.db.delete(ex)
+        self.db.commit()
+
     def log_sets(self, gym: models.Gym, member: models.Member, exercise_id: str, weight_kg: Decimal, reps: int, performed_on: date | None, count: int) -> list[models.WorkoutSet]:
         ex = self.visible_exercise(gym.id, exercise_id)
+        day = performed_on or gym_today(gym.timezone)
+        if day > gym_today(gym.timezone):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
         load = Decimal(weight_kg)
-        if ex.equipment == "bodyweight" and member.body_weight_kg:
+        if ex.equipment == "bodyweight":
+            if not member.body_weight_kg:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"{ex.name} lifts your body weight. Save the member's body weight first, so strength is counted correctly.",
+                )
             load += Decimal(member.body_weight_kg)
         e1rm = epley_e1rm(load, reps)
-        day = performed_on or gym_today(gym.timezone)
         rows = [
             models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=ex.id, performed_on=day, weight_kg=weight_kg, reps=reps, e1rm_kg=e1rm)
             for _ in range(count)
@@ -200,4 +278,4 @@ class StrengthService:
             )
         ).unique())
         exercises, muscles = build_progress(sets)
-        return {"member_id": member.id, "from_week": from_week, "to_week": to_week, "exercises": exercises, "muscles": muscles}
+        return {"member_id": member.id, "body_weight_kg": member.body_weight_kg, "from_week": from_week, "to_week": to_week, "exercises": exercises, "muscles": muscles}

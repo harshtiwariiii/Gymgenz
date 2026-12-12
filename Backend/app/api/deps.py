@@ -7,23 +7,42 @@ so the gym id is decided in exactly one place.
 from dataclasses import dataclass
 
 import jwt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
 from app.core.database import get_db
-from app.core.security import decode_token
+from app.core.saas import FEATURE_NAMES, cheapest_tier_with, has_feature
+from app.core.security import decode_token, token_is_current
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+
+ACCESS_COOKIE = "gf_access"
+REFRESH_COOKIE = "gf_refresh"
+CSRF_HEADER = "x-requested-with"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 STAFF_ROLES = ("gym_owner", "receptionist", "trainer")
 COACH_ROLES = ("gym_owner", "trainer")
 FRONT_DESK_ROLES = ("gym_owner", "receptionist")
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
+def get_current_user(request: Request, bearer: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
+    """Browsers authenticate with the httpOnly cookie; API clients send a Bearer token.
+
+    A cookie can ride along on a forged cross-site request, so a cookie-authenticated
+    write must also carry X-Requested-With. Browsers only let a page send that custom
+    header after a CORS preflight, which only GymFlow's own origins pass.
+    """
+    token = bearer
+    if not token:
+        token = request.cookies.get(ACCESS_COOKIE)
+        if token and request.method not in SAFE_METHODS and not request.headers.get(CSRF_HEADER):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Missing X-Requested-With header")
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated", headers={"WWW-Authenticate": "Bearer"})
     try:
         payload = decode_token(token, "access")
     except jwt.PyJWTError as exc:
@@ -31,6 +50,8 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.get(models.User, payload.get("sub"))
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user")
+    if not token_is_current(payload, user.token_version):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Sign in again.")
     return user
 
 
@@ -114,3 +135,12 @@ def resolve_member(db: Session, scope: Scope, member_id: str | None) -> models.M
     if not member_id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="member_id is required")
     return get_owned(db, models.Member, member_id, scope.gym_id, "Member")
+
+
+def check_feature(gym: models.Gym, feature: str) -> None:
+    if not has_feature(gym, feature):
+        tier = cheapest_tier_with(feature)
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=f"{FEATURE_NAMES.get(feature, feature)} needs the {tier.name} plan (Rs {tier.price_inr_per_month}/month). Upgrade in Gym settings.",
+        )

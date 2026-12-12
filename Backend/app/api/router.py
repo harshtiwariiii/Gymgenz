@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.routes import attendance, auth, dashboard, gyms, me, members, memberships, notifications, nutrition, payments, reports, strength, users
+from app.api.routes import attendance, audit, auth, dashboard, gyms, me, members, memberships, notifications, nutrition, payments, reports, strength, users
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
@@ -18,3 +18,4 @@ api_router.include_router(reports.router, prefix="/reports", tags=["reports"])
 api_router.include_router(me.router, prefix="/me", tags=["member self-service"])
 api_router.include_router(nutrition.router, prefix="/nutrition", tags=["nutrition"])
 api_router.include_router(strength.router, prefix="/strength", tags=["strength"])
+api_router.include_router(audit.router, prefix="/audit", tags=["audit"])
