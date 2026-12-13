@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.timeutils import gym_day_bounds_utc, gym_today, utcnow
 from app.repositories.domain import AttendanceRepository, MemberRepository, MembershipRepository
+from app.services.locks import lock_row
 
 BLOCK_REASONS = {"none": "has no membership", "frozen": "has a frozen membership", "not_started": "has a membership that hasn't started"}
 
@@ -39,7 +40,10 @@ class AttendanceService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"{member.name} {reason}. Renew at the desk to check in.")
 
         # A visit from an earlier day that was never checked out is closed, so it can't
-        # swallow today's visit. Scanning twice on the same day keeps one visit.
+        # swallow today's visit. Scanning twice on the same day keeps one visit: the
+        # member's row is locked first, so two scans at the same moment (a scanner that
+        # reads the card twice, two desks) can't both find no visit and both add one.
+        lock_row(self.db, models.Member, member.id)
         day_start, _ = gym_day_bounds_utc(gym.timezone, today)
         self.attendance.close_stale(gym.id, day_start, member.id)
         record = self.attendance.open_for_member(gym.id, member.id, since=day_start)

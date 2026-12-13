@@ -479,7 +479,11 @@ class Device(Base):
 Index("ix_members_gym_search", Member.gym_id, Member.name, Member.mobile_number, Member.email)
 Index("ix_memberships_gym_expiry", Membership.gym_id, Membership.expiry_date, Membership.status)
 Index("ix_attendance_gym_checkin", AttendanceRecord.gym_id, AttendanceRecord.check_in_time)
+# One member's visits, newest first (check-in, the member's own page, a member's history).
+# Without it the database walks the whole gym's visits by time to find that member's.
+Index("ix_attendance_member_checkin", AttendanceRecord.member_id, AttendanceRecord.check_in_time)
 Index("ix_payments_gym_date", Payment.gym_id, Payment.payment_date)
+Index("ix_payments_member_date", Payment.member_id, Payment.payment_date)
 Index("ix_notifications_gym_member", Notification.gym_id, Notification.member_id)
 Index("ix_food_logs_gym_member_date", FoodLog.gym_id, FoodLog.member_id, FoodLog.log_date)
 Index("ix_login_failures_key_time", LoginFailure.key, LoginFailure.failed_at)

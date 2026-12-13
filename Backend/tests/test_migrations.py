@@ -107,3 +107,20 @@ def test_member_photos_move_to_the_member_record(tmp_path, monkeypatch):
         assert c.execute(sa.text("SELECT id, user_id FROM profile_photos ORDER BY id")).all() == [("pm", "um"), ("po", "uo")]
         assert dict(c.execute(sa.text("SELECT id, photo_id FROM users")).all()) == {"um": "pm", "uo": "po"}
     engine.dispose()
+
+
+def test_one_members_visits_use_the_member_index(database):
+    """Check-in and a member's own history look up one member's visits newest first; on a
+    big gym, walking the gym-wide time index instead made every check-in slow."""
+    import sqlalchemy as sa
+
+    from app.core.database import engine
+    if engine.dialect.name != "sqlite":
+        return  # plan wording is SQLite's; PostgreSQL picks by statistics
+    with engine.connect() as c:
+        plan = " ".join(r[3] for r in c.execute(sa.text(
+            "EXPLAIN QUERY PLAN SELECT * FROM attendance_records WHERE gym_id = 'g' AND member_id = 'm' ORDER BY check_in_time DESC LIMIT 10")))
+        assert "ix_attendance_member_checkin" in plan
+        plan = " ".join(r[3] for r in c.execute(sa.text(
+            "EXPLAIN QUERY PLAN SELECT * FROM payments WHERE gym_id = 'g' AND member_id = 'm' ORDER BY payment_date DESC LIMIT 10")))
+        assert "ix_payments_member_date" in plan

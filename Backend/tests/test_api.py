@@ -139,6 +139,10 @@ def test_gym_settings_and_platform_view(client, auth):
     assert updated.status_code == 200 and updated.json()["language"] == "hi"
     client.patch(f"{API}/gyms/me", headers=auth(), json={"language": "en"})
     assert client.patch(f"{API}/gyms/me", headers=auth(), json={"timezone": "Mars/Olympus"}).status_code == 422
+    # Odd names are refused too instead of crashing the request (they made ZoneInfo raise ValueError or OSError).
+    for odd in (" ", "\x00", "../etc/passwd", "/abs", "Asia/../Kolkata"):
+        assert client.patch(f"{API}/gyms/me", headers=auth(), json={"timezone": odd}).status_code == 422, odd
+    assert client.get(f"{API}/gyms/me", headers=auth()).json()["timezone"] == "Asia/Kolkata"
     gyms = client.get(f"{API}/gyms", headers=auth("admin@gymflow.example.com")).json()
     assert any(g["name"] == "GymFlow Demo Fitness" and g["member_count"] >= 3 for g in gyms)
     assert len(client.get(f"{API}/gyms/tiers").json()) == 3

@@ -6,9 +6,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 def gym_zone(tz_name: str | None) -> ZoneInfo:
+    """The gym's zone, or India time for anything that isn't a known zone name. ZoneInfo
+    raises ValueError for keys like "../x" or ones with a NUL, and OSError for some odd
+    ones (" " on Windows), not only ZoneInfoNotFoundError."""
     try:
         return ZoneInfo(tz_name or "Asia/Kolkata")
-    except ZoneInfoNotFoundError:
+    except (ZoneInfoNotFoundError, ValueError, OSError):
         return ZoneInfo("Asia/Kolkata")
 
 
