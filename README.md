@@ -1,6 +1,6 @@
 # GymFlow
 
-Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker, and a strength and body tracker (type a workout as plain text, records and next targets for every exercise, weekly sets per muscle, a training calendar, body weight and tape trends against a goal), in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, gym sign-up, demo requests, privacy, terms, account deletion; pricing is closed during the pilot), in a black and volt-lime theme.
+Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker, and a strength and body tracker (type a workout as plain text, records and next targets for every exercise, weekly sets per muscle, a training calendar, body weight and tape trends against a goal), a self-service account page (optional photo, signed-in devices, own details and training profile), in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, gym sign-up, demo requests, privacy, terms, account deletion; pricing is closed during the pilot), in a black and volt-lime theme.
 
 - **Backend:** FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, PostgreSQL 16 (SQLite for local dev and tests)
 - **Frontend:** Next.js 16, React 18, TypeScript, Tailwind, installable as a PWA
@@ -70,7 +70,11 @@ bw 72.5             # body weight; waist 81, arm 34 for the tape
 yesterday           # lines after this go on that day (also mon, 12/12, 2026-12-10)
 ```
 
-Ctrl+Enter saves. "Repeat last workout" fills in your last session. **Progress** shows strength per exercise over 4 weeks to all time and hard sets per muscle against 10 to 20 a week; **Records** has your bests, next targets, plateaus and the training calendar; **Body** has the weight trend with a 7-day average, pace for your goal, measurements and protein per kg. To use it yourself, sign up a gym (or use your own), add yourself as a member, then give yourself a login from the key button on the Members page. How it works: [ADR 0009](docs/adr/0009-personal-training-insights.md).
+Ctrl+Enter saves. "Repeat last workout" fills in your last session. **Progress** shows strength per exercise over 4 weeks to all time and hard sets per muscle against 10 to 20 a week; **Records** has your bests, strength level on the big lifts, next targets, plateaus and the training calendar; **Body** has the weight trend with a 7-day average, pace for your goal, measurements and protein per kg. To use it yourself as a gym owner, trainer or receptionist, open **My account → My own training** and choose **Start fresh** (or link the member record you already made for yourself). Strength and Calories then open on your own record. How it works: [ADR 0009](docs/adr/0009-personal-training-insights.md).
+
+### My account
+
+Every login can add a photo (optional; it is re-drawn as a square image, so phone location data never gets stored), change their language (saved to the login), see every signed-in phone and computer and sign any of them out, and change the password. People who train also edit their own phone number, address, emergency contact and WhatsApp consent, and fill in an optional training profile: height, birth year, sex, experience and training days a week. That profile gives suggested daily calories and protein, strength levels on Records, and a streak measured against their own weekly target. Workouts and weigh-ins download as CSV for Excel or Google Sheets. Details: [ADR 0010](docs/adr/0010-my-account-photos-devices-train-here.md).
 
 ## Run with Docker
 

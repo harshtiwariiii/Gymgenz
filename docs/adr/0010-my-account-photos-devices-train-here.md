@@ -1,0 +1,24 @@
+# ADR 0010: My account: photos, signed-in devices, self-service details and "I train here too"
+
+**Status:** accepted, 2026-12-13
+
+**Context.** The account page only changed the password and, for members, exported or asked to erase their data. Owners who train at their own gym needed a second member login to track themselves. Members couldn't fix their own phone number or withdraw WhatsApp consent without the front desk. Nobody could see which phones were signed in. The language choice stayed on one device, and the strength tools didn't know a person's height, age, sex or weekly plan.
+
+**Decision.**
+- **Optional photo for every login.** `PUT /account/photo` takes the image as the request body (JPEG, PNG or WebP), read with an 8 MB cap. The 40-megapixel limit is checked from the header before decoding. Pillow decodes it, applies the EXIF orientation, crops the centre square and saves a fresh 512 px WebP and a 128 px thumbnail in `profile_photos`. Nothing from the original file is kept, including GPS position and hidden payloads. `users.photo_id` holds the current row id, which doubles as the URL version, so images can be cached (`private, max-age=86400`) and a new photo is a new URL. Staff see a member's photo through `GET /members/{id}/photo` in their own gym only. The website's CSP allows images from the API origin. The browser shrinks photos to 1024 px before upload so they send quickly on mobile data. Photos are in the data export and deleted on erasure.
+- **Signed-in devices.** Access tokens now carry `sid`, the device's live refresh-session row. `GET /auth/sessions` lists the live rows with a readable device name, last activity and "this device". `DELETE /auth/sessions/{id}` revokes one row without a successor. That device's access token is refused on its next request, and its refresh token gets a plain 401. A rotated token coming back is still treated as theft and ends every session. `POST /auth/sessions/end-others` signs out everything else and gives this device new tokens. When the front desk resets a member's password, or a login is switched off, the device rows are revoked too, so the list stays true.
+- **I train here too.** A gym owner, trainer or receptionist can link their login to a member record: a new one (`POST /account/member` with a mobile number), or an existing record without a login. `resolve_member` then gives coaches their own record when no `member_id` is sent. Receptionists may use the trackers only for their own record (403 otherwise), so the front desk still can't open members' food and training logs. A staff-linked record is protected. The front desk can't reset its password, switch it off or give it a second login (409). Archiving or erasing the record only unlinks it and never locks the staff login out.
+- **Self-service details.** `PATCH /account` lets the person change their mobile number, address, emergency contact, WhatsApp consent, language and training profile. Name, join date and status stay with the gym. Consent changes are written to the audit log.
+- **Language on the login.** `users.language` (null follows the gym) wins over the device's saved choice, so it follows the person to a new phone. Switching in the header saves it.
+- **Training profile and suggestions.** The training profile is all optional: height, birth year (not full date of birth, to keep less data), sex, experience and training days a week. It feeds three things:
+  - Suggested targets: Mifflin-St Jeor resting energy × an activity factor for training days, +10% for gain or −20% for loss, never below 1,200 kcal. Protein is 1.6 g/kg (2.0 g/kg while losing). One click makes the suggestion the calorie target.
+  - Strength levels: best e1RM ÷ body weight for bench, squat, deadlift and overhead press, against common standards for men and women. Each shows the e1RM that reaches the next level. Levels are shown only when sex is set.
+  - The streak: it counts weeks that met the person's own days-a-week target. The current week can't break it before it ends.
+  The profile is shown to coaches on the Strength page.
+- **CSV downloads.** `GET /strength/export/workouts.csv` and `/strength/export/body.csv` export every set and weigh-in. Each file starts with a byte-order mark so Excel reads UTF-8, and cells are escaped against formula injection.
+
+**Consequences.**
+- One more lookup per authenticated request (the session row by primary key), in exchange for signing a device out at once instead of within 30 minutes.
+- Photos live in the database (about 30 to 60 KB each), which keeps backups and multi-gym isolation simple. If storage grows, the same rows can move to object storage behind the same URLs.
+- A coach's own member record counts towards the plan's member limit while pricing is on.
+- Members without a login have no photo; the front desk adding photos for them was left out.
