@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Archive, Download, KeyRound, Plus, QrCode, RefreshCw, Search, Trash2, X } from "lucide-react";
-import { api, apiBlobUrl, del, downloadFile, patch, post } from "@/lib/api";
+import { allMembers, api, apiBlobUrl, del, downloadFile, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Member } from "@/lib/types";
@@ -27,10 +27,10 @@ export default function MembersPage() {
 
   const load = useCallback(async (search = q, st = status) => {
     try {
-      const params = new URLSearchParams({ limit: "200" });
+      const params = new URLSearchParams();
       if (search) params.set("q", search);
       if (st) params.set("status", st);
-      setMembers(await api<Member[]>(`/members?${params}`));
+      setMembers(await allMembers<Member>(params.toString()));
     } catch (e) {
       setError(errorText(e));
     }
@@ -135,7 +135,7 @@ export default function MembersPage() {
       {qr ? (
         <Card className="mb-4 flex flex-wrap items-center gap-4 p-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr.url} alt={`QR code for ${qr.name}`} className="h-40 w-40" />
+          <img src={qr.url} alt={`QR code for ${qr.name}`} className="h-40 w-40 rounded-lg bg-white p-2" />
           <div className="flex-1">
             <div className="font-bold">{qr.name}</div>
             <p className="text-sm text-muted">Print this or send it to the member. Scanning it at the desk checks them in.</p>
@@ -145,7 +145,7 @@ export default function MembersPage() {
         </Card>
       ) : null}
       {erasing ? (
-        <Card className="mb-4 border-red-300 p-4">
+        <Card className="mb-4 border-red-500/40 p-4">
           <div className="font-bold">Delete {erasing.name}&apos;s personal data?</div>
           <p className="mt-1 text-sm text-muted">This can&apos;t be undone. Name, contact details, food and workout logs, the login and the QR code are removed. Invoices and payments stay with amounts and dates only, because accounts must be kept for tax. Download the data first if the member asked for a copy.</p>
           <div className="mt-3 flex gap-2">
@@ -173,7 +173,7 @@ export default function MembersPage() {
                   {isOwner && !m.erased_at ? (
                     <>
                       <Button variant="ghost" className="h-8 px-2" onClick={() => exportData(m)} aria-label={`Download ${m.name}'s data`} title="Download all data (DPDP)"><Download size={15} /></Button>
-                      <Button variant="ghost" className="h-8 px-2 text-red-700" onClick={() => setErasing(m)} aria-label={`Delete ${m.name}'s personal data`} title="Delete personal data (DPDP)"><Trash2 size={15} /></Button>
+                      <Button variant="ghost" className="h-8 px-2 text-red-400" onClick={() => setErasing(m)} aria-label={`Delete ${m.name}'s personal data`} title="Delete personal data (DPDP)"><Trash2 size={15} /></Button>
                     </>
                   ) : null}
                   {canEdit && m.status !== "archived" && !m.erased_at ? (

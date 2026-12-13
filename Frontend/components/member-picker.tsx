@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { allMembers } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { isStaff, useSession } from "@/lib/session";
 import type { Member } from "@/lib/types";
@@ -19,7 +19,7 @@ export function useMemberChoice() {
   const [memberId, setMemberId] = useState("");
   useEffect(() => {
     if (!staff) return;
-    api<Member[]>("/members?status=active&limit=200")
+    allMembers<Member>("status=active")
       .then((rows) => {
         setMembers(rows);
         setMemberId((current) => current || rows[0]?.id || "");

@@ -1,6 +1,6 @@
 """Draws GymFlow's app icons as PNGs (no image libraries needed).
 
-The same shape as Frontend/public/icon.svg: a teal rounded square with a white pulse line.
+The same shape as Frontend/public/icon.svg: a volt-lime rounded square with a near-black pulse line.
 Run from the repo root:  python scripts/make_icons.py
 """
 
@@ -9,10 +9,10 @@ import struct
 import zlib
 from pathlib import Path
 
-TEAL = (15, 118, 110)
-WHITE = (255, 255, 255)
-# The pulse line in the SVG's 64x64 box, stroke width 5.
-LINE = [(14, 34), (22, 34), (27, 22), (36, 44), (41, 34), (50, 34)]
+TILE = (196, 240, 77)  # tile colour (volt lime, brand)
+INK = (11, 13, 6)  # line colour (near-black, brand ink)
+# The pulse line in the SVG's 64x64 box, stroke width 5.5.
+LINE = [(12, 34), (21, 34), (26, 21), (36, 45), (41, 34), (52, 34)]
 OUT = Path(__file__).resolve().parent.parent / "Frontend" / "public" / "icons"
 
 
@@ -36,8 +36,8 @@ def draw(size, maskable):
     scale = size / 64 * (0.72 if maskable else 1.0)
     offset = (size - 64 * scale) / 2
     pts = [(offset + x * scale, offset + y * scale) for x, y in LINE]
-    half = 2.5 * scale
-    radius = 0 if maskable else 14 / 64 * size
+    half = 2.75 * scale
+    radius = 0 if maskable else 16 / 64 * size
     rows = []
     for j in range(size):
         row = bytearray([0])
@@ -46,7 +46,7 @@ def draw(size, maskable):
             a = 1.0 if maskable else rounded_rect_alpha(px, py, size, radius)
             d = min(seg_dist(px, py, *pts[k], *pts[k + 1]) for k in range(len(pts) - 1))
             w = max(0.0, min(1.0, half - d + 0.5))
-            rgb = [round(TEAL[c] * (1 - w) + WHITE[c] * w) for c in range(3)]
+            rgb = [round(TILE[c] * (1 - w) + INK[c] * w) for c in range(3)]
             row += bytes(rgb + [round(a * 255)])
         rows.append(bytes(row))
     return png(size, size, b"".join(rows))

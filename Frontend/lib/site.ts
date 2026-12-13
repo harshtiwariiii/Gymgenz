@@ -10,7 +10,18 @@ export const SITE = {
   supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || "",
   grievanceOfficer: process.env.NEXT_PUBLIC_GRIEVANCE_OFFICER || "",
   legalUpdated: "13 December 2026",
+  /**
+   * Pricing switch for the website, baked in at build time. Off (the default) during the
+   * pilot with local gyms: no prices anywhere, /pricing sends people to sign-up, and the
+   * site says GymFlow is free while in pilot. Turn on together with the API's PRICING_ENABLED.
+   */
+  pricingEnabled: process.env.NEXT_PUBLIC_PRICING_ENABLED === "true",
+  /** Self sign-up page. Keep in step with the API's SELF_SIGNUP_ENABLED. */
+  signupEnabled: process.env.NEXT_PUBLIC_SIGNUP_ENABLED !== "false",
 };
+
+/** Where "Get started" buttons go: sign-up when it is open, else the demo form. */
+export const START_HREF = SITE.signupEnabled ? "/signup" : "/contact";
 
 /** Keep in step with Backend/app/core/saas.py (the server enforces these limits). */
 export const PLANS = [

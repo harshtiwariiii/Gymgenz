@@ -24,7 +24,7 @@ export type Gym = GymBrief & {
   block_expired_checkin: boolean;
 };
 export type StaffUser = User;
-export type GymStats = Gym & { member_count: number; active_memberships: number };
+export type GymStats = Gym & { member_count: number; active_memberships: number; created_at: string | null };
 export type Tier = { code: string; name: string; price_inr_per_month: number; member_limit: number | null; staff_limit: number | null; features: string[] };
 export type Subscription = {
   tier: string;
@@ -38,7 +38,10 @@ export type Subscription = {
   staff_limit: number | null;
   features: string[];
   pay_links: Record<string, string>;
+  /** False during the pilot: every feature on, no limits, no plans or prices shown. */
+  pricing_enabled: boolean;
 };
+export type AppMeta = { api_version: string; min_app_version: string; latest_app_version: string; platform_name: string; pricing_enabled: boolean; signup_enabled: boolean };
 export type SubscriptionPayment = { id: string; gym_id: string; tier: string; months: number; amount: Dec; paid_on: string; reference: string | null; valid_until: string; credit_days: number };
 export type AuditEntry = { id: string; action: string; entity_type: string; entity_id: string | null; detail: string | null; actor_name: string | null; created_at: string | null };
 
@@ -91,7 +94,7 @@ export type Membership = {
 };
 
 export type CheckInResult = { id: string; member_id: string; check_in_time: string; member_name: string; membership_status: "active" | "expired" | "none" | "frozen" | "not_started"; expiry_date: string | null };
-export type Attendance = { id: string; member_id: string; check_in_time: string; check_out_time: string | null; duration_minutes: number | null; source_type: string; auto_closed: boolean };
+export type Attendance = { id: string; member_id: string; member_name?: string | null; check_in_time: string; check_out_time: string | null; duration_minutes: number | null; source_type: string; auto_closed: boolean };
 
 export type Payment = {
   id: string;

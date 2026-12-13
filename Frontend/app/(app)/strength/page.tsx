@@ -119,7 +119,7 @@ export default function StrengthPage() {
               <td className="p-3">{kg(s.e1rm_kg)}</td>
               <td className="p-3 text-right">
                 <button
-                  className="rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-700"
+                  className="rounded-md p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
                   aria-label="Delete set"
                   onClick={async () => {
                     try {
@@ -169,7 +169,7 @@ function ExerciseCard({ ex, muscleName }: { ex: ExerciseProgress; muscleName: (m
             <td className="p-2 font-semibold">{kg(w.best_e1rm_kg)}</td>
             <td className="p-2">{kg(w.top_weight_kg)}</td>
             <td className="p-2">{kg(w.volume_kg)}</td>
-            <td className={`p-2 ${w.change_kg === null ? "text-muted" : num(w.change_kg) >= 0 ? "text-brand" : "text-red-700"}`}>
+            <td className={`p-2 ${w.change_kg === null ? "text-muted" : num(w.change_kg) >= 0 ? "text-brand" : "text-red-400"}`}>
               {w.change_kg === null ? "—" : `${signed(num(w.change_kg), " kg")} (${signed(num(w.change_pct), "%")})`}
             </td>
           </tr>
@@ -252,7 +252,7 @@ function LogSets({ memberId, bodyWeight, muscleName, onLogged, onError }: { memb
         <Button type="submit" disabled={!exerciseId || (bodyweightMove && !bodyWeight)}><Plus size={16} />e1RM {e1rm.toFixed(1)}</Button>
       </form>
       {bodyweightMove || !bodyWeight ? (
-        <div className="mt-3 flex flex-wrap items-end gap-2 rounded-md bg-slate-50 p-3">
+        <div className="mt-3 flex flex-wrap items-end gap-2 rounded-md bg-white/[0.03] p-3">
           <Field label="Body weight kg" className="w-40">
             <Input type="number" min={21} max={399} step={0.1} value={bw} onChange={(e) => setBw(e.target.value)} />
           </Field>
@@ -323,7 +323,7 @@ function GymExercises({ muscleName, onError }: { muscleName: (m: string) => stri
               <legend className="text-sm font-semibold text-ink">Helper muscles (count at half weight, up to 4)</legend>
               <div className="mt-1 flex flex-wrap gap-2">
                 {MUSCLE_KEYS.filter((m) => m !== form.primary_muscle).map((m) => (
-                  <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${form.secondary_muscles.includes(m) ? "border-brand bg-teal-50 text-brand" : "border-border text-slate-600"}`}>
+                  <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${form.secondary_muscles.includes(m) ? "border-brand bg-brand/10 text-brand" : "border-border text-zinc-400"}`}>
                     <input type="checkbox" className="sr-only" checked={form.secondary_muscles.includes(m)} onChange={() => toggleHelper(m)} />
                     {muscleName(m)}
                   </label>
@@ -340,9 +340,9 @@ function GymExercises({ muscleName, onError }: { muscleName: (m: string) => stri
               <li key={ex.id} className="flex items-center gap-2 py-2 text-sm">
                 <span className="flex-1 font-semibold">{ex.name}</span>
                 <span className="text-xs text-muted">{muscleName(ex.primary_muscle)}{ex.secondary_muscles.length ? ` + ${ex.secondary_muscles.map(muscleName).join(", ")}` : ""} · {ex.equipment}</span>
-                <button className="rounded-md p-1 text-muted hover:bg-slate-100" aria-label={`Edit ${ex.name}`} onClick={() => { setEditing(ex.id); setForm({ name: ex.name, primary_muscle: ex.primary_muscle, secondary_muscles: ex.secondary_muscles, equipment: ex.equipment }); }}><Pencil size={14} /></button>
+                <button className="rounded-md p-1 text-muted hover:bg-white/5" aria-label={`Edit ${ex.name}`} onClick={() => { setEditing(ex.id); setForm({ name: ex.name, primary_muscle: ex.primary_muscle, secondary_muscles: ex.secondary_muscles, equipment: ex.equipment }); }}><Pencil size={14} /></button>
                 <button
-                  className="rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-700"
+                  className="rounded-md p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
                   aria-label={`Delete ${ex.name}`}
                   onClick={async () => {
                     try {

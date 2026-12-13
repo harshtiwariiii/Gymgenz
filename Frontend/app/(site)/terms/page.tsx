@@ -32,12 +32,19 @@ export default function TermsPage() {
       </ul>
 
       <h2>Plans and payment</h2>
+      {SITE.pricingEnabled ? (
       <ul>
         <li>Starter is free with the limits shown on the <Link href="/pricing" className="underline">pricing page</Link>. Basic and Pro are charged per month, start with a 14-day trial, and are paid in advance.</li>
         <li>If a payment is not made, the gym moves to Starter. Nothing is deleted, but members beyond the Starter limit can&apos;t be added until you upgrade.</li>
         <li>Moving to a bigger plan keeps the value of the days already paid for. Fees for a month already started are not refunded, except where the law requires.</li>
         <li>We will give at least 30 days&apos; notice before changing prices.</li>
       </ul>
+      ) : (
+      <ul>
+        <li>GymFlow is free during the pilot. Every feature is included, there are no member or staff limits, and we will not charge you or ask for card or UPI details.</li>
+        <li>If we introduce paid plans, we will tell you at least 30 days before. You then choose whether to continue; nothing you have entered is deleted, and you can export your data first.</li>
+      </ul>
+      )}
 
       <h2>Your data</h2>
       <p>The gym owns its data. You can export it while you use GymFlow. If you stop, ask us and we will delete it, except invoices and payment records that the law requires to be kept. Our <Link href="/privacy" className="underline">privacy policy</Link> explains how data is handled.</p>

@@ -56,7 +56,7 @@ export default function MePage() {
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <Card className="flex flex-col items-center p-5 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {qr ? <img src={qr} alt="My check-in QR code" className="h-56 w-56" /> : <div className="h-56 w-56 animate-pulse rounded-md bg-slate-100" />}
+          {qr ? <img src={qr} alt="My check-in QR code" className="h-60 w-60 rounded-2xl bg-white p-3 shadow-glow" /> : <div className="h-60 w-60 animate-pulse rounded-2xl bg-white/5" />}
           <div className="mt-3 text-lg font-bold">{profile?.member.name}</div>
           <div className="text-sm text-muted">{profile?.gym.name}</div>
           <Button variant="ghost" className="mt-2 h-8 px-2 text-xs" onClick={rotateQr}><RefreshCw size={14} />Get a new code</Button>
@@ -70,8 +70,8 @@ export default function MePage() {
         </Card>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Link href="/nutrition"><Card className="flex items-center gap-3 p-4 hover:border-brand"><Apple className="text-brand" />{t("nutrition.title")}</Card></Link>
-            <Link href="/strength"><Card className="flex items-center gap-3 p-4 hover:border-brand"><Dumbbell className="text-brand" />{t("strength.title")}</Card></Link>
+            <Link href="/nutrition"><Card className="flex items-center gap-3 p-4 font-semibold transition hover:border-brand/50"><span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand/10 text-brand ring-1 ring-brand/20"><Apple size={20} /></span>{t("nutrition.title")}</Card></Link>
+            <Link href="/strength"><Card className="flex items-center gap-3 p-4 font-semibold transition hover:border-brand/50"><span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand/10 text-brand ring-1 ring-brand/20"><Dumbbell size={20} /></span>{t("strength.title")}</Card></Link>
           </div>
           <Card className="overflow-hidden">
             <div className="flex items-center gap-2 border-b border-border px-4 py-3 font-bold"><Bell size={16} />Messages from your gym{unread ? <Badge tone="warn">{unread} new</Badge> : null}</div>
@@ -99,7 +99,7 @@ export default function MePage() {
           <Card className="overflow-hidden">
             <div className="border-b border-border px-4 py-3 font-bold">Payments</div>
             <Table head={[t("date"), "Paid", "Due"]} minWidth={0}>
-              {payments.map((p) => <tr key={p.id} className={`border-t border-border ${p.status === "void" ? "text-muted line-through" : ""}`}><td className="p-3">{p.payment_date}</td><td className="p-3">{inr(p.paid_amount)}{p.status === "void" ? <span className="ml-2 no-underline"><Badge tone="neutral">{p.refunded ? "refunded" : "voided"}</Badge></span> : null}</td><td className="p-3 text-red-700">{p.status !== "void" && num(p.due_amount) > 0 ? inr(p.due_amount) : "—"}</td></tr>)}
+              {payments.map((p) => <tr key={p.id} className={`border-t border-border ${p.status === "void" ? "text-muted line-through" : ""}`}><td className="p-3">{p.payment_date}</td><td className="p-3">{inr(p.paid_amount)}{p.status === "void" ? <span className="ml-2 no-underline"><Badge tone="neutral">{p.refunded ? "refunded" : "voided"}</Badge></span> : null}</td><td className="p-3 text-red-400">{p.status !== "void" && num(p.due_amount) > 0 ? inr(p.due_amount) : "—"}</td></tr>)}
             </Table>
           </Card>
         </div>

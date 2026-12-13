@@ -38,7 +38,7 @@ export function DemoForm() {
 
   if (sent) {
     return (
-      <div className="rounded-lg border border-border bg-white p-6" role="status">
+      <div className="rounded-lg border border-border bg-panel p-6" role="status">
         <CheckCircle2 className="text-brand" size={32} aria-hidden />
         <h2 className="mt-3 text-xl font-bold text-ink">Thank you, we&apos;ll call you soon</h2>
         <p className="mt-2 text-muted">We&apos;ll ring {form.phone} to set up a time. Keep your plan names and prices handy.</p>
@@ -47,7 +47,7 @@ export function DemoForm() {
   }
 
   return (
-    <form onSubmit={submit} className="relative grid gap-3 rounded-lg border border-border bg-white p-6 sm:grid-cols-2">
+    <form onSubmit={submit} className="relative grid gap-3 rounded-lg border border-border bg-panel p-6 sm:grid-cols-2">
       <Field label="Your name"><Input required minLength={2} maxLength={120} autoComplete="name" value={form.name} onChange={set("name")} /></Field>
       <Field label="Mobile number"><Input required type="tel" inputMode="tel" minLength={10} maxLength={30} pattern="[0-9+\-\s()]+" autoComplete="tel" placeholder="98765 43210" value={form.phone} onChange={set("phone")} /></Field>
       <Field label="Gym name"><Input required minLength={2} maxLength={160} autoComplete="organization" value={form.gym_name} onChange={set("gym_name")} /></Field>

@@ -101,6 +101,7 @@ export async function publicPost<T>(path: string, body: unknown): Promise<T> {
 export async function login(email: string, password: string): Promise<void> {
   const response = await fetch(`${API_BASE}/auth/login`, { method: "POST", credentials: "include", headers: headers(), body: JSON.stringify({ email, password }) });
   if (response.status === 429) throw new ApiError(429, "Too many attempts. Wait 15 minutes and try again.");
+  if (response.status === 403) throw new ApiError(403, errorMessage(403, await response.text()));  // gym paused
   if (!response.ok) throw new ApiError(response.status, "Wrong email or password.");
   // Older versions kept tokens in localStorage; make sure none are left behind.
   window.localStorage.removeItem("gymflow_token");
@@ -111,6 +112,17 @@ export async function login(email: string, password: string): Promise<void> {
 export async function logout(): Promise<void> {
   await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "include", headers: headers() }).catch(() => undefined);
   if (isBrowser()) window.localStorage.removeItem(GYM_KEY);
+}
+
+/** Every member matching the query (e.g. "status=active"), fetched 200 at a time, the API's page size. */
+export async function allMembers<T>(query = ""): Promise<T[]> {
+  const out: T[] = [];
+  for (let offset = 0; offset < 50_000; offset += 200) {
+    const page = await api<T[]>(`/members?limit=200&offset=${offset}${query ? `&${query}` : ""}`);
+    out.push(...page);
+    if (page.length < 200) break;
+  }
+  return out;
 }
 
 export const post = <T,>(path: string, body: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(body) });

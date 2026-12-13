@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { IndianRupee, KeyRound, Plus, X } from "lucide-react";
 import { api, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import type { GymStats, Lead } from "@/lib/types";
+import type { AppMeta, GymStats, Lead } from "@/lib/types";
 import { Badge, Button, Card, ErrorBox, Field, Input, Notice, PageHeader, Select, Table, errorText } from "@/components/ui";
 
 const blank = { name: "", owner_name: "", email: "", mobile: "", city: "", language: "hi", subscription_tier: "free", owner_email: "", owner_password: "" };
@@ -18,9 +18,12 @@ export default function AdminPage() {
   const [paying, setPaying] = useState<GymStats | null>(null);
   const [tiering, setTiering] = useState<{ gym: GymStats; tier: string } | null>(null);
   const [resetting, setResetting] = useState<GymStats | null>(null);
+  // Plans, prices and GymFlow payments only matter once pricing is switched on (PRICING_ENABLED).
+  const [pricing, setPricing] = useState(false);
 
   const load = useCallback(() => api<GymStats[]>("/gyms?limit=200").then(setGyms).catch((e) => setError(errorText(e))), []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { api<AppMeta>("/public/meta").then((m) => setPricing(m.pricing_enabled)).catch(() => undefined); }, []);
 
   async function onboard(event: React.FormEvent) {
     event.preventDefault();
@@ -48,7 +51,7 @@ export default function AdminPage() {
           <Field label="Gym mobile"><Input required value={form.mobile} onChange={set("mobile")} /></Field>
           <Field label="City"><Input value={form.city} onChange={set("city")} /></Field>
           <Field label="Language"><Select value={form.language} onChange={set("language")}><option value="hi">Hindi</option><option value="en">English</option></Select></Field>
-          <Field label="Plan"><Select value={form.subscription_tier} onChange={set("subscription_tier")}><option value="free">Starter (free)</option><option value="basic">Basic ₹299</option><option value="pro">Pro ₹599</option></Select></Field>
+          {pricing ? <Field label="Plan"><Select value={form.subscription_tier} onChange={set("subscription_tier")}><option value="free">Starter (free)</option><option value="basic">Basic ₹299</option><option value="pro">Pro ₹599</option></Select></Field> : null}
           <Field label="Owner name"><Input required value={form.owner_name} onChange={set("owner_name")} /></Field>
           <Field label="Owner login email"><Input required type="email" autoComplete="off" value={form.owner_email} onChange={set("owner_email")} /></Field>
           <Field label="Owner first password"><Input required minLength={8} type="password" autoComplete="new-password" value={form.owner_password} onChange={set("owner_password")} /></Field>
@@ -57,24 +60,29 @@ export default function AdminPage() {
       </Card>
       {tiering ? <SetTier {...tiering} onDone={(msg) => { setTiering(null); if (msg) setNotice(msg); load(); }} onError={setError} /> : null}
       {resetting ? <OwnerPassword gym={resetting} onDone={(msg) => { setResetting(null); if (msg) setNotice(msg); }} onError={setError} /> : null}
+      {!pricing ? <Notice message="Pricing is off (pilot): every gym has every feature with no limits. Set PRICING_ENABLED=true on the API and NEXT_PUBLIC_PRICING_ENABLED=true on the website to show plans again." /> : null}
       {paying ? <RecordSubscription gym={paying} onDone={(msg) => { setPaying(null); if (msg) setNotice(msg); load(); }} onError={setError} /> : null}
       <Card className="overflow-hidden">
-        <Table head={["Gym", "City", "Plan", "Paid until", "Members", "Active memberships", "Status", ""]} minWidth={920}>
+        <Table head={pricing ? ["Gym", "City", "Plan", "Paid until", "Members", "Active memberships", "Status", ""] : ["Gym", "City", "Joined", "Members", "Active memberships", "Status", ""]} minWidth={pricing ? 920 : 760}>
           {gyms.map((g) => (
             <tr key={g.id} className="border-t border-border">
               <td className="p-3 font-semibold">{g.name}<div className="text-xs font-normal text-muted">{g.owner_name} · {g.mobile}</div></td>
               <td className="p-3">{g.city ?? "—"}</td>
-              <td className="p-3">
-                <Select className="h-8 w-28" value={g.subscription_tier} onChange={(e) => setTiering({ gym: g, tier: e.target.value })} aria-label={`Plan for ${g.name}`}>
-                  <option value="free">Starter</option><option value="basic">Basic</option><option value="pro">Pro</option>
-                </Select>
-              </td>
-              <td className="p-3 text-xs">{g.subscription_valid_until ?? (g.subscription_tier === "free" ? "—" : "No end date")}</td>
+              {pricing ? (
+                <>
+                  <td className="p-3">
+                    <Select className="h-8 w-28" value={g.subscription_tier} onChange={(e) => setTiering({ gym: g, tier: e.target.value })} aria-label={`Plan for ${g.name}`}>
+                      <option value="free">Starter</option><option value="basic">Basic</option><option value="pro">Pro</option>
+                    </Select>
+                  </td>
+                  <td className="p-3 text-xs">{g.subscription_valid_until ?? (g.subscription_tier === "free" ? "—" : "No end date")}</td>
+                </>
+              ) : <td className="p-3 text-xs">{g.created_at ? new Date(g.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "—"}</td>}
               <td className="p-3">{g.member_count}</td>
               <td className="p-3">{g.active_memberships}</td>
               <td className="p-3"><Badge tone={g.status === "active" ? "good" : "bad"}>{g.status}</Badge></td>
               <td className="p-3 text-right">
-                <Button variant="ghost" className="mr-1 h-8 px-2 text-xs" onClick={() => setPaying(g)}><IndianRupee size={14} />Payment</Button>
+                {pricing ? <Button variant="ghost" className="mr-1 h-8 px-2 text-xs" onClick={() => setPaying(g)}><IndianRupee size={14} />Payment</Button> : null}
                 <Button variant="ghost" className="mr-1 h-8 px-2 text-xs" onClick={() => setResetting(g)} aria-label={`Reset owner password for ${g.name}`}><KeyRound size={14} />Owner password</Button>
                 <Button variant={g.status === "active" ? "danger" : "ghost"} className="h-8 px-2 text-xs" onClick={async () => { await patch(`/gyms/${g.id}/status?status=${g.status === "active" ? "suspended" : "active"}`, {}).catch((err) => setError(errorText(err))); load(); }}>
                   {g.status === "active" ? "Suspend" : "Reactivate"}

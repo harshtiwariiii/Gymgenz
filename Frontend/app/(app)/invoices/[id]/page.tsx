@@ -32,7 +32,7 @@ export default function InvoicePage() {
         <Badge tone={inv.status === "paid" ? "good" : inv.status === "pending" || inv.status === "partial" ? "warn" : "neutral"}>{inv.status}</Badge>
         <Button onClick={() => window.print()}><Printer size={16} />Print or save as PDF</Button>
       </div>
-      <article className="rounded-lg border border-border bg-white p-8 text-sm print:rounded-none print:border-0 print:p-0">
+      <article className="print-paper rounded-xl border border-border bg-panel p-8 text-sm print:rounded-none print:border-0 print:p-0">
         <header className="flex flex-wrap justify-between gap-4 border-b border-border pb-4">
           <div>
             <h1 className="text-xl font-bold">{inv.gym.name}</h1>

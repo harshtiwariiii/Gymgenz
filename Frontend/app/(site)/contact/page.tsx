@@ -20,7 +20,7 @@ export default function ContactPage() {
           <li>· Send us your register or Excel sheet and we help bring members in</li>
         </ul>
         {SITE.supportEmail || SITE.supportPhone ? (
-          <div className="mt-8 rounded-lg border border-border bg-white p-4 text-sm">
+          <div className="mt-8 rounded-lg border border-border bg-panel p-4 text-sm">
             <div className="font-semibold text-ink">Or reach us directly</div>
             {SITE.supportPhone ? <div className="mt-1"><a className="text-brand underline" href={`tel:${SITE.supportPhone.replace(/\s/g, "")}`}>{SITE.supportPhone}</a></div> : null}
             {SITE.supportEmail ? <div className="mt-1"><a className="text-brand underline" href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a></div> : null}

@@ -19,6 +19,7 @@ const en = {
   "nav.admin": "Platform",
   "nav.account": "My account",
   "signOut": "Sign out",
+  "more": "More",
   "language": "हिंदी",
   "loading": "Loading…",
   "noData": "Nothing here yet.",
@@ -71,7 +72,7 @@ const en = {
   "me.title": "My membership",
   "me.sub": "Show this QR code at the front desk to check in.",
   "settings.title": "Gym settings",
-  "settings.sub": "Timezone, language, UPI id and your plan.",
+  "settings.sub": "Your gym's details, staff logins and activity log.",
   "admin.title": "Platform",
   "admin.sub": "Every gym on GymFlow. Onboard a new gym in one step."
 };
@@ -93,6 +94,7 @@ const hi: Record<Key, string> = {
   "nav.admin": "प्लेटफ़ॉर्म",
   "nav.account": "मेरा खाता",
   "signOut": "लॉग आउट",
+  "more": "और",
   "language": "English",
   "loading": "लोड हो रहा है…",
   "noData": "अभी कुछ नहीं है।",
@@ -145,7 +147,7 @@ const hi: Record<Key, string> = {
   "me.title": "मेरी सदस्यता",
   "me.sub": "चेक-इन के लिए यह QR कोड डेस्क पर दिखाएँ।",
   "settings.title": "जिम सेटिंग्स",
-  "settings.sub": "टाइमज़ोन, भाषा, UPI आईडी और आपका प्लान।",
+  "settings.sub": "जिम की जानकारी, स्टाफ लॉगिन और गतिविधि लॉग।",
   "admin.title": "प्लेटफ़ॉर्म",
   "admin.sub": "GymFlow पर हर जिम। नया जिम एक कदम में जोड़ें।"
 };

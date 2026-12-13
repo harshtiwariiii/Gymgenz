@@ -21,19 +21,19 @@ export function LineChart({ points, unit, height = 120, ariaLabel }: { points: P
   const last = points[points.length - 1];
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
-      <line x1={pad.left} x2={width - pad.right} y1={height - pad.bottom} y2={height - pad.bottom} stroke="#d9e2e7" strokeWidth={1} />
-      <path d={path} fill="none" stroke="#0f766e" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      <line x1={pad.left} x2={width - pad.right} y1={height - pad.bottom} y2={height - pad.bottom} stroke="#252a31" strokeWidth={1} />
+      <path d={path} fill="none" stroke="#c4f04d" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
       {points.map((p, i) => (
         <g key={p.label}>
           <circle cx={x(i)} cy={y(p.value)} r={12} fill="transparent">
             <title>{p.tooltip}</title>
           </circle>
-          <circle cx={x(i)} cy={y(p.value)} r={4} fill="#0f766e" stroke="#ffffff" strokeWidth={2} pointerEvents="none" />
+          <circle cx={x(i)} cy={y(p.value)} r={4} fill="#c4f04d" stroke="#0e1013" strokeWidth={2} pointerEvents="none" />
         </g>
       ))}
-      <text x={x(points.length - 1) + 8} y={y(last.value) + 4} fontSize={11} fontWeight={600} fill="#10202a">{`${last.value.toFixed(1)} ${unit}`}</text>
-      <text x={pad.left} y={height - 6} fontSize={10} fill="#60717c">{points[0].label}</text>
-      {points.length > 1 ? <text x={width - pad.right} y={height - 6} fontSize={10} fill="#60717c" textAnchor="end">{last.label}</text> : null}
+      <text x={x(points.length - 1) + 8} y={y(last.value) + 4} fontSize={11} fontWeight={600} fill="#f3f4f6">{`${last.value.toFixed(1)} ${unit}`}</text>
+      <text x={pad.left} y={height - 6} fontSize={10} fill="#9ca3af">{points[0].label}</text>
+      {points.length > 1 ? <text x={width - pad.right} y={height - 6} fontSize={10} fill="#9ca3af" textAnchor="end">{last.label}</text> : null}
     </svg>
   );
 }

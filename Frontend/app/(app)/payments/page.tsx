@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Ban, HandCoins, Link2, Plus, Printer, X } from "lucide-react";
-import { api, post } from "@/lib/api";
+import { allMembers, api, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Invoice, Member, Payment } from "@/lib/types";
@@ -40,7 +40,7 @@ export default function PaymentsPage() {
   }, [duesOnly]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    api<Member[]>("/members?limit=200").then((m) => {
+    allMembers<Member>().then((m) => {
       setMembers(m);
       setForm((f) => ({ ...f, member_id: f.member_id || m[0]?.id || "" }));
     }).catch(() => undefined);
@@ -105,14 +105,14 @@ export default function PaymentsPage() {
           {form.invoice_id ? (
             <div className="text-xs font-semibold text-brand">For invoice {invoice?.invoice_number} ({inr(invoice?.due_amount)} due) <button type="button" className="ml-1 underline" onClick={() => setForm({ ...form, invoice_id: "" })}>remove</button></div>
           ) : null}
-          <div className="text-sm font-semibold">{(invoice || form.paid_amount) && due > 0 ? <span className="text-red-700">Due after this: {inr(due)}</span> : <span className="text-muted">No due</span>}</div>
+          <div className="text-sm font-semibold">{(invoice || form.paid_amount) && due > 0 ? <span className="text-red-400">Due after this: {inr(due)}</span> : <span className="text-muted">No due</span>}</div>
           <div className="flex gap-2">
             <Button type="submit" disabled={!form.member_id || !form.amount}><Plus size={16} />Record</Button>
             <Button type="button" variant="ghost" disabled={!form.member_id || !(num(form.amount) > 0)} onClick={() => makeUpiLink(form.member_id, form.amount)}><Link2 size={16} />UPI link</Button>
           </div>
         </form>
         {upi ? (
-          <div className="mt-4 rounded-md border border-border bg-slate-50 p-3 text-sm">
+          <div className="mt-4 rounded-md border border-border bg-white/[0.03] p-3 text-sm">
             <div className="break-all font-mono text-xs">{upi.uri}</div>
             <div className="mt-2 flex flex-wrap gap-2">
               <a className="font-semibold text-brand underline" href={upi.uri}>Open in UPI app</a>
@@ -134,11 +134,11 @@ export default function PaymentsPage() {
                   <td className="p-3 font-semibold">{i.member_name}</td>
                   <td className="p-3">{i.issued_on ?? "—"}</td>
                   <td className="p-3">{inr(i.amount)}</td>
-                  <td className="p-3 font-semibold text-red-700">{inr(i.due_amount)}</td>
+                  <td className="p-3 font-semibold text-red-400">{inr(i.due_amount)}</td>
                   <td className="p-3"><Badge tone={i.status === "partial" ? "warn" : "neutral"}>{i.status}</Badge></td>
                   <td className="p-3 text-right">
                     <div className="flex justify-end gap-1">
-                      <Link href={`/invoices/${i.id}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs font-semibold hover:bg-slate-50"><Printer size={14} />Print</Link>
+                      <Link href={`/invoices/${i.id}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs font-semibold hover:bg-white/5"><Printer size={14} />Print</Link>
                       <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => { setForm({ ...blank(), member_id: i.member_id, invoice_id: i.id, amount: String(num(i.due_amount)) }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
                         Record payment
                       </Button>
@@ -159,7 +159,7 @@ export default function PaymentsPage() {
           {payments.map((p) => {
             const isVoid = p.status === "void";
             return (
-              <tr key={p.id} className={`border-t border-border ${isVoid ? "text-muted line-through decoration-slate-300" : ""}`}>
+              <tr key={p.id} className={`border-t border-border ${isVoid ? "text-muted line-through decoration-zinc-500" : ""}`}>
                 <td className="p-3">{p.payment_date}</td>
                 <td className="p-3 font-semibold">{names[p.member_id]?.name ?? "—"}</td>
                 <td className="p-3">
@@ -169,7 +169,7 @@ export default function PaymentsPage() {
                 </td>
                 <td className="p-3">{inr(p.amount)}</td>
                 <td className="p-3 text-brand">{inr(p.paid_amount)}</td>
-                <td className="p-3 font-semibold text-red-700">{num(p.due_amount) > 0 ? inr(p.due_amount) : "—"}</td>
+                <td className="p-3 font-semibold text-red-400">{num(p.due_amount) > 0 ? inr(p.due_amount) : "—"}</td>
                 <td className="p-3 text-right">
                   <div className="flex justify-end gap-1">
                     {!isVoid && num(p.due_amount) > 0 ? (
@@ -245,7 +245,7 @@ function VoidPayment({ payment, name, onDone, onError }: { payment: Payment; nam
   }
 
   return (
-    <Card className="mb-4 border-red-200 p-4">
+    <Card className="mb-4 border-red-500/30 p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="font-bold">Void {inr(payment.paid_amount)} from {name} ({payment.payment_date})</div>
         <Button variant="ghost" onClick={() => onDone()}><X size={16} />Close</Button>

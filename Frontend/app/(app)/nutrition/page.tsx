@@ -163,7 +163,7 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
           <button
             key={f.id}
             onClick={() => choose(f)}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold ${food?.id === f.id ? "border-brand bg-teal-50 text-brand" : "border-border text-slate-600 hover:bg-slate-50"}`}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${food?.id === f.id ? "border-brand bg-brand/10 text-brand" : "border-border text-zinc-400 hover:bg-white/5"}`}
           >
             {foodName(f.name, f.name_hi)}
           </button>
@@ -231,7 +231,7 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold text-ink">{label}</div>
         <div className="text-xs text-muted">
-          {num(entry.extra_oil_tsp) > 0 ? <span className="font-semibold text-amber-800">+{fmt(num(entry.extra_oil_tsp), 1)} tsp oil · </span> : null}
+          {num(entry.extra_oil_tsp) > 0 ? <span className="font-semibold text-amber-300">+{fmt(num(entry.extra_oil_tsp), 1)} tsp oil · </span> : null}
           {fmt(num(entry.protein_g), 1)} g {t("protein")} · {fmt(num(entry.carbs_g), 1)} g {t("carbs")} · {fmt(num(entry.fat_g), 1)} g {t("fat")}
         </div>
       </div>
@@ -273,7 +273,7 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
       </label>
       <div className="w-20 text-right font-bold text-ink">{fmt(live)} <span className="text-xs font-medium text-muted">{t("kcal")}</span></div>
       <button
-        className="rounded-md p-2 text-muted hover:bg-red-50 hover:text-red-700"
+        className="rounded-md p-2 text-muted hover:bg-red-500/10 hover:text-red-300"
         aria-label="Delete"
         onClick={async () => {
           try {
@@ -324,10 +324,10 @@ function DayTotals({ data, memberId, onSaved, onError }: { data: NutritionDay; m
       </div>
       {target ? (
         <>
-          <div className="mt-3 h-2 rounded-full bg-slate-100" role="meter" aria-valuemin={0} aria-valuemax={target} aria-valuenow={eaten} aria-label={t("target")}>
-            <div className={`h-2 rounded-full ${over ? "bg-red-600" : "bg-brand"}`} style={{ width: `${pct}%` }} />
+          <div className="mt-3 h-2 rounded-full bg-white/5" role="meter" aria-valuemin={0} aria-valuemax={target} aria-valuenow={eaten} aria-label={t("target")}>
+            <div className={`h-2 rounded-full ${over ? "bg-red-500" : "bg-brand"}`} style={{ width: `${pct}%` }} />
           </div>
-          <div className={`mt-2 text-sm font-semibold ${over ? "text-red-700" : "text-brand"}`}>
+          <div className={`mt-2 text-sm font-semibold ${over ? "text-red-400" : "text-brand"}`}>
             {over ? `${fmt(eaten - target)} ${t("kcal")} ${t("over")}` : `${fmt(target - eaten)} ${t("kcal")} ${t("left")}`}
           </div>
         </>
@@ -413,9 +413,9 @@ function GymFoods({ onError }: { onError: (m: string) => void }) {
               <li key={f.id} className="flex items-center gap-2 py-2 text-sm">
                 <span className="flex-1 font-semibold">{f.name}{f.name_hi ? <span className="ml-1 font-normal text-muted">{f.name_hi}</span> : null}</span>
                 <span className="text-xs text-muted">{fmt(num(f.kcal_per_100g))} kcal/100 g · 1 {f.serving_name} = {fmt(num(f.serving_grams))} g</span>
-                <button className="rounded-md p-1 text-muted hover:bg-slate-100" aria-label={`Edit ${f.name}`} onClick={() => edit(f)}><Pencil size={14} /></button>
+                <button className="rounded-md p-1 text-muted hover:bg-white/5" aria-label={`Edit ${f.name}`} onClick={() => edit(f)}><Pencil size={14} /></button>
                 <button
-                  className="rounded-md p-1 text-muted hover:bg-red-50 hover:text-red-700"
+                  className="rounded-md p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
                   aria-label={`Delete ${f.name}`}
                   onClick={async () => {
                     try {

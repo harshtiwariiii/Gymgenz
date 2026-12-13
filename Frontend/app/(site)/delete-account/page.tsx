@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, contactLine } from "@/components/site-chrome";
+import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Delete your account or data",
@@ -33,7 +34,7 @@ export default function DeleteAccountPage() {
       <p>Invoices and payments stay with amounts and dates only, no name or contact details, because tax law requires a gym to keep its accounts. Check-in dates and times stay without your name so the gym&apos;s attendance totals remain correct. Backups holding your data are deleted within 14 days.</p>
 
       <h2>If you own a gym</h2>
-      <p>To close your gym&apos;s account and delete its data, write to {contactLine()} from the email on the account. You can first export members, payments and visits (Pro plan) or ask us for an export. We delete everything except what tax law requires us to keep, and confirm by email.</p>
+      <p>To close your gym&apos;s account and delete its data, write to {contactLine()} from the email on the account. You can first export members, payments and visits{SITE.pricingEnabled ? " (Pro plan)" : ""} from Reports, or ask us for an export. We delete everything except what tax law requires us to keep, and confirm by email.</p>
     </LegalPage>
   );
 }

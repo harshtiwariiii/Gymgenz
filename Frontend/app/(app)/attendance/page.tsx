@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LogIn, LogOut, QrCode } from "lucide-react";
 import { api, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import type { Attendance, CheckInResult, Member } from "@/lib/types";
+import type { Attendance, CheckInResult } from "@/lib/types";
 import { Badge, Button, Card, ErrorBox, Input, PageHeader, Table, errorText } from "@/components/ui";
 
 export default function AttendancePage() {
@@ -12,15 +12,11 @@ export default function AttendancePage() {
   const [token, setToken] = useState("");
   const [result, setResult] = useState<CheckInResult | null>(null);
   const [rows, setRows] = useState<Attendance[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState("");
-  const names = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m.name])), [members]);
 
   const load = useCallback(async () => {
     try {
-      const [a, m] = await Promise.all([api<Attendance[]>("/attendance?limit=50"), api<Member[]>("/members?limit=200")]);
-      setRows(a);
-      setMembers(m);
+      setRows(await api<Attendance[]>("/attendance?limit=50"));
     } catch (e) {
       setError(errorText(e));
     }
@@ -68,7 +64,7 @@ export default function AttendancePage() {
                 <Badge tone={result.membership_status === "active" ? "good" : "bad"}>{STATUS_TEXT[result.membership_status]}</Badge>
                 {result.expiry_date ? <span className="text-muted">until {result.expiry_date}</span> : null}
               </div>
-              {result.membership_status !== "active" ? <p className="mt-2 text-sm font-semibold text-red-700">{result.membership_status === "frozen" ? "Membership is on hold. Unfreeze it in Memberships if they're back." : result.membership_status === "not_started" ? "Their plan hasn't started yet." : "Ask for renewal before the workout."}</p> : null}
+              {result.membership_status !== "active" ? <p className="mt-2 text-sm font-semibold text-red-400">{result.membership_status === "frozen" ? "Membership is on hold. Unfreeze it in Memberships if they're back." : result.membership_status === "not_started" ? "Their plan hasn't started yet." : "Ask for renewal before the workout."}</p> : null}
             </div>
           ) : null}
         </Card>
@@ -76,7 +72,7 @@ export default function AttendancePage() {
           <Table head={[t("member"), "In", "Out", "Minutes", ""]}>
             {rows.map((r) => (
               <tr key={r.id} className="border-t border-border">
-                <td className="p-3 font-semibold">{names[r.member_id] ?? r.member_id.slice(0, 8)}</td>
+                <td className="p-3 font-semibold">{r.member_name ?? r.member_id.slice(0, 8)}</td>
                 <td className="p-3">{new Date(r.check_in_time).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}</td>
                 <td className="p-3">{r.auto_closed ? <span className="text-xs text-muted" title="Not checked out; closed at the end of the day">no check-out</span> : r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString("en-IN", { timeStyle: "short" }) : "—"}</td>
                 <td className="p-3">{r.duration_minutes ?? "—"}</td>

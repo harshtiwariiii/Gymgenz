@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { Check, Sparkles, UserPlus } from "lucide-react";
 import { api, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -85,7 +85,7 @@ export default function SettingsPage() {
               </Field>
             </>
           ) : null}
-          <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
+          <label className="flex items-center gap-2 text-sm font-medium text-zinc-300 sm:col-span-2">
             <input type="checkbox" checked={gym.block_expired_checkin} onChange={(e) => setGym({ ...gym, block_expired_checkin: e.target.checked })} />
             Refuse check-in when a membership has expired or is frozen (otherwise the desk sees a warning)
           </label>
@@ -94,6 +94,8 @@ export default function SettingsPage() {
       </Card>
       <StaffLogins limit={sub?.staff_limit ?? null} onError={setError} onNotice={setNotice} />
 
+      {sub && !sub.pricing_enabled ? <PilotPlan sub={sub} /> : null}
+      {sub?.pricing_enabled ? (<>
       <h2 className="mb-3 mt-6 text-lg font-bold">Plan</h2>
       {sub ? (
         <Card className="mb-3 p-4">
@@ -120,7 +122,7 @@ export default function SettingsPage() {
             </div>
             <div className="mt-2 text-xs text-muted">{tier.features.map((f) => FEATURE_LABELS[f] ?? f).join(" · ")}</div>
             {sub?.pay_links[tier.code] ? (
-              <a className="mt-3 inline-flex h-9 items-center rounded-md bg-brand px-3 text-sm font-semibold text-white" href={sub.pay_links[tier.code]}>
+              <a className="mt-3 inline-flex h-9 items-center rounded-lg bg-brand px-3 text-sm font-semibold text-brand-ink hover:bg-brand-hover" href={sub.pay_links[tier.code]}>
                 Pay ₹{tier.price_inr_per_month} for 1 month by UPI
               </a>
             ) : null}
@@ -130,6 +132,7 @@ export default function SettingsPage() {
       <p className="mt-2 text-xs text-muted">
         After paying by UPI, send the UPI reference number to GymFlow support on WhatsApp. Your plan is extended for the months you paid, usually the same day.
       </p>
+      </>) : null}
 
       <h2 className="mb-3 mt-6 text-lg font-bold">Activity log</h2>
       <p className="mb-2 text-sm text-muted">Who added, changed or archived members, payments and settings. Newest first.</p>
@@ -144,8 +147,28 @@ export default function SettingsPage() {
             </tr>
           ))}
         </Table>
+        {audit.length ? null : <div className="border-t border-border p-4 text-sm text-muted">Nothing yet. Changes to members, payments and settings will show here.</div>}
       </Card>
     </section>
+  );
+}
+
+/** During the pilot: no plans or prices, just what is included and how big the gym is. */
+function PilotPlan({ sub }: { sub: Subscription }) {
+  return (
+    <Card className="mt-6 overflow-hidden border-brand/30">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-brand/[0.06] px-4 py-3">
+        <Sparkles size={18} className="text-brand" aria-hidden />
+        <div className="font-bold text-ink">Pilot gym: everything included, free</div>
+        <Badge tone="good">No limits</Badge>
+      </div>
+      <div className="p-4">
+        <div className="text-sm text-muted">{sub.member_count} members · {sub.staff_count} staff logins. Thank you for testing GymFlow with us; tell us anything that should work better.</div>
+        <ul className="mt-3 grid gap-1.5 text-sm text-zinc-300 sm:grid-cols-2 lg:grid-cols-4">
+          {sub.features.map((f) => <li key={f} className="flex items-center gap-2"><Check size={15} className="text-brand" aria-hidden />{FEATURE_LABELS[f] ?? f}</li>)}
+        </ul>
+      </div>
+    </Card>
   );
 }
 
@@ -210,7 +233,7 @@ function StaffLogins({ limit, onError, onNotice }: { limit: number | null; onErr
               <td className="p-3 font-semibold">{s.name}</td>
               <td className="p-3 text-xs">{s.email}</td>
               <td className="p-3">
-                <Select className="h-8 w-32" value={s.role.name} aria-label={`Role for ${s.name}`} onChange={(e) => run(() => patch(`/users/${s.id}`, { role: e.target.value }), `${s.name} is now ${e.target.value === "trainer" ? "a trainer" : "front desk"}.`)}>
+                <Select className="h-8 w-36" value={s.role.name} aria-label={`Role for ${s.name}`} onChange={(e) => run(() => patch(`/users/${s.id}`, { role: e.target.value }), `${s.name} is now ${e.target.value === "trainer" ? "a trainer" : "front desk"}.`)}>
                   <option value="receptionist">Front desk</option><option value="trainer">Trainer</option>
                 </Select>
               </td>

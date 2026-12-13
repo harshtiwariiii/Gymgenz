@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Play, Snowflake, XCircle } from "lucide-react";
-import { api, post } from "@/lib/api";
+import { allMembers, api, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Member, Membership, Plan } from "@/lib/types";
@@ -37,7 +37,7 @@ export default function MembershipsPage() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!canAssign) return;
-    api<Member[]>("/members?status=active&limit=200").then((m) => {
+    allMembers<Member>("status=active").then((m) => {
       setMembers(m);
       setForm((f) => ({ ...f, member_id: f.member_id || m[0]?.id || "" }));
     }).catch(() => undefined);
@@ -115,7 +115,7 @@ export default function MembershipsPage() {
                       ) : (
                         <Button variant="ghost" className="h-8 px-2" onClick={() => setActing({ row: m, kind: "freeze" })}><Snowflake size={14} />Freeze</Button>
                       )}
-                      {isOwner ? <Button variant="ghost" className="h-8 px-2 text-red-700" onClick={() => setActing({ row: m, kind: "cancel" })}><XCircle size={14} />Cancel</Button> : null}
+                      {isOwner ? <Button variant="ghost" className="h-8 px-2 text-red-400" onClick={() => setActing({ row: m, kind: "cancel" })}><XCircle size={14} />Cancel</Button> : null}
                     </div>
                   ) : null}
                 </td>

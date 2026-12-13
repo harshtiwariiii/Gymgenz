@@ -27,18 +27,18 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthCard title="Forgot password" sub="पासवर्ड भूल गए? हम ईमेल पर लिंक भेजेंगे।">
+    <AuthCard title="Forgot your password?" sub="We will email you a link to set a new one · पासवर्ड भूल गए? हम ईमेल पर लिंक भेजेंगे।">
       <ErrorBox message={error} />
       <Notice message={notice} />
       {notice ? null : (
         <form onSubmit={submit} className="space-y-4">
-          <Field label="Your login email"><Input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-          <Button className="w-full" disabled={sending}>{sending ? "Sending…" : "Email me a reset link"}</Button>
+          <Field label="Your login email"><Input type="email" inputMode="email" autoComplete="username" autoFocus required placeholder="you@yourgym.in" className="h-12" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Button className="h-12 w-full text-base" disabled={sending}>{sending ? "Sending…" : "Email me a reset link"}</Button>
         </form>
       )}
-      <div className="mt-4 space-y-2 text-sm text-muted">
+      <div className="mt-6 space-y-3 text-sm text-muted">
         <p>Staff and members without email access: ask your gym owner to set a new password for you. Gym owners can also ask GymFlow support.</p>
-        <Link href="/login" className="font-semibold text-brand underline">Back to sign in</Link>
+        <Link href="/login" className="inline-block font-semibold text-brand hover:underline">← Back to sign in</Link>
       </div>
     </AuthCard>
   );
