@@ -1,3 +1,4 @@
+import { forwardRef } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -30,9 +31,9 @@ export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLS
   return <select className={cn(control, "pr-8", className)} {...props} />;
 }
 
-export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn(control, "h-auto min-h-24 py-2", className)} {...props} />;
-}
+export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...props }, ref) {
+  return <textarea ref={ref} className={cn(control, "h-auto min-h-24 py-2", className)} {...props} />;
+});
 
 export function Field({ label, children, className, hint }: { label: string; children: React.ReactNode; className?: string; hint?: string }) {
   return (
@@ -95,7 +96,7 @@ export function Table({ head, children, minWidth = 640 }: { head: string[]; chil
 }
 
 /** Shown in place of an empty list, so a new gym knows what to do first. */
-export function EmptyState({ icon: Icon, title, text, action }: { icon: React.ComponentType<{ size?: number; className?: string }>; title: string; text: string; action?: React.ReactNode }) {
+export function EmptyState({ icon: Icon, title, text, action }: { icon: React.ComponentType<{ size?: number | string; className?: string }>; title: string; text: string; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-10 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/20"><Icon size={22} /></div>
