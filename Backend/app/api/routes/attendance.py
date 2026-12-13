@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
@@ -23,9 +24,13 @@ def list_attendance(
     if member_id:
         get_owned(db, models.Member, member_id, scope.gym_id, "Member")
         filters.append(models.AttendanceRecord.member_id == member_id)
-    return BaseRepository(db, models.AttendanceRecord).list(
+    rows = BaseRepository(db, models.AttendanceRecord).list(
         scope.gym_id, limit, offset, order_by=models.AttendanceRecord.check_in_time.desc(), filters=filters
     )
+    # Names come with the visits, so the desk never has to load every member to show them.
+    ids = {r.member_id for r in rows}
+    names = dict(db.execute(select(models.Member.id, models.Member.name).where(models.Member.gym_id == scope.gym_id, models.Member.id.in_(ids))).all()) if ids else {}
+    return [AttendanceOut.model_validate(r).model_copy(update={"member_name": names.get(r.member_id)}) for r in rows]
 
 
 @router.post("/check-in", response_model=CheckInResult, status_code=status.HTTP_201_CREATED)

@@ -21,9 +21,13 @@ LEADS_PER_IP_PER_WINDOW = 5
 
 @router.get("/meta", response_model=AppMeta)
 def meta():
-    """Apps call this on start. Below min_app_version they must update from the store."""
+    """Apps and the web app call this on start. Below min_app_version apps must update
+    from the store; pricing_enabled says whether plans and prices are shown."""
     s = get_settings()
-    return AppMeta(api_version=s.api_version, min_app_version=s.min_app_version, latest_app_version=s.latest_app_version, platform_name=s.platform_name)
+    return AppMeta(
+        api_version=s.api_version, min_app_version=s.min_app_version, latest_app_version=s.latest_app_version,
+        platform_name=s.platform_name, pricing_enabled=s.pricing_enabled, signup_enabled=s.self_signup_enabled,
+    )
 
 
 @router.post("/leads", status_code=status.HTTP_201_CREATED)

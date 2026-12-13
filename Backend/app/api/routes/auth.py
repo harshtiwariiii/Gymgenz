@@ -13,12 +13,17 @@ from sqlalchemy.orm import Session
 from app.api.deps import ACCESS_COOKIE, CSRF_HEADER, REFRESH_COOKIE, get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.schemas import LoginRequest, PasswordChange, PasswordForgot, PasswordReset, RefreshRequest, Token, UserOut
+from app.core.security import LoginRateLimiter
+from app.schemas import GymSignup, LoginRequest, PasswordChange, PasswordForgot, PasswordReset, RefreshRequest, Token, UserOut
+from app.services import audit
 from app.services.auth_service import AuthService
+from app.services.gym_service import create_gym
 
 router = APIRouter()
 settings = get_settings()
 REFRESH_PATH = f"{settings.api_prefix}/auth"
+# Sign-ups per IP per hour; the counts share the login limiter's table.
+signup_limiter = LoginRateLimiter(settings.signups_per_ip_per_hour, 3600)
 
 
 def _client_ip(request: Request) -> str:
@@ -54,6 +59,35 @@ def _respond(request: Request, response: Response, tokens: dict) -> Token:
 @router.post("/login", response_model=Token, response_model_exclude_none=True)
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     return _respond(request, response, AuthService(db).login(payload.email, payload.password, _client_ip(request), _agent(request)))
+
+
+@router.post("/signup", response_model=Token, response_model_exclude_none=True, status_code=status.HTTP_201_CREATED)
+def signup(payload: GymSignup, request: Request, response: Response, db: Session = Depends(get_db)):
+    """A gym owner creates their gym and owner login from the website, and is signed in.
+
+    Limited per IP; a filled hidden `website` field marks a bot, which gets a normal
+    looking answer and no account. The gym starts on Starter (or, while pricing is
+    off, the pilot with every feature) with four example membership plans.
+    """
+    if not get_settings().self_signup_enabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sign-up is closed. Book a demo and we will set up your gym.")
+    key = f"signup:{_client_ip(request)}"
+    if signup_limiter.is_blocked(db, key):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many sign-ups from this network. Try again in an hour, or book a demo.")
+    signup_limiter.record_failure(db, key)  # counts every attempt
+    if payload.website:
+        return Token(token_type="cookie")
+    gym, owner = create_gym(
+        db,
+        gym_fields={"name": payload.gym_name, "owner_name": payload.owner_name, "email": payload.email, "mobile": payload.mobile,
+                    "city": payload.city, "language": payload.language, "timezone": settings.default_timezone, "subscription_tier": "free"},
+        owner_name=payload.owner_name,
+        owner_email=payload.email,
+        owner_password=payload.password,
+    )
+    audit.record(db, gym.id, owner, "gym.signup", "gym", gym.id, f"{gym.name}, {gym.city}: signed up on the website and accepted the terms")
+    db.commit()
+    return _respond(request, response, AuthService(db).start_session(owner, _agent(request)))
 
 
 @router.post("/refresh", response_model=Token, response_model_exclude_none=True)

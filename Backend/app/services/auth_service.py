@@ -69,6 +69,17 @@ class AuthService:
             "refresh_token": create_refresh_token(user.id, user.token_version, session.id),
         }
 
+    @staticmethod
+    def _check_gym_active(user: models.User) -> None:
+        """A suspended gym's owner, staff and members can't start or extend a session.
+        Checked only after the password, so it says nothing to someone guessing."""
+        if user.gym_id and user.gym is not None and user.gym.status != "active":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This gym's GymFlow account is paused. Contact your gym owner or GymFlow support.")
+
+    def start_session(self, user: models.User, user_agent: str | None = None) -> dict:
+        """Tokens for a user who just proved who they are some other way (sign-up)."""
+        return self._tokens(user, user_agent)
+
     def login(self, email: str, password: str, client_ip: str, user_agent: str | None = None) -> dict:
         if login_limiter.login_blocked(self.db, client_ip, email):
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many failed logins. Try again in 15 minutes.")
@@ -78,9 +89,10 @@ class AuthService:
         if not user or not user.is_active or not verify_password(password, user.password_hash):
             login_limiter.record_login_failure(self.db, client_ip, email)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+        login_limiter.login_succeeded(self.db, client_ip, email)
+        self._check_gym_active(user)
         if needs_rehash(user.password_hash):
             user.password_hash = hash_password(password)
-        login_limiter.login_succeeded(self.db, client_ip, email)
         return self._tokens(user, user_agent)
 
     def _decode_refresh(self, refresh_token: str | None) -> dict:
@@ -101,6 +113,7 @@ class AuthService:
     def refresh(self, refresh_token: str | None, user_agent: str | None = None) -> dict:
         payload = self._decode_refresh(refresh_token)
         user = self.user_from_refresh(refresh_token)
+        self._check_gym_active(user)
         session = self.db.get(models.RefreshSession, payload.get("jti")) if payload.get("jti") else None
         if session is None or session.user_id != user.id:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Sign in again.")

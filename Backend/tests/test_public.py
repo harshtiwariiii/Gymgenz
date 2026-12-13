@@ -7,7 +7,7 @@ LEAD = {"name": "Vikas Gupta", "gym_name": "Iron Paradise", "city": "Shahjahanpu
 def test_meta_tells_apps_the_minimum_version(client):
     r = client.get(f"{API}/public/meta")
     assert r.status_code == 200
-    assert set(r.json()) == {"api_version", "min_app_version", "latest_app_version", "platform_name"}
+    assert set(r.json()) == {"api_version", "min_app_version", "latest_app_version", "platform_name", "pricing_enabled", "signup_enabled"}
 
 
 def test_website_demo_request_reaches_the_admin(client, auth):

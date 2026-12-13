@@ -116,6 +116,29 @@ class GymOnboard(GymCreate):
     create_default_plans: bool = True
 
 
+class GymSignup(BaseModel):
+    """Self sign-up from the website: a gym owner creates their gym and login."""
+
+    gym_name: str = Field(min_length=2, max_length=160)
+    city: str = Field(min_length=2, max_length=80)
+    owner_name: str = Field(min_length=2, max_length=120)
+    mobile: str = Field(min_length=10, max_length=20, pattern=r"^[0-9+\-\s()]+$")
+    email: EmailStr
+    password: Password
+    language: Literal["en", "hi"] = "hi"
+    accept_terms: Literal[True]
+    # Honeypot: hidden on the website, so only bots fill it.
+    website: str | None = Field(default=None, max_length=200)
+
+    @field_validator("gym_name", "city", "owner_name", "mobile")
+    @classmethod
+    def strip(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("too short")
+        return v
+
+
 class GymUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=160)
     mobile: str | None = None
@@ -158,6 +181,7 @@ class GymOut(ORMModel):
 class GymStats(GymOut):
     member_count: int
     active_memberships: int
+    created_at: datetime | None = None
 
 
 class TierOut(BaseModel):
@@ -181,6 +205,8 @@ class SubscriptionStatus(BaseModel):
     staff_limit: int | None
     features: list[str]
     pay_links: dict[str, str]
+    # False during the pilot: no plans or prices are shown and every feature is on.
+    pricing_enabled: bool
 
 
 class SubscriptionPaymentCreate(BaseModel):
@@ -342,6 +368,7 @@ class AttendanceOut(ORMModel):
     duration_minutes: int | None
     source_type: str
     auto_closed: bool = False
+    member_name: str | None = None
 
 
 class CheckInResult(AttendanceOut):
@@ -751,6 +778,8 @@ class AppMeta(BaseModel):
     min_app_version: str
     latest_app_version: str
     platform_name: str
+    pricing_enabled: bool
+    signup_enabled: bool
 
 
 class LeadCreate(BaseModel):

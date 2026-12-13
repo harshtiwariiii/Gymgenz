@@ -13,16 +13,15 @@ from app.core.saas import TIERS, effective_tier
 from app.core.security import hash_password
 from app.core.timeutils import add_months, gym_today, gym_zone
 from app.models import new_id
-from app.repositories.domain import MemberRepository, UserRepository
+from app.repositories.domain import MemberRepository
 from app.schemas import GymOnboard, GymOut, GymStats, GymUpdate, OwnerPasswordReset, SubscriptionPaymentCreate, SubscriptionPaymentOut, SubscriptionStatus, TierOut
 from app.services import audit
 from app.services.auth_service import AuthService
+from app.services.gym_service import TRIAL_DAYS, create_gym
 from app.services.messaging import upi_uri
 
 router = APIRouter()
 
-DEFAULT_PLANS = (("Monthly", 1, 999), ("Quarterly", 3, 2699), ("Half Yearly", 6, 4999), ("Annual", 12, 8999))
-TRIAL_DAYS = 14
 MAX_MANUAL_DAYS = 366
 
 
@@ -53,29 +52,21 @@ def list_gyms(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)
         .outerjoin(active, active.c.gym_id == models.Gym.id)
         .order_by(models.Gym.created_at.desc()).limit(limit).offset(offset)
     ).all()
-    return [{**GymOut.model_validate(g).model_dump(), "member_count": m, "active_memberships": a} for g, m, a in rows]
+    return [{**GymOut.model_validate(g).model_dump(), "member_count": m, "active_memberships": a, "created_at": g.created_at} for g, m, a in rows]
 
 
 @router.post("/onboard", response_model=GymOut, status_code=status.HTTP_201_CREATED)
 def onboard_gym(payload: GymOnboard, db: Session = Depends(get_db), user=Depends(require_roles("super_admin"))):
     """Create a tenant, its owner login and (optionally) four starter plans in one step."""
-    if db.scalar(select(models.Gym.id).where(models.Gym.email == payload.email)):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A gym with this email exists")
-    if UserRepository(db).by_email(payload.owner_email):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Owner email already registered")
-    gym_zone(payload.timezone)
-    data = payload.model_dump(exclude={"owner_email", "owner_password", "create_default_plans"})
-    gym = models.Gym(**data, id=new_id())
-    if gym.subscription_tier != "free":
-        # A paid tier at sign-up is a trial; record a payment to extend it.
-        gym.subscription_valid_until = gym_today(gym.timezone) + timedelta(days=TRIAL_DAYS - 1)
-    db.add(gym)
-    db.flush()
+    gym, _ = create_gym(
+        db,
+        gym_fields=payload.model_dump(exclude={"owner_email", "owner_password", "create_default_plans"}),
+        owner_name=payload.owner_name,
+        owner_email=payload.owner_email,
+        owner_password=payload.owner_password,
+        create_default_plans=payload.create_default_plans,
+    )
     audit.record(db, gym.id, user, "gym.onboard", "gym", gym.id, f"{gym.name} on {gym.subscription_tier}")
-    owner_role = db.scalar(select(models.Role).where(models.Role.name == "gym_owner"))
-    db.add(models.User(gym_id=gym.id, role=owner_role, name=payload.owner_name, email=payload.owner_email.lower(), password_hash=hash_password(payload.owner_password)))
-    if payload.create_default_plans:
-        db.add_all([models.MembershipPlan(gym_id=gym.id, name=n, duration_months=m, price=p) for n, m, p in DEFAULT_PLANS])
     db.commit()
     db.refresh(gym)
     return gym
@@ -128,14 +119,15 @@ def set_tier(
 
 @router.get("/me/subscription", response_model=SubscriptionStatus)
 def my_subscription(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
-    """The gym's plan, usage against its limits, and UPI links to pay GymFlow."""
+    """The gym's plan, usage against its limits, and UPI links to pay GymFlow.
+    While pricing is off, effective_tier is "pilot" and there are no pay links."""
     gym = scope.gym
     today = gym_today(gym.timezone)
     tier = TIERS.get(gym.subscription_tier, TIERS["free"])
     active = effective_tier(gym, today)
     settings = get_settings()
     links = {}
-    if settings.platform_upi_id:
+    if settings.platform_upi_id and settings.pricing_enabled:
         for t in TIERS.values():
             if t.price_inr_per_month:
                 links[t.code] = upi_uri(settings.platform_upi_id, settings.platform_name, t.price_inr_per_month, f"GymFlow {t.name} {gym.name}")
@@ -145,7 +137,7 @@ def my_subscription(db: Session = Depends(get_db), scope: Scope = Depends(scope_
         days_left=(gym.subscription_valid_until - today).days if gym.subscription_valid_until else None,
         member_count=MemberRepository(db).count(gym.id), member_limit=active.member_limit,
         staff_count=staff_count(db, gym.id), staff_limit=active.staff_limit,
-        features=list(active.features), pay_links=links,
+        features=list(active.features), pay_links=links, pricing_enabled=settings.pricing_enabled,
     )
 
 

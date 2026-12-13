@@ -45,6 +45,13 @@ class Settings:
         # Browser sessions use httpOnly cookies. Secure (HTTPS-only) everywhere but local dev/test.
         self.cookie_secure = _bool("COOKIE_SECURE", self.app_env not in LOCAL_ENVS)
         self.cookie_domain = os.getenv("COOKIE_DOMAIN") or None
+        # Pricing switch. False (the default while GymFlow is piloted with local gyms): every
+        # gym gets every feature with no member or staff limits, and no plan or price is shown
+        # or charged. True: the Starter/Basic/Pro tiers in core/saas.py apply.
+        self.pricing_enabled = _bool("PRICING_ENABLED", False)
+        # Gym owners can create their own gym from the website's sign-up page.
+        self.self_signup_enabled = _bool("SELF_SIGNUP_ENABLED", True)
+        self.signups_per_ip_per_hour = int(os.getenv("SIGNUPS_PER_IP_PER_HOUR", "3"))
         # Where gyms pay their GymFlow subscription (UPI, zero fees). Empty = pay links hidden.
         self.platform_upi_id = os.getenv("PLATFORM_UPI_ID", "")
         self.platform_name = os.getenv("PLATFORM_NAME", "GymFlow")

@@ -8,6 +8,8 @@ os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test_gymflow.db")
 os.environ["JWT_SECRET_KEY"] = "test-secret"
 os.environ["SEED_DEMO"] = "true"
+# The plan limits are tested with pricing on; test_signup_pilot.py covers the pilot (off).
+os.environ["PRICING_ENABLED"] = "true"
 # Real deployments use 600,000 iterations; tests use fewer so the suite stays fast.
 os.environ.setdefault("PASSWORD_HASH_ITERATIONS", "1000")
 
