@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, false, func, true
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -64,8 +64,20 @@ class User(Base, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Bumped on logout or password reset; tokens carrying an older value stop working.
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # The person's own app language (en | hi); None follows the gym's language.
+    language: Mapped[str | None] = mapped_column(String(5))
+    # Id of the current row in profile_photos (None = no photo). It changes with every
+    # upload, so it doubles as the photo's version in image URLs.
+    photo_id: Mapped[str | None] = mapped_column(String(36))
     gym = relationship("Gym")
     role = relationship("Role", lazy="joined")
+    # The member record this login trains as: a member's own record, or the one a
+    # gym owner, trainer or receptionist linked to train at their own gym.
+    member = relationship("Member", back_populates="user", uselist=False)
+
+    @property
+    def member_id(self) -> str | None:
+        return self.member.id if self.member else None
 
 
 # --- Members and memberships ----------------------------------------------
@@ -90,11 +102,18 @@ class Member(Base, TimestampMixin):
     # What the member is aiming for: gain | lose | maintain (None = not set).
     weight_goal: Mapped[str | None] = mapped_column(String(10))
     target_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    # Training profile, all optional: calorie and protein suggestions, strength levels,
+    # and the weekly training target behind the streak.
+    height_cm: Mapped[int | None] = mapped_column(Integer)
+    birth_year: Mapped[int | None] = mapped_column(Integer)
+    sex: Mapped[str | None] = mapped_column(String(10))  # female | male
+    experience: Mapped[str | None] = mapped_column(String(15))  # beginner | intermediate | advanced
+    training_days_per_week: Mapped[int | None] = mapped_column(Integer)
     # DPDP Act: a member can ask for their data to be erased; the owner carries it out.
     erasure_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     gym = relationship("Gym")
-    user = relationship("User", lazy="selectin")
+    user = relationship("User", lazy="selectin", back_populates="member")
 
     @property
     def has_login(self) -> bool:
@@ -103,6 +122,19 @@ class Member(Base, TimestampMixin):
     @property
     def login_active(self) -> bool | None:
         return self.user.is_active if self.user else None
+
+    @property
+    def login_role(self) -> str | None:
+        """member, or a staff role when an owner, trainer or receptionist trains here too."""
+        return self.user.role.name if self.user else None
+
+    @property
+    def staff_login(self) -> bool:
+        return self.user is not None and self.user.role.name != "member"
+
+    @property
+    def photo_id(self) -> str | None:
+        return self.user.photo_id if self.user else None
 
 
 class MembershipPlan(Base, TimestampMixin):
@@ -400,6 +432,18 @@ class Lead(Base):
     message: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="new", server_default="new", nullable=False)  # new | contacted | won | lost
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False, index=True)
+
+
+class ProfilePhoto(Base):
+    """A login's photo (optional, for anyone). Stored as a square WebP drawn again from
+    the upload, so nothing of the original file survives: no EXIF, no GPS position."""
+
+    __tablename__ = "profile_photos"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), unique=True, nullable=False)
+    image: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # 512 x 512
+    thumb: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # 128 x 128
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now(), nullable=False)
 
 
 class Device(Base):

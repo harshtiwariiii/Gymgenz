@@ -221,6 +221,8 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
     # Eight weeks of weigh-ins for Neha on a lean gain (about 0.3% a week), ending at her
     # current 58.0 kg, with the day-to-day wobble real scales show; tape every 4 weeks.
     members[0].weight_goal, members[0].target_weight_kg = "gain", Decimal("60.0")
+    members[0].height_cm, members[0].birth_year, members[0].sex = 162, today.year - 26, "female"
+    members[0].experience = "beginner"  # training days left unset: her demo week has one session
     wobble = [0.2, -0.1, 0.3, -0.2, 0.1, 0.0, -0.3, 0.2, 0.1, -0.1, 0.2, -0.2, 0.0, 0.1, -0.1, 0.0]
     tape = {56: ("69.0", "84.0", "26.0", "51.0"), 28: ("69.0", "84.5", "26.5", "51.5"), 0: ("69.5", "85.0", "27.0", "52.0")}
     for i, back in enumerate([56, 52, 49, 45, 42, 38, 35, 31, 28, 24, 21, 17, 14, 10, 7, 3, 0]):

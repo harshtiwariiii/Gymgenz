@@ -14,7 +14,7 @@ from app.api.deps import ACCESS_COOKIE, CSRF_HEADER, REFRESH_COOKIE, get_current
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import LoginRateLimiter
-from app.schemas import GymSignup, LoginRequest, PasswordChange, PasswordForgot, PasswordReset, RefreshRequest, Token, UserOut
+from app.schemas import GymSignup, LoginRequest, PasswordChange, PasswordForgot, PasswordReset, RefreshRequest, SessionOut, Token, UserOut
 from app.services import audit
 from app.services.auth_service import AuthService
 from app.services.gym_service import create_gym
@@ -136,3 +136,27 @@ def forgot_password(payload: PasswordForgot, request: Request, db: Session = Dep
 def reset_password(payload: PasswordReset, db: Session = Depends(get_db)):
     AuthService(db).reset_password(payload.token, payload.new_password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# Signed-in devices ---------------------------------------------------------------
+
+@router.get("/sessions", response_model=list[SessionOut])
+def sessions(request: Request, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    """Every phone and computer signed in to this account, most recently active first."""
+    return AuthService(db).sessions(current_user, getattr(request.state, "session_id", None))
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def end_session(session_id: str, request: Request, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    """Sign out one device. Ending this device's own session also clears its cookies."""
+    AuthService(db).end_session(current_user, session_id)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    if session_id == getattr(request.state, "session_id", None):
+        _clear_cookies(response)
+    return response
+
+
+@router.post("/sessions/end-others", response_model=Token, response_model_exclude_none=True)
+def end_other_sessions(request: Request, response: Response, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    """Sign out every other device; this one gets fresh tokens."""
+    return _respond(request, response, AuthService(db).end_other_sessions(current_user, _agent(request)))

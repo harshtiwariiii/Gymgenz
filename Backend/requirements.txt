@@ -9,3 +9,4 @@ email-validator==2.2.0
 python-multipart==0.0.20
 tzdata==2024.2
 segno==1.6.1
+pillow==13.0.0

@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import COACH_ROLES, Scope, resolve_member, scope_for
+from app.api.deps import COACH_ROLES, STAFF_ROLES, Scope, resolve_member, scope_for
 from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.schemas import FoodCreate, FoodLogCreate, FoodLogOut, FoodLogUpdate, FoodOut, FoodUpdate, NutritionDay, NutritionTargetUpdate, NutritionTrendDay
@@ -11,7 +11,8 @@ from app.services.nutrition_service import NutritionService, log_out
 
 router = APIRouter()
 # Members track their own food; owners and trainers can coach any member of their gym.
-tracker_scope = scope_for(*COACH_ROLES, "member")
+# Receptionists get in only for the record they train as (see resolve_member).
+tracker_scope = scope_for(*STAFF_ROLES, "member")
 
 
 @router.get("/foods", response_model=list[FoodOut])

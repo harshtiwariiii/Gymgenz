@@ -9,8 +9,13 @@
 * Balance over the last 28 days (main muscle only): pull sets vs push sets
   (shoulders stay healthier near 1:1) and hamstring vs quad sets (knees like
   hamstrings at half the quads' work or more).
-* Calendar of training days (26 weeks), the streak of weeks with training, and
+* Calendar of training days (26 weeks), the streak of weeks that met the member's
+  own target of training days (any training at all when no target is set), and
   muscles not trained for 14 days or more.
+* Strength level for the big four lifts (bench, squat, deadlift, overhead press):
+  best e1RM as a multiple of body weight on the day, against common gym standards
+  for men and women, with the weight that reaches the next level at today's body
+  weight. Shown only when the member has set their sex in the training profile.
 * Plateau: an exercise trained in 4 or more different weeks whose last 3 trained
   weeks brought no new best. Usual fix: one lighter week at about 90%, or a new
   rep range for a few weeks.
@@ -21,7 +26,7 @@
 
 from collections import defaultdict
 from datetime import date, timedelta
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from app.core.timeutils import week_start
 from app.services.quicklog import format_sets
@@ -34,6 +39,25 @@ TARGET_SETS = (10, 20)
 NEGLECT_DAYS = 14
 PLATEAU_WEEKS = 3
 CALENDAR_WEEKS = 26
+
+# Estimated 1-rep max as a multiple of body weight where each level starts: novice,
+# intermediate, advanced, elite. Below the first is beginner. Rough guides for adult
+# lifters, close to the common gym standards; age and training years shift them.
+LEVELS = ("Beginner", "Novice", "Intermediate", "Advanced", "Elite")
+STANDARDS = {
+    "male": {
+        "Barbell Bench Press": ("0.75", "1.0", "1.5", "2.0"),
+        "Back Squat": ("1.25", "1.5", "2.25", "2.75"),
+        "Deadlift": ("1.5", "2.0", "2.5", "3.0"),
+        "Overhead Press": ("0.55", "0.75", "1.0", "1.25"),
+    },
+    "female": {
+        "Barbell Bench Press": ("0.5", "0.75", "1.0", "1.5"),
+        "Back Squat": ("0.75", "1.25", "1.5", "2.0"),
+        "Deadlift": ("1.0", "1.25", "1.75", "2.5"),
+        "Overhead Press": ("0.35", "0.5", "0.75", "1.0"),
+    },
+}
 
 
 def _q(value, step="0.01") -> Decimal:
@@ -85,9 +109,25 @@ def deload_weight(ex, top: Decimal) -> Decimal:
     return max(Decimal(0), (Decimal(top) * Decimal("0.9") / step).to_integral_value(rounding=ROUND_FLOOR) * step)
 
 
-def build_insights(rows: list, exercises: dict, today: date, weight_on, weeks: int) -> dict:
+def strength_level(ex, sex: str | None, relative: Decimal | None, body_now: Decimal | None) -> dict:
+    """Level from e1RM / body weight, and the e1RM that reaches the next level today."""
+    table = STANDARDS.get(sex or "", {}).get(ex.name) if getattr(ex, "gym_id", None) is None else None
+    if not table or relative is None:
+        return {"level": None, "next_level": None, "next_level_kg": None}
+    starts = [Decimal(t) for t in table]
+    reached = sum(1 for t in starts if relative >= t)
+    out = {"level": LEVELS[reached], "next_level": None, "next_level_kg": None}
+    if reached < len(starts) and body_now:
+        step = increment(ex)
+        out["next_level"] = LEVELS[reached + 1]
+        out["next_level_kg"] = (starts[reached] * Decimal(body_now) / step).to_integral_value(rounding=ROUND_CEILING) * step
+    return out
+
+
+def build_insights(rows: list, exercises: dict, today: date, weight_on, weeks: int, sex: str | None = None, days_target: int | None = None) -> dict:
     """rows: sets with exercise_id, performed_on, weight_kg, load_kg, reps, e1rm_kg, in the
-    order they were done. weight_on(day) gives body weight on a day (or None)."""
+    order they were done. weight_on(day) gives body weight on a day (or None).
+    sex picks the strength standards; days_target is training days a week for the streak."""
     rows = [r for r in rows if r.exercise_id in exercises]
     this_week = week_start(today)
 
@@ -150,6 +190,7 @@ def build_insights(rows: list, exercises: dict, today: date, weight_on, weeks: i
             "new_pr": ex_id in recent_pr,
             "plateau": stuck,
             "relative_to_bw": _q(e1rm / body) if body else None,
+            **strength_level(ex, sex, _q(e1rm / body) if body else None, weight_on(today)),
         })
         if stuck:
             plateaus.append((ex, deload_weight(ex, top_last)))
@@ -218,9 +259,14 @@ def build_insights(rows: list, exercises: dict, today: date, weight_on, weeks: i
     for r in rows:
         per_day[r.performed_on] += 1
     calendar = [{"day": d, "sets": n} for d, n in sorted(per_day.items()) if d >= cal_start]
-    trained_weeks = {week_start(d) for d in per_day}
-    streak, wk = 0, this_week if this_week in trained_weeks else this_week - timedelta(weeks=1)
-    while wk in trained_weeks:
+    # A week counts when it reached the target; this week only once it has (so far it
+    # can't break the streak).
+    days_in_week: dict[date, int] = defaultdict(int)
+    for d in per_day:
+        days_in_week[week_start(d)] += 1
+    met = {wk for wk, n in days_in_week.items() if n >= (days_target or 1)}
+    streak, wk = 0, this_week if this_week in met else this_week - timedelta(weeks=1)
+    while wk in met:
         streak += 1
         wk -= timedelta(weeks=1)
     days_this_week = sum(1 for d in per_day if d >= this_week)
@@ -273,7 +319,8 @@ def build_insights(rows: list, exercises: dict, today: date, weight_on, weeks: i
         tips.append({"kind": "volume", "tone": "info",
                      "text": f"Under {TARGET_SETS[0]} hard sets a week (4-week average): {', '.join(low)}. More sets grow muscle faster, up to about {TARGET_SETS[1]}."})
     if streak >= 3:
-        tips.append({"kind": "streak", "tone": "good", "text": f"{streak} weeks in a row with training. Turning up is what builds strength."})
+        what = f"{days_target}+ training days" if days_target and days_target > 1 else "training"
+        tips.append({"kind": "streak", "tone": "good", "text": f"{streak} weeks in a row with {what}. Turning up is what builds strength."})
 
     return {
         "records": records,
@@ -283,6 +330,7 @@ def build_insights(rows: list, exercises: dict, today: date, weight_on, weeks: i
         "calendar": calendar,
         "calendar_from": cal_start,
         "streak_weeks": streak,
+        "days_target": days_target,
         "days_this_week": days_this_week,
         "avg_days_per_week": avg_days,
         "last_trained": last_trained,

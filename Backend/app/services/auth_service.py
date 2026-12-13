@@ -2,8 +2,13 @@
 
 Sessions: an access token (30 min) and a refresh token (7 days). Each refresh token
 names a row in refresh_sessions and works once. Refreshing revokes that row and
-issues a new pair. If a revoked refresh token comes back, someone copied it, so
+issues a new pair. If a rotated refresh token comes back, someone copied it, so
 every session of that user ends (token_version goes up).
+
+Each signed-in device has one live row. The access token names it (sid), so the
+account page can list devices and sign one out at once: its row is revoked without
+a successor, its access token stops working on the next request, and its refresh
+token gets a plain 401 (a signed-out token coming back is not a theft).
 
 Passwords: PBKDF2-SHA256 at PASSWORD_HASH_ITERATIONS. Older, weaker hashes are
 re-hashed the next time the person signs in.
@@ -65,7 +70,7 @@ class AuthService:
         self.db.add(session)
         self.db.commit()
         return {
-            "access_token": create_access_token(user.id, user.token_version, {"role": user.role.name, "gym_id": user.gym_id}),
+            "access_token": create_access_token(user.id, user.token_version, {"role": user.role.name, "gym_id": user.gym_id, "sid": session.id}),
             "refresh_token": create_refresh_token(user.id, user.token_version, session.id),
         }
 
@@ -118,6 +123,8 @@ class AuthService:
         if session is None or session.user_id != user.id:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Sign in again.")
         now = datetime.now(UTC)
+        if session.revoked_at is not None and session.replaced_by is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Signed out on this device. Sign in again.")
         if session.revoked_at is not None:
             if (now - _aware(session.revoked_at)).total_seconds() > REUSE_GRACE_SECONDS:
                 logger.warning('{"event":"refresh_token_reuse","user_id":"%s"}', user.id)
@@ -141,6 +148,36 @@ class AuthService:
             .values(revoked_at=datetime.now(UTC))
         )
         self.db.commit()
+
+    # Devices -----------------------------------------------------------------
+    def sessions(self, user: models.User, current_sid: str | None) -> list[dict]:
+        """Signed-in devices, most recently active first."""
+        now = datetime.now(UTC)
+        rows = self.db.scalars(
+            select(models.RefreshSession)
+            .where(models.RefreshSession.user_id == user.id, models.RefreshSession.revoked_at.is_(None))
+            .order_by(models.RefreshSession.created_at.desc())
+        ).all()
+        return [
+            {"id": r.id, "device": describe_agent(r.user_agent), "last_active": _aware(r.created_at), "expires_at": _aware(r.expires_at), "current": r.id == current_sid}
+            for r in rows if _aware(r.expires_at) > now
+        ]
+
+    def end_session(self, user: models.User, session_id: str) -> None:
+        """Sign one device out. Its access token stops working on its next request."""
+        row = self.db.get(models.RefreshSession, session_id)
+        if row is None or row.user_id != user.id or row.revoked_at is not None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That device is already signed out")
+        row.revoked_at = datetime.now(UTC)
+        audit.record(self.db, user.gym_id, user, "auth.session_end", "user", user.id, describe_agent(row.user_agent))
+        self.db.commit()
+
+    def end_other_sessions(self, user: models.User, user_agent: str | None = None) -> dict:
+        """Every other device is signed out; this one gets new tokens."""
+        audit.record(self.db, user.gym_id, user, "auth.sessions_end_others", "user", user.id, None)
+        self.revoke(user)
+        self.db.refresh(user)
+        return self._tokens(user, user_agent)
 
     # Passwords ---------------------------------------------------------------
     def change_password(self, user: models.User, current: str, new: str, user_agent: str | None = None) -> dict:
@@ -196,3 +233,22 @@ class AuthService:
         )
         audit.record(self.db, user.gym_id, user, "auth.password_reset", "user", user.id, None)
         self.revoke(user)
+
+
+def describe_agent(agent: str | None) -> str:
+    """"Chrome on Android" from a browser's user agent, for the device list."""
+    ua = agent or ""
+    if "GymFlow" in ua:
+        browser = "GymFlow app"
+    else:
+        browser = next((name for key, name in (
+            ("Edg/", "Edge"), ("OPR/", "Opera"), ("SamsungBrowser/", "Samsung Internet"), ("Firefox/", "Firefox"),
+            ("FxiOS/", "Firefox"), ("CriOS/", "Chrome"), ("Chrome/", "Chrome"), ("Safari/", "Safari"),
+        ) if key in ua), None)
+    system = next((name for key, name in (
+        ("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"),
+        ("CrOS", "ChromeOS"), ("Macintosh", "Mac"), ("Linux", "Linux"),
+    ) if key in ua), None)
+    if browser and system:
+        return f"{browser} on {system}"
+    return browser or system or "Other device"

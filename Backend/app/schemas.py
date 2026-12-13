@@ -93,6 +93,10 @@ class UserOut(ORMModel):
     is_active: bool
     role: RoleOut
     gym: GymBrief | None = None
+    language: Literal["en", "hi"] | None = None
+    photo_id: str | None = None
+    # The member record this login trains as (members, and staff who train here too).
+    member_id: str | None = None
 
 
 # --- Gyms (tenants) ----------------------------------------------------------
@@ -290,6 +294,11 @@ class MemberOut(ORMModel, MemberBase):
     id: str
     has_login: bool = False
     login_active: bool | None = None
+    # A staff login (owner, trainer, receptionist) training here too: the front desk
+    # can't reset its password or switch it off from the member record.
+    login_role: str | None = None
+    staff_login: bool = False
+    photo_id: str | None = None
     gym_id: str
     qr_token: str
     erasure_requested_at: datetime | None = None
@@ -925,6 +934,9 @@ class PersonalRecord(BaseModel):
     new_pr: bool
     plateau: bool
     relative_to_bw: Decimal | None
+    level: str | None = None
+    next_level: str | None = None
+    next_level_kg: Decimal | None = None
 
 
 class WeekSets(BaseModel):
@@ -974,6 +986,17 @@ class Tip(BaseModel):
     text: str
 
 
+class TrainingProfile(BaseModel):
+    """What the member told us about themselves, so a coach sees who they are coaching."""
+
+    experience: str | None
+    sex: str | None
+    age: int | None
+    height_cm: int | None
+    training_days_per_week: int | None
+    weight_goal: str | None
+
+
 class StrengthInsights(BaseModel):
     member_id: str
     body_weight_kg: Decimal | None
@@ -984,6 +1007,8 @@ class StrengthInsights(BaseModel):
     calendar: list[TrainingDay]
     calendar_from: date
     streak_weeks: int
+    days_target: int | None = None
+    profile: TrainingProfile | None = None
     days_this_week: int
     avg_days_per_week: Decimal
     last_trained: date | None
@@ -1044,6 +1069,101 @@ class DeviceOut(ORMModel):
     app_version: str | None
     created_at: datetime
     last_seen_at: datetime
+
+
+# --- My account ------------------------------------------------------------------
+
+Sex = Literal["female", "male"]
+Experience = Literal["beginner", "intermediate", "advanced"]
+
+
+class AccountMember(ORMModel):
+    """The member record behind this login: contact details and training profile."""
+
+    id: str
+    name: str
+    mobile_number: str
+    email: str | None
+    address: str | None
+    emergency_contact: str | None
+    whatsapp_consent: bool
+    join_date: date
+    status: str
+    body_weight_kg: Decimal | None
+    weight_goal: str | None
+    target_weight_kg: Decimal | None
+    daily_kcal_target: int | None
+    height_cm: int | None
+    birth_year: int | None
+    sex: str | None
+    experience: str | None
+    training_days_per_week: int | None
+
+
+class SuggestedTargets(BaseModel):
+    kcal: int | None
+    resting_kcal: int | None
+    maintenance_kcal: int | None
+    protein_g: int | None
+    protein_low_g: int | None
+    protein_high_g: int | None
+    missing: list[str]
+    basis: str | None
+
+
+class AccountOut(BaseModel):
+    user: UserOut
+    member: AccountMember | None
+    # Staff of a gym with no member record yet can start training here too.
+    can_train_here: bool
+    suggested: SuggestedTargets | None
+
+
+class AccountUpdate(BaseModel):
+    """Partial update of my own account. null clears an optional field. Everything but
+    language needs a member record (members always have one; staff link one first)."""
+
+    language: Literal["en", "hi"] | None = None
+    mobile_number: str | None = Field(default=None, min_length=6, max_length=30)
+    address: str | None = Field(default=None, max_length=300)
+    emergency_contact: str | None = Field(default=None, max_length=80)
+    whatsapp_consent: bool | None = None
+    height_cm: int | None = Field(default=None, ge=100, le=250)
+    birth_year: int | None = Field(default=None, ge=1900, le=2100)
+    sex: Sex | None = None
+    experience: Experience | None = None
+    training_days_per_week: int | None = Field(default=None, ge=1, le=7)
+
+    @model_validator(mode="after")
+    def required_not_null(self):
+        for name in ("mobile_number", "whatsapp_consent"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
+class TrainHereRequest(BaseModel):
+    """Staff start tracking their own training: link an existing member record that has
+    no login (for example one they added for themselves), or make a new one."""
+
+    member_id: str | None = None
+    mobile_number: str | None = Field(default=None, min_length=6, max_length=30)
+
+    @model_validator(mode="after")
+    def one_of(self):
+        if not self.member_id and not self.mobile_number:
+            raise ValueError("Give member_id to use an existing record, or mobile_number for a new one")
+        return self
+
+
+class SessionOut(BaseModel):
+    """A signed-in phone or computer."""
+
+    id: str
+    device: str
+    last_active: datetime
+    expires_at: datetime
+    current: bool
 
 
 InvoiceDetail.model_rebuild()

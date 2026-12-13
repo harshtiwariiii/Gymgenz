@@ -337,8 +337,11 @@ class StrengthService:
         ).all()
         exercises = {e.id: e for e in self.exercises(gym.id, None)}
         timeline = BodyService(self.db).timeline(member)
-        data = build_insights(rows, exercises, gym_today(gym.timezone), timeline.on, weeks)
-        return {"member_id": member.id, "body_weight_kg": timeline.on(gym_today(gym.timezone)), **data}
+        data = build_insights(rows, exercises, gym_today(gym.timezone), timeline.on, weeks, member.sex, member.training_days_per_week)
+        today = gym_today(gym.timezone)
+        profile = {"experience": member.experience, "sex": member.sex, "age": today.year - member.birth_year if member.birth_year else None,
+                   "height_cm": member.height_cm, "training_days_per_week": member.training_days_per_week, "weight_goal": member.weight_goal}
+        return {"member_id": member.id, "body_weight_kg": timeline.on(today), "profile": profile, **data}
 
     def _last_session(self, member: models.Member, exercise_id: str, before: date) -> tuple[date, list[tuple[Decimal, int]]] | None:
         day = self.db.scalar(select(func.max(models.WorkoutSet.performed_on)).where(

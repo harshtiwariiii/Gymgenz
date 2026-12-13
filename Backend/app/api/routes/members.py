@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, scope_for
 from app.core.database import get_db
 from app.schemas import MemberCreate, MemberLoginCreate, MemberLoginUpdate, MemberOut, MemberUpdate
+from app.services import photos
 from app.services.member_service import MemberService
 from app.services.qr import qr_svg
 
@@ -89,3 +90,10 @@ def erase_member(member_id: str, db: Session = Depends(get_db), scope: Scope = D
     """Owner only, can't be undone: removes personal data, logs and the login. Invoices
     and payments keep amounts and dates only (accounts must be kept for tax)."""
     return MemberService(db).erase(scope.gym_id, member_id, scope.user)
+
+
+@router.get("/{member_id}/photo")
+def member_photo(member_id: str, size: Literal["full", "thumb"] = "thumb", db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
+    """The photo the member added to their login, so the desk can match a face to a card."""
+    member = MemberService(db).get(scope.gym_id, member_id)
+    return RawResponse(content=photos.photo_bytes(db, member.user, size), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})

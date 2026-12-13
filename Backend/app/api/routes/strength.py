@@ -1,9 +1,14 @@
+import csv
+import io
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import COACH_ROLES, Scope, resolve_member, scope_for
+from app import models
+from app.api.deps import COACH_ROLES, STAFF_ROLES, Scope, resolve_member, scope_for
+from app.api.routes.reports import csv_safe
 from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.schemas import (
@@ -29,7 +34,8 @@ from app.services.body_service import BodyService
 from app.services.strength_service import MUSCLES, StrengthService, set_out
 
 router = APIRouter()
-tracker_scope = scope_for(*COACH_ROLES, "member")
+# Receptionists get in only for the record they train as (see resolve_member).
+tracker_scope = scope_for(*STAFF_ROLES, "member")
 
 
 @router.get("/muscles", response_model=list[str])
@@ -156,3 +162,46 @@ def set_body_weight(payload: BodyWeightUpdate, db: Session = Depends(get_db), sc
     member = resolve_member(db, scope, payload.member_id)
     BodyService(db).upsert(scope.gym, member, None, {"weight_kg": payload.body_weight_kg}, scope.user)
     return BodyWeightOut(member_id=member.id, body_weight_kg=member.body_weight_kg)
+
+
+# Downloads ----------------------------------------------------------------------------
+
+def _csv(header: list[str], rows, filename: str) -> Response:
+    buffer = io.StringIO()
+    buffer.write("\ufeff")  # byte order mark: Excel then reads the file as UTF-8
+    writer = csv.writer(buffer)
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow(["" if v is None else csv_safe(v) if isinstance(v, str) else v for v in row])
+    return Response(content=buffer.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename={filename}"})
+
+
+@router.get("/export/workouts.csv")
+def workouts_csv(member_id: str | None = None, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Every logged set, oldest first, for Excel or Google Sheets. For bodyweight moves
+    weight_kg is the added weight and load_kg includes body weight."""
+    member = resolve_member(db, scope, member_id)
+    W, E = models.WorkoutSet, models.Exercise
+    rows = db.execute(
+        select(W.performed_on, E.name, E.primary_muscle, E.equipment, W.weight_kg, W.reps, W.load_kg, W.e1rm_kg)
+        .join(E, E.id == W.exercise_id)
+        .where(W.gym_id == scope.gym_id, W.member_id == member.id)
+        .order_by(W.performed_on, W.created_at, W.id)
+    ).all()
+    day = gym_today(scope.gym.timezone).isoformat()
+    return _csv(["date", "exercise", "muscle", "equipment", "weight_kg", "reps", "load_kg", "e1rm_kg"],
+                ([r[0].isoformat(), *r[1:]] for r in rows), f"gymflow-workouts-{day}.csv")
+
+
+@router.get("/export/body.csv")
+def body_csv(member_id: str | None = None, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Every weigh-in and tape measurement, oldest first."""
+    member = resolve_member(db, scope, member_id)
+    B = models.BodyLog
+    rows = db.execute(
+        select(B.logged_on, B.weight_kg, B.waist_cm, B.chest_cm, B.arm_cm, B.thigh_cm)
+        .where(B.gym_id == scope.gym_id, B.member_id == member.id)
+        .order_by(B.logged_on)
+    ).all()
+    day = gym_today(scope.gym.timezone).isoformat()
+    return _csv(["date", "weight_kg", "waist_cm", "chest_cm", "arm_cm", "thigh_cm"], ([r[0].isoformat(), *r[1:]] for r in rows), f"gymflow-body-{day}.csv")

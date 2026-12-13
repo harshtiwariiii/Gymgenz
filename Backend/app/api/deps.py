@@ -52,6 +52,13 @@ def get_current_user(request: Request, bearer: str | None = Depends(oauth2_schem
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user")
     if not token_is_current(payload, user.token_version):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended. Sign in again.")
+    sid = payload.get("sid")
+    if sid:
+        # Signed out from the device list: the row was revoked without a successor.
+        session = db.get(models.RefreshSession, sid)
+        if session is not None and session.revoked_at is not None and session.replaced_by is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Signed out on this device. Sign in again.")
+    request.state.session_id = sid
     return user
 
 
@@ -121,18 +128,37 @@ def get_owned(db: Session, model, obj_id: str | None, gym_id: str, label: str):
     return obj
 
 
+def own_member(db: Session, user: models.User, gym_id: str | None) -> models.Member | None:
+    """The member record a login trains as, in this gym (None if it has none)."""
+    if not gym_id:
+        return None
+    return db.scalar(select(models.Member).where(models.Member.user_id == user.id, models.Member.gym_id == gym_id))
+
+
 def resolve_member(db: Session, scope: Scope, member_id: str | None) -> models.Member:
     """Which member a nutrition/strength/self-service call is about.
 
     A member always acts on their own record (a member_id for anyone else is a 404).
-    Staff must name a member of their own gym.
+    A receptionist may use the trackers only for the record they train as: the front
+    desk doesn't see members' food and training logs.
+    Coaches (owner, trainer) name a member of their own gym; without one they get the
+    record they train as, if they linked one on the account page.
     """
     if scope.role == "member":
-        own = db.scalar(select(models.Member).where(models.Member.user_id == scope.user.id, models.Member.gym_id == scope.gym_id))
+        own = own_member(db, scope.user, scope.gym_id)
         if not own or (member_id and member_id != own.id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
         return own
+    if scope.role == "receptionist":
+        own = own_member(db, scope.user, scope.gym_id)
+        if not own or (member_id and member_id != own.id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="The front desk can't open members' food and training logs. To track your own, use Train here too on My account.")
+        return own
     if not member_id:
+        own = own_member(db, scope.user, scope.gym_id)
+        if own:
+            return own
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="member_id is required")
     return get_owned(db, models.Member, member_id, scope.gym_id, "Member")
 
