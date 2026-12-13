@@ -11,9 +11,8 @@ from app.core.security import hash_password
 from app.core.timeutils import gym_today
 from app.models import new_id
 from app.repositories.domain import MemberRepository, UserRepository
-from app.services import audit
+from app.services import audit, photos
 from app.services.locks import lock_gym
-from app.services.photos import remove_photo
 
 ERASED_NAME = "Erased member"
 PROFILE_FIELDS = ("name", "mobile_number", "email", "address", "emergency_contact", "join_date", "status", "whatsapp_consent", "daily_kcal_target",
@@ -181,9 +180,31 @@ class MemberService:
         }
 
     def _photo_data(self, member: models.Member) -> str | None:
-        user = member.user
-        photo = self.db.get(models.ProfilePhoto, user.photo_id) if user and user.photo_id else None
+        photo = photos.stored_photo(self.db, photos.holder_for_member(member))
         return f"data:image/webp;base64,{base64.b64encode(photo.image).decode()}" if photo else None
+
+    # Photo from the front desk -------------------------------------------------------
+    def photo_member(self, gym_id: str, member_id: str) -> models.Member:
+        """A record the front desk may add a photo to: not erased, and not a staff login's
+        own record (staff add their photo on My account)."""
+        member = self._get(gym_id, member_id)
+        if member.erased_at:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This member's data was erased")
+        if member.staff_login:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This record belongs to a staff login. They add their own photo on My account.")
+        return member
+
+    def set_photo(self, gym_id: str, member_id: str, raw: bytes, actor: models.User) -> models.Member:
+        member = self.photo_member(gym_id, member_id)
+        photos.set_photo(self.db, member, raw, actor)
+        self.db.refresh(member)
+        return member
+
+    def remove_photo(self, gym_id: str, member_id: str, actor: models.User) -> models.Member:
+        member = self.photo_member(gym_id, member_id)
+        photos.remove_photo(self.db, member, actor)
+        self.db.refresh(member)
+        return member
 
     def request_erasure(self, gym_id: str, member: models.Member) -> None:
         """The member asks from the app; the owner sees it and carries it out."""
@@ -208,11 +229,12 @@ class MemberService:
         for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification):
             self.db.execute(delete(model).where(model.gym_id == gym_id, model.member_id == member.id))
         self.db.execute(update(models.Payment).where(models.Payment.member_id == member.id).values(note=None))
+        photos.remove_photo(self.db, member, actor, commit=False)
         if member.staff_login:
             member.user_id = None  # the staff login stays; only this member record is erased
         elif member.user:
             user = member.user
-            remove_photo(self.db, user, actor, commit=False)
+            photos.remove_photo(self.db, user, actor, commit=False)  # a photo kept on the login before member photos moved to the record
             member.user_id = None
             self.db.flush()
             self.db.execute(delete(models.RefreshSession).where(models.RefreshSession.user_id == user.id))
@@ -289,6 +311,7 @@ class MemberService:
             if member.erased_at or member.status == "archived":
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Pick an active member record")
             member.user_id = user.id
+            photos.give_to_login(self.db, member, user)
             audit.record(self.db, gym.id, user, "member.staff_link", "member", member.id, f"{user.name} trains as this member")
             self.db.commit()
             self.db.refresh(member)

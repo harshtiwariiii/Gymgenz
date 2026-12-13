@@ -148,8 +148,99 @@ def test_photo_is_in_the_data_export_and_erased_with_the_member(client, gym):
     from app import models
     from app.core.database import SessionLocal
     with SessionLocal() as db:
-        assert db.get(models.User, user_id).photo_id is None
-        assert db.query(models.ProfilePhoto).filter(models.ProfilePhoto.user_id == user_id).count() == 0
+        assert db.get(models.User, user_id).photo_id is None and db.get(models.Member, gym.member["id"]).photo_id is None
+        assert db.query(models.ProfilePhoto).filter((models.ProfilePhoto.user_id == user_id) | (models.ProfilePhoto.member_id == gym.member["id"])).count() == 0
+
+
+# Photos from the front desk -----------------------------------------------------------
+
+def put_member_photo(client, headers, member_id, raw: bytes, kind="image/jpeg"):
+    return client.put(f"{API}/members/{member_id}/photo", headers={**headers, "Content-Type": kind}, content=raw)
+
+
+def staff(client, gym, role: str, name: str) -> dict:
+    email = f"acct-{role}-{name.split()[0].lower()}-{gym.i}@example.com"
+    r = client.post(f"{API}/users", headers=gym.owner, json={"name": name, "email": email, "password": "staff-pass-1", "role": role})
+    assert r.status_code == 201, r.text
+    return bearer(client, email, "staff-pass-1")
+
+
+def test_front_desk_adds_a_photo_the_member_sees_too(client, gym):
+    desk = staff(client, gym, "receptionist", "Rita Desk")
+    walk_in = client.post(f"{API}/members", headers=desk, json={"name": "Sunil Walkin", "mobile_number": "9000011111", "join_date": "2026-12-01"}).json()
+    r = put_member_photo(client, desk, walk_in["id"], jpeg())
+    assert r.status_code == 200, r.text
+    assert r.json()["photo_id"] and not r.json()["has_login"]  # no login needed
+    shown = client.get(f"{API}/members/{walk_in['id']}/photo?size=full", headers=gym.owner)
+    assert shown.status_code == 200 and Image.open(io.BytesIO(shown.content)).size == (512, 512)
+
+    # A member with a login: one photo, whoever adds or changes it.
+    mid = gym.member["id"]
+    by_desk = put_member_photo(client, desk, mid, jpeg()).json()["photo_id"]
+    assert client.get(f"{API}/auth/me", headers=gym.member_auth).json()["photo_id"] == by_desk
+    assert client.get(f"{API}/account/photo", headers=gym.member_auth).content == client.get(f"{API}/members/{mid}/photo?size=full", headers=desk).content
+    by_member = put_photo(client, gym.member_auth, jpeg(300, 300)).json()["user"]["photo_id"]
+    assert by_member != by_desk
+    assert client.get(f"{API}/members/{mid}", headers=desk).json()["photo_id"] == by_member
+    assert client.delete(f"{API}/account/photo", headers=gym.member_auth).status_code == 200
+    assert client.get(f"{API}/members/{mid}/photo", headers=desk).status_code == 404
+    from app import models
+    from app.core.database import SessionLocal
+    with SessionLocal() as db:
+        assert db.query(models.ProfilePhoto).filter(models.ProfilePhoto.member_id == mid).count() == 0
+
+    # The desk can take it off again; the activity log says who did what.
+    assert put_member_photo(client, gym.owner, mid, jpeg()).status_code == 200
+    gone = client.delete(f"{API}/members/{mid}/photo", headers=desk)
+    assert gone.status_code == 200 and gone.json()["photo_id"] is None
+    assert client.get(f"{API}/auth/me", headers=gym.member_auth).json()["photo_id"] is None
+    with SessionLocal() as db:
+        actions = [a for (a,) in db.query(models.AuditLog.action).filter(models.AuditLog.entity_id == mid, models.AuditLog.action.like("member.photo_%"))]
+        assert sorted(set(actions)) == ["member.photo_remove", "member.photo_set"]
+
+
+def test_check_in_shows_the_members_photo(client, gym):
+    member = client.get(f"{API}/members/{gym.member['id']}", headers=gym.owner).json()
+    first = client.post(f"{API}/attendance/check-in", headers=gym.owner, json={"qr_token": member["qr_token"]})
+    assert first.status_code == 201 and first.json()["member_photo_id"] is None
+    photo_id = put_member_photo(client, gym.owner, member["id"], jpeg()).json()["photo_id"]
+    again = client.post(f"{API}/attendance/check-in", headers=gym.owner, json={"qr_token": member["qr_token"]})
+    assert again.json()["member_photo_id"] == photo_id
+
+
+def test_who_may_add_a_members_photo(client, gym, auth):
+    mid = gym.member["id"]
+    coach = staff(client, gym, "trainer", "Tara Coach")
+    assert put_member_photo(client, coach, mid, jpeg()).status_code == 403  # trainers see photos, the desk adds them
+    assert client.get(f"{API}/members/{mid}/photo", headers=coach).status_code == 404  # none yet
+    assert put_member_photo(client, gym.member_auth, mid, jpeg()).status_code == 403  # members use My account
+    assert put_member_photo(client, auth(), mid, jpeg()).status_code == 404  # another gym's owner
+    assert client.delete(f"{API}/members/{mid}/photo", headers=coach).status_code == 403
+    # Bad files get the same answers as on My account.
+    assert put_member_photo(client, gym.owner, mid, b"<svg onload=alert(1)>", "image/svg+xml").status_code == 422
+    assert put_member_photo(client, gym.owner, mid, b"\xff" * (8 * 1024 * 1024 + 1)).status_code == 413
+    # Staff add their own photo on My account, not through the member record they train as.
+    own = client.post(f"{API}/account/member", headers=gym.owner, json={"mobile_number": "9000022222"}).json()["member"]
+    r = put_member_photo(client, gym.owner, own["id"], jpeg())
+    assert r.status_code == 409 and "My account" in r.json()["detail"]
+    assert client.delete(f"{API}/members/{own['id']}/photo", headers=gym.owner).status_code == 409
+    # Nor to an erased member.
+    assert client.post(f"{API}/members/{mid}/erase", headers=gym.owner).status_code == 200
+    assert put_member_photo(client, gym.owner, mid, jpeg()).status_code == 409
+
+
+def test_staff_linking_a_record_with_a_photo_take_it_to_their_login(client, gym):
+    desk = staff(client, gym, "receptionist", "Mina Desk")
+    mine = client.post(f"{API}/members", headers=desk, json={"name": "Mina Desk", "mobile_number": "9000033333", "join_date": "2026-12-01"}).json()
+    photo_id = put_member_photo(client, gym.owner, mine["id"], jpeg()).json()["photo_id"]
+    linked = client.post(f"{API}/account/member", headers=desk, json={"member_id": mine["id"]})
+    assert linked.status_code == 200 and linked.json()["user"]["photo_id"] == photo_id
+    assert client.get(f"{API}/members/{mine['id']}", headers=gym.owner).json()["photo_id"] == photo_id
+    assert client.get(f"{API}/members/{mine['id']}/photo", headers=gym.owner).status_code == 200
+    # It's the login's photo now: it stays with Mina when she stops training here.
+    assert client.delete(f"{API}/account/member", headers=desk).status_code == 200
+    assert client.get(f"{API}/auth/me", headers=desk).json()["photo_id"] == photo_id
+    assert client.get(f"{API}/members/{mine['id']}", headers=gym.owner).json()["photo_id"] is None
 
 
 # Signed-in devices --------------------------------------------------------------------

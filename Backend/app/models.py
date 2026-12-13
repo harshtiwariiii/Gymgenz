@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, false, func, true
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -66,9 +66,10 @@ class User(Base, TimestampMixin):
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     # The person's own app language (en | hi); None follows the gym's language.
     language: Mapped[str | None] = mapped_column(String(5))
-    # Id of the current row in profile_photos (None = no photo). It changes with every
-    # upload, so it doubles as the photo's version in image URLs.
-    photo_id: Mapped[str | None] = mapped_column(String(36))
+    # Id of the login's own row in profile_photos (None = none). Staff keep their photo
+    # here; a member's photo lives on their member record (see photo_id below). It
+    # changes with every upload, so it doubles as the photo's version in image URLs.
+    own_photo_id: Mapped[str | None] = mapped_column("photo_id", String(36))
     gym = relationship("Gym")
     role = relationship("Role", lazy="joined")
     # The member record this login trains as: a member's own record, or the one a
@@ -78,6 +79,14 @@ class User(Base, TimestampMixin):
     @property
     def member_id(self) -> str | None:
         return self.member.id if self.member else None
+
+    @property
+    def photo_id(self) -> str | None:
+        """The photo shown for this login: a member's is the one on their member record
+        (the front desk may have added it), staff keep their own."""
+        if self.role.name == "member" and self.member is not None:
+            return self.member.own_photo_id
+        return self.own_photo_id
 
 
 # --- Members and memberships ----------------------------------------------
@@ -109,6 +118,9 @@ class Member(Base, TimestampMixin):
     sex: Mapped[str | None] = mapped_column(String(10))  # female | male
     experience: Mapped[str | None] = mapped_column(String(15))  # beginner | intermediate | advanced
     training_days_per_week: Mapped[int | None] = mapped_column(Integer)
+    # Id of the record's row in profile_photos: added by the member on My account or by
+    # the front desk, one photo either way. Staff who train here keep theirs on the login.
+    own_photo_id: Mapped[str | None] = mapped_column("photo_id", String(36))
     # DPDP Act: a member can ask for their data to be erased; the owner carries it out.
     erasure_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -134,7 +146,9 @@ class Member(Base, TimestampMixin):
 
     @property
     def photo_id(self) -> str | None:
-        return self.user.photo_id if self.user else None
+        if self.staff_login:
+            return self.user.own_photo_id
+        return self.own_photo_id
 
 
 class MembershipPlan(Base, TimestampMixin):
@@ -435,12 +449,15 @@ class Lead(Base):
 
 
 class ProfilePhoto(Base):
-    """A login's photo (optional, for anyone). Stored as a square WebP drawn again from
-    the upload, so nothing of the original file survives: no EXIF, no GPS position."""
+    """A person's photo (optional, for anyone): a member's sits on the member record, a
+    staff login's on the login. Stored as a square WebP drawn again from the upload,
+    so nothing of the original file survives: no EXIF, no GPS position."""
 
     __tablename__ = "profile_photos"
+    __table_args__ = (CheckConstraint("(user_id IS NULL) <> (member_id IS NULL)", name="ck_profile_photos_one_owner"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), unique=True, nullable=False)
+    user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), unique=True)
+    member_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("members.id"), unique=True)
     image: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # 512 x 512
     thumb: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # 128 x 128
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), server_default=func.now(), nullable=False)

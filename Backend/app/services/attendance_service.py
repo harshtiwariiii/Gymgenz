@@ -52,6 +52,7 @@ class AttendanceService:
         return {
             **{c: getattr(record, c) for c in ("id", "gym_id", "member_id", "check_in_time", "check_out_time", "duration_minutes", "source_type", "auto_closed")},
             "member_name": member.name,
+            "member_photo_id": member.photo_id,
             "membership_status": membership_status,
             "expiry_date": membership.expiry_date if membership else None,
         }

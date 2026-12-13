@@ -70,19 +70,12 @@ def update_account(payload: AccountUpdate, db: Session = Depends(get_db), user: 
 
 @router.put("/photo", response_model=AccountOut)
 async def upload_photo(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    """The photo is the request body (image/jpeg, image/png or image/webp), read with a
-    cap so an oversized upload is cut off early instead of being stored first."""
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > photos.MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That photo is over 8 MB. Pick a smaller one.")
-    body = bytearray()
-    async for chunk in request.stream():
-        body.extend(chunk)
-        if len(body) > photos.MAX_UPLOAD_BYTES:
-            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That photo is over 8 MB. Pick a smaller one.")
+    """The photo is the request body (image/jpeg, image/png or image/webp). A member's
+    photo goes on their member record: the same one the front desk sees and can change."""
+    raw = await photos.read_upload(request)
 
     def save() -> dict:
-        photos.set_photo(db, user, bytes(body))
+        photos.set_photo(db, photos.holder_for_login(user), raw, user)
         db.refresh(user)
         return account_out(db, user)
 
@@ -91,14 +84,14 @@ async def upload_photo(request: Request, db: Session = Depends(get_db), user: mo
 
 @router.delete("/photo", response_model=AccountOut)
 def delete_photo(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    photos.remove_photo(db, user)
+    photos.remove_photo(db, photos.holder_for_login(user), user)
     db.refresh(user)
     return account_out(db, user)
 
 
 @router.get("/photo")
 def my_photo(size: str = Query("full", pattern="^(full|thumb)$"), db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    return Response(content=photos.photo_bytes(db, user, size), media_type="image/webp", headers={"Cache-Control": PHOTO_CACHE})
+    return Response(content=photos.photo_bytes(db, photos.holder_for_login(user), size), media_type="image/webp", headers={"Cache-Control": PHOTO_CACHE})
 
 
 # I train here too ---------------------------------------------------------------------

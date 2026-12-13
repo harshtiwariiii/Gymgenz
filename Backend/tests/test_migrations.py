@@ -1,5 +1,6 @@
 """Fails if a model changed without a new Alembic migration (B10)."""
 
+import pytest
 from alembic import command
 from alembic.config import Config
 
@@ -65,4 +66,44 @@ def test_body_weights_become_the_first_body_log(tmp_path, monkeypatch):
         rows = c.execute(sa.text("SELECT member_id, weight_kg FROM body_logs")).all()
         assert [(m, float(w)) for m, w in rows] == [("m", 71.5)]
     command.downgrade(cfg, "c4e8b2f61d90")
+    engine.dispose()
+
+
+def test_member_photos_move_to_the_member_record(tmp_path, monkeypatch):
+    """A photo a member added to their login moves to their member record (where the
+    front desk sees the same one); staff keep theirs. Downgrading moves it back."""
+    import sqlalchemy as sa
+
+    url = f"sqlite:///{(tmp_path / 'photos.db').as_posix()}"
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND / "alembic"))
+    cfg.attributes["configure_logger"] = False
+    from app.core import config as app_config
+    monkeypatch.setattr(app_config.get_settings(), "database_url", url)
+    command.upgrade(cfg, "e5b8c1f0a7d3")
+    engine = sa.create_engine(url)
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO gyms (id, name, owner_name, email, mobile, status) VALUES ('g', 'G', 'O', 'g@example.com', '1', 'active')"))
+        c.execute(sa.text("INSERT INTO roles (id, name) VALUES ('rm', 'member'), ('ro', 'gym_owner')"))
+        c.execute(sa.text("INSERT INTO users (id, gym_id, role_id, name, email, password_hash, is_active, photo_id) "
+                          "VALUES ('um', 'g', 'rm', 'M', 'm@example.com', '!', 1, 'pm'), ('uo', 'g', 'ro', 'O', 'o@example.com', '!', 1, 'po')"))
+        c.execute(sa.text("INSERT INTO members (id, gym_id, user_id, name, mobile_number, join_date, status, qr_token) "
+                          "VALUES ('m', 'g', 'um', 'M', '9', '2026-12-01', 'active', 'q'), ('o', 'g', 'uo', 'O', '8', '2026-12-01', 'active', 'r')"))
+        c.execute(sa.text("INSERT INTO profile_photos (id, user_id, image, thumb) VALUES ('pm', 'um', x'01', x'02'), ('po', 'uo', x'03', x'04')"))
+    command.upgrade(cfg, "head")
+    with engine.begin() as c:
+        assert c.execute(sa.text("SELECT id, user_id, member_id FROM profile_photos ORDER BY id")).all() == [("pm", None, "m"), ("po", "uo", None)]
+        assert dict(c.execute(sa.text("SELECT id, photo_id FROM users")).all()) == {"um": None, "uo": "po"}
+        assert dict(c.execute(sa.text("SELECT id, photo_id FROM members")).all()) == {"m": "pm", "o": None}
+        with pytest.raises(sa.exc.IntegrityError):  # a photo belongs to a login or a record, never both or neither
+            c.execute(sa.text("INSERT INTO profile_photos (id, user_id, member_id, image, thumb) VALUES ('x', 'uo', 'o', x'05', x'06')"))
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO members (id, gym_id, name, mobile_number, join_date, status, qr_token, photo_id) "
+                          "VALUES ('n', 'g', 'N', '7', '2026-12-01', 'active', 's', 'pn')"))
+        c.execute(sa.text("INSERT INTO profile_photos (id, member_id, image, thumb) VALUES ('pn', 'n', x'07', x'08')"))
+    command.downgrade(cfg, "e5b8c1f0a7d3")
+    with engine.connect() as c:
+        # The member's photo is back on their login; a record without a login can't keep one.
+        assert c.execute(sa.text("SELECT id, user_id FROM profile_photos ORDER BY id")).all() == [("pm", "um"), ("po", "uo")]
+        assert dict(c.execute(sa.text("SELECT id, photo_id FROM users")).all()) == {"um": "pm", "uo": "po"}
     engine.dispose()

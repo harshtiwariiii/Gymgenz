@@ -1,9 +1,10 @@
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import Response as RawResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, scope_for
 from app.core.database import get_db
@@ -94,6 +95,22 @@ def erase_member(member_id: str, db: Session = Depends(get_db), scope: Scope = D
 
 @router.get("/{member_id}/photo")
 def member_photo(member_id: str, size: Literal["full", "thumb"] = "thumb", db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
-    """The photo the member added to their login, so the desk can match a face to a card."""
+    """The member's photo, so the desk can match a face to a card."""
     member = MemberService(db).get(scope.gym_id, member_id)
-    return RawResponse(content=photos.photo_bytes(db, member.user, size), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+    return RawResponse(content=photos.photo_bytes(db, photos.holder_for_member(member), size), media_type="image/webp",
+                       headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.put("/{member_id}/photo", response_model=MemberOut)
+async def upload_member_photo(member_id: str, request: Request, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """The front desk adds a member's photo, with the member's OK. It's the same photo the
+    member sees on My account, where they can change or remove it."""
+    service = MemberService(db)
+    await run_in_threadpool(service.photo_member, scope.gym_id, member_id)  # 404 or 409 before the upload is read
+    raw = await photos.read_upload(request)
+    return await run_in_threadpool(service.set_photo, scope.gym_id, member_id, raw, scope.user)
+
+
+@router.delete("/{member_id}/photo", response_model=MemberOut)
+def delete_member_photo(member_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    return MemberService(db).remove_photo(scope.gym_id, member_id, scope.user)
