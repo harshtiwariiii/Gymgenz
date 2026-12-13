@@ -10,7 +10,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  // Profile photos come from the API (they need the session cookie, so they can't be static).
+  `img-src 'self' data: blob: ${apiOrigin}`,
   "font-src 'self'",
   `connect-src 'self' ${apiOrigin}${isDev ? " ws:" : ""}`,
   "worker-src 'self'",

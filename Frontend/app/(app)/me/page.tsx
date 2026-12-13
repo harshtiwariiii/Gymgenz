@@ -5,11 +5,14 @@ import Link from "next/link";
 import { Apple, Bell, Check, Dumbbell, RefreshCw } from "lucide-react";
 import { api, apiBlobUrl, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import type { Attendance, MyNotification, MyProfile, Payment } from "@/lib/types";
 import { inr, num } from "@/lib/types";
+import { Avatar } from "@/components/avatar";
 import { Badge, Button, Card, ErrorBox, Notice, PageHeader, Table, errorText } from "@/components/ui";
 
 export default function MePage() {
+  const { user } = useSession();
   const { t } = useI18n();
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [qr, setQr] = useState("");
@@ -57,8 +60,14 @@ export default function MePage() {
         <Card className="flex flex-col items-center p-5 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {qr ? <img src={qr} alt="My check-in QR code" className="h-60 w-60 rounded-2xl bg-white p-3 shadow-glow" /> : <div className="h-60 w-60 animate-pulse rounded-2xl bg-white/5" />}
-          <div className="mt-3 text-lg font-bold">{profile?.member.name}</div>
-          <div className="text-sm text-muted">{profile?.gym.name}</div>
+          <div className="mt-3 flex items-center gap-3 text-left">
+            {user ? <Avatar name={user.name} photoId={user.photo_id} size={48} alt={user.photo_id ? `Photo of ${user.name}` : ""} /> : null}
+            <div>
+              <div className="text-lg font-bold">{profile?.member.name}</div>
+              <div className="text-sm text-muted">{profile?.gym.name}</div>
+            </div>
+          </div>
+          {user && !user.photo_id ? <Link href="/account" className="mt-1 text-xs font-medium text-brand hover:underline">Add a photo so the desk knows it&apos;s you</Link> : null}
           <Button variant="ghost" className="mt-2 h-8 px-2 text-xs" onClick={rotateQr}><RefreshCw size={14} />Get a new code</Button>
           {ms ? (
             <div className="mt-3">

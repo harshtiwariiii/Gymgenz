@@ -19,7 +19,7 @@ const OIL_STEPS = ["0", "0.5", "1", "1.5", "2", "3", "4", "5"];
 
 export default function NutritionPage() {
   const { t, lang } = useI18n();
-  const { staff, members, memberId, setMemberId, ready } = useMemberChoice();
+  const { staff, members, memberId, setMemberId, selfId, ready } = useMemberChoice();
   const [day, setDay] = useState(today());
   const [data, setData] = useState<NutritionDay | null>(null);
   const [trend, setTrend] = useState<TrendDay[]>([]);
@@ -54,7 +54,7 @@ export default function NutritionPage() {
         sub={t("nutrition.sub")}
         action={
           <div className="flex flex-wrap gap-2">
-            {staff ? <MemberPicker members={members} value={memberId} onChange={setMemberId} /> : null}
+            {staff ? <MemberPicker members={members} value={memberId} onChange={setMemberId} selfId={selfId} /> : null}
             <Input type="date" className="w-40" value={day} max={today()} onChange={(e) => setDay(e.target.value || today())} aria-label={t("date")} />
           </div>
         }

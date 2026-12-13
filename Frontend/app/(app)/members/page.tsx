@@ -6,6 +6,7 @@ import { allMembers, api, apiBlobUrl, del, downloadFile, patch, post } from "@/l
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { Member } from "@/lib/types";
+import { Avatar } from "@/components/avatar";
 import { Badge, Button, Card, ErrorBox, Field, Input, Notice, PageHeader, Select, Table, errorText } from "@/components/ui";
 
 const empty = { name: "", mobile_number: "", email: "", address: "", emergency_contact: "", join_date: new Date().toLocaleDateString("en-CA"), whatsapp_consent: true, body_weight_kg: "" };
@@ -159,14 +160,25 @@ export default function MembersPage() {
         <Table head={["Name", "Mobile", "Joined", "Status", "App login", ""]} minWidth={820}>
           {members.map((m) => (
             <tr key={m.id} className="border-t border-border">
-              <td className="p-3 font-semibold">{m.name}<div className="text-xs font-normal text-muted">{m.email}</div></td>
+              <td className="p-3">
+                <div className="flex items-center gap-3">
+                  <Avatar name={m.name} photoId={m.photo_id} memberId={m.id} size={36} />
+                  <div className="min-w-0">
+                    <div className="font-semibold">{m.name}</div>
+                    <div className="text-xs font-normal text-muted">{m.email}</div>
+                  </div>
+                </div>
+              </td>
               <td className="p-3">{m.mobile_number}</td>
               <td className="p-3">{m.join_date}</td>
               <td className="p-3">
                 {m.erased_at ? <Badge tone="neutral">data deleted</Badge> : <Badge tone={m.status === "active" ? "good" : m.status === "inactive" ? "warn" : "neutral"}>{m.status}</Badge>}
                 {m.erasure_requested_at && !m.erased_at ? <div className="mt-1"><Badge tone="bad">asked to delete data</Badge></div> : null}
               </td>
-              <td className="p-3">{m.has_login ? <Badge tone={m.login_active ? "good" : "warn"}>{m.login_active ? "On" : "Off"}</Badge> : <span className="text-xs text-muted">None</span>}</td>
+              <td className="p-3">
+                {m.staff_login ? <span title="A staff login that trains here too. They manage it on their own account page."><Badge tone="neutral">Staff</Badge></span>
+                  : m.has_login ? <Badge tone={m.login_active ? "good" : "warn"}>{m.login_active ? "On" : "Off"}</Badge> : <span className="text-xs text-muted">None</span>}
+              </td>
               <td className="p-3">
                 <div className="flex justify-end gap-1">
                   {m.erased_at ? null : <Button variant="ghost" className="h-8 px-2" onClick={() => showQr(m)} aria-label={`QR for ${m.name}`}><QrCode size={15} /></Button>}
@@ -178,7 +190,7 @@ export default function MembersPage() {
                   ) : null}
                   {canEdit && m.status !== "archived" && !m.erased_at ? (
                     <>
-                      <Button variant="ghost" className="h-8 px-2" onClick={() => setLoginFor(m)} aria-label={`App login for ${m.name}`}><KeyRound size={15} /></Button>
+                      {m.staff_login ? null : <Button variant="ghost" className="h-8 px-2" onClick={() => setLoginFor(m)} aria-label={`App login for ${m.name}`}><KeyRound size={15} /></Button>}
                       <Button variant="ghost" className="h-8 px-2 text-xs" onClick={async () => { await patch(`/members/${m.id}`, { status: m.status === "active" ? "inactive" : "active" }).catch((e) => setError(errorText(e))); load(); }}>
                         {m.status === "active" ? "Mark inactive" : "Mark active"}
                       </Button>

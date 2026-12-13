@@ -7,7 +7,21 @@ export type Role = "super_admin" | "gym_owner" | "receptionist" | "trainer" | "m
 
 export type GymBrief = { id: string; name: string; timezone: string; language: "en" | "hi"; subscription_tier: string };
 
-export type User = { id: string; gym_id: string | null; name: string; email: string; is_active: boolean; role: { id: string; name: Role }; gym: GymBrief | null };
+export type User = {
+  id: string;
+  gym_id: string | null;
+  name: string;
+  email: string;
+  is_active: boolean;
+  role: { id: string; name: Role };
+  gym: GymBrief | null;
+  /** The person's own language; null follows the gym. */
+  language: "en" | "hi" | null;
+  /** Current photo id (also its version in image URLs); null = no photo. */
+  photo_id: string | null;
+  /** The member record this login trains as (members, and staff who train here too). */
+  member_id: string | null;
+};
 
 export type Gym = GymBrief & {
   owner_name: string;
@@ -72,6 +86,10 @@ export type Member = {
   body_weight_kg: Dec | null;
   has_login: boolean;
   login_active: boolean | null;
+  /** A staff login (owner, trainer, receptionist) that trains here too. */
+  staff_login: boolean;
+  login_role: Role | null;
+  photo_id: string | null;
   erasure_requested_at: string | null;
   erased_at: string | null;
 };
@@ -248,9 +266,13 @@ export type PersonalRecord = {
   new_pr: boolean;
   plateau: boolean;
   relative_to_bw: Dec | null;
+  level: string | null;
+  next_level: string | null;
+  next_level_kg: Dec | null;
 };
 export type MuscleSets = { muscle: string; weeks: { week_start: string; sets: Dec }[]; this_week: Dec; avg_4w: Dec | null; status: "low" | "good" | "high" | null };
 export type Tone = "good" | "warn" | "info";
+export type TrainingProfile = { experience: string | null; sex: string | null; age: number | null; height_cm: number | null; training_days_per_week: number | null; weight_goal: string | null };
 export type StrengthInsights = {
   member_id: string;
   body_weight_kg: Dec | null;
@@ -261,6 +283,8 @@ export type StrengthInsights = {
   calendar: { day: string; sets: number }[];
   calendar_from: string;
   streak_weeks: number;
+  days_target: number | null;
+  profile: TrainingProfile | null;
   days_this_week: number;
   avg_days_per_week: Dec;
   last_trained: string | null;
@@ -268,3 +292,39 @@ export type StrengthInsights = {
   monthly: { month: string; training_days: number; sets: number; volume_kg: Dec; prs: number }[];
   tips: { kind: string; tone: Tone; text: string }[];
 };
+
+// --- My account ---------------------------------------------------------------
+export type Sex = "female" | "male";
+export type Experience = "beginner" | "intermediate" | "advanced";
+export type AccountMember = {
+  id: string;
+  name: string;
+  mobile_number: string;
+  email: string | null;
+  address: string | null;
+  emergency_contact: string | null;
+  whatsapp_consent: boolean;
+  join_date: string;
+  status: string;
+  body_weight_kg: Dec | null;
+  weight_goal: WeightGoal | null;
+  target_weight_kg: Dec | null;
+  daily_kcal_target: number | null;
+  height_cm: number | null;
+  birth_year: number | null;
+  sex: Sex | null;
+  experience: Experience | null;
+  training_days_per_week: number | null;
+};
+export type SuggestedTargets = {
+  kcal: number | null;
+  resting_kcal: number | null;
+  maintenance_kcal: number | null;
+  protein_g: number | null;
+  protein_low_g: number | null;
+  protein_high_g: number | null;
+  missing: ("weight" | "height" | "birth_year")[];
+  basis: string | null;
+};
+export type Account = { user: User; member: AccountMember | null; can_train_here: boolean; suggested: SuggestedTargets | null };
+export type DeviceSession = { id: string; device: string; last_active: string; expires_at: string; current: boolean };

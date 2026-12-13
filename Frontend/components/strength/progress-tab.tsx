@@ -65,8 +65,11 @@ export function ProgressTab({ memberId, version, onError }: Props) {
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Training streak" value={`${insights?.streak_weeks ?? 0} wk`} sub="weeks in a row with training" />
-        <StatTile label="This week" value={`${insights?.days_this_week ?? 0} day${insights?.days_this_week === 1 ? "" : "s"}`} sub={`about ${num(insights?.avg_days_per_week).toLocaleString("en-IN")} a week lately`} />
+        <StatTile label="Training streak" value={`${insights?.streak_weeks ?? 0} wk`}
+          sub={insights?.days_target && insights.days_target > 1 ? `weeks in a row with ${insights.days_target}+ days` : "weeks in a row with training"} />
+        <StatTile label="This week"
+          value={insights?.days_target ? `${insights.days_this_week} of ${insights.days_target}` : `${insights?.days_this_week ?? 0} day${insights?.days_this_week === 1 ? "" : "s"}`}
+          sub={`${insights?.days_target ? "training days · " : ""}about ${num(insights?.avg_days_per_week).toLocaleString("en-IN")} a week lately`} />
         <StatTile label="New records" value={String(monthIsNow ? thisMonth?.prs ?? 0 : 0)} sub="this month" />
         <StatTile
           label="Strength gain"

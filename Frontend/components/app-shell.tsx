@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Apple, BarChart3, Bell, Building2, CircleUser, ClipboardList, CreditCard, Dumbbell, IdCard, LayoutDashboard, Loader2, LogOut, Menu, QrCode, Settings, Users, X } from "lucide-react";
-import { logout as endSession } from "@/lib/api";
+import { logout as endSession, patch } from "@/lib/api";
 import { hasSavedLanguage, useI18n } from "@/lib/i18n";
 import { homeFor, useSession } from "@/lib/session";
 import type { Role } from "@/lib/types";
+import { Avatar } from "@/components/avatar";
 import { LogoMark } from "@/components/logo";
 import { cn } from "@/components/ui";
 
-type NavItem = { href: string; key: Parameters<ReturnType<typeof useI18n>["t"]>[0]; icon: typeof Users; roles: Role[] };
+/** selfOnly: roles that see the page only once they train here (own member record). */
+type NavItem = { href: string; key: Parameters<ReturnType<typeof useI18n>["t"]>[0]; icon: typeof Users; roles: Role[]; selfOnly?: Role[] };
 
 const NAV: NavItem[] = [
   { href: "/admin", key: "nav.admin", icon: Building2, roles: ["super_admin"] },
@@ -22,8 +24,8 @@ const NAV: NavItem[] = [
   { href: "/memberships", key: "nav.memberships", icon: ClipboardList, roles: ["gym_owner", "receptionist", "trainer"] },
   { href: "/notifications", key: "nav.notifications", icon: Bell, roles: ["gym_owner", "receptionist", "trainer"] },
   { href: "/me", key: "nav.me", icon: IdCard, roles: ["member"] },
-  { href: "/nutrition", key: "nav.nutrition", icon: Apple, roles: ["gym_owner", "trainer", "member"] },
-  { href: "/strength", key: "nav.strength", icon: Dumbbell, roles: ["gym_owner", "trainer", "member"] },
+  { href: "/nutrition", key: "nav.nutrition", icon: Apple, roles: ["gym_owner", "trainer", "member", "receptionist"], selfOnly: ["receptionist"] },
+  { href: "/strength", key: "nav.strength", icon: Dumbbell, roles: ["gym_owner", "trainer", "member", "receptionist"], selfOnly: ["receptionist"] },
   { href: "/reports", key: "nav.reports", icon: BarChart3, roles: ["gym_owner", "receptionist", "trainer"] },
   { href: "/settings", key: "nav.settings", icon: Settings, roles: ["gym_owner"] },
   { href: "/account", key: "nav.account", icon: CircleUser, roles: ["super_admin", "gym_owner", "receptionist", "trainer", "member"] }
@@ -45,7 +47,7 @@ const matches = (pathname: string, href: string) => pathname === href || pathnam
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading } = useSession();
+  const { user, loading, reload } = useSession();
   const { t, lang, setLang } = useI18n();
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -54,13 +56,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
 
-  // First visit: use the gym's language until the person picks one.
+  // Language: the person's own choice (saved on their login, so it follows them to a new
+  // phone) wins, then this device's, then the gym's. Applied once per change of the login's
+  // value, so a switch made here isn't undone while it is being saved.
+  const appliedLanguage = useRef<string | null>(null);
   useEffect(() => {
-    if (user?.gym && !hasSavedLanguage() && user.gym.language !== lang) setLang(user.gym.language);
+    if (!user) return;
+    const wanted = user.language ?? (hasSavedLanguage() ? null : user.gym?.language ?? null);
+    const key = `${user.id}:${wanted}`;
+    if (!wanted || appliedLanguage.current === key) return;
+    appliedLanguage.current = key;
+    if (wanted !== lang) setLang(wanted);
   }, [user, lang, setLang]);
 
+  function switchLanguage() {
+    const next = lang === "en" ? "hi" : "en";
+    setLang(next);
+    patch("/account", { language: next }).then(reload).catch(() => undefined);
+  }
+
   const role = user?.role.name;
-  const items = NAV.filter((item) => role && item.roles.includes(role));
+  const items = NAV.filter((item) => role && item.roles.includes(role) && (!item.selfOnly?.includes(role) || !!user?.member_id));
 
   useEffect(() => {
     if (!role) return;
@@ -89,7 +105,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Phones get a bottom tab bar with the first four pages; the rest stay in the menu.
   const tabs = items.slice(0, 4);
-  const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -126,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="mt-3 rounded-xl border border-border bg-raised p-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-accent text-xs font-bold text-brand-ink">{initials || "?"}</div>
+            <Avatar name={user.name} photoId={user.photo_id} size={36} />
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-ink">{user.name}</div>
               <div className="text-xs text-muted">{role ? ROLE_LABEL[role] : ""}</div>
@@ -148,11 +163,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <button
             className="ml-auto h-9 rounded-lg border border-border bg-raised px-3 text-sm font-semibold text-ink transition hover:border-white/20"
-            onClick={() => setLang(lang === "en" ? "hi" : "en")}
+            onClick={switchLanguage}
             aria-label={lang === "en" ? "Switch to Hindi" : "Switch to English"}
           >
             {t("language")}
           </button>
+          <Link href="/account" aria-label={t("nav.account")} className="rounded-full outline-offset-2 transition hover:opacity-90">
+            <Avatar name={user.name} photoId={user.photo_id} size={34} />
+          </Link>
         </header>
         <main className="px-4 pb-28 pt-6 md:px-8 md:pb-10 print:p-0">{children}</main>
       </div>

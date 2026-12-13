@@ -1,68 +1,496 @@
 "use client";
 
-import { useState } from "react";
-import { Download, KeyRound, Trash2 } from "lucide-react";
-import { downloadFile, post } from "@/lib/api";
-import { useSession } from "@/lib/session";
-import { Button, Card, ErrorBox, Field, Input, Notice, PageHeader, errorText } from "@/components/ui";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Camera, Download, Dumbbell, Flame, Globe, KeyRound, Laptop, Loader2, LogOut, MonitorSmartphone, Ruler, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
+import { allMembers, api, del, downloadFile, patch, post, put } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { isStaff, useSession } from "@/lib/session";
+import type { Account, AccountMember, DeviceSession, Member } from "@/lib/types";
+import { Avatar } from "@/components/avatar";
+import { Badge, Button, Card, ErrorBox, Field, Input, Notice, PageHeader, Select, cn, errorText } from "@/components/ui";
+
+const ROLE_LABEL: Record<string, string> = { super_admin: "Platform admin", gym_owner: "Gym owner", receptionist: "Front desk", trainer: "Trainer", member: "Member" };
+const MAX_SIDE = 1024;
+
+/** Phone photos are 3 to 12 MB; send at most 1024 px so the upload is quick on mobile data.
+ * Drawing on a canvas also drops the file's metadata. If the browser can't read the file
+ * (HEIC on a desktop, say) it goes as it is and the server explains. */
+async function shrink(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    if (blob) return blob;
+  } catch {
+    /* fall through */
+  }
+  return file;
+}
+
+/** "Active now", "Last active 5 min ago", "Last active 3 days ago". */
+function lastActive(iso: string) {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (minutes < 2) return "Active now";
+  const ago = (text: string) => `Last active ${text}`;
+  if (minutes < 60) return ago(`${minutes} min ago`);
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return ago(`${hours} h ago`);
+  const days = Math.round(hours / 24);
+  return ago(`${days} day${days === 1 ? "" : "s"} ago`);
+}
+
+function Section({ icon: Icon, title, children, className, action }: { icon: typeof Globe; title: string; children: React.ReactNode; className?: string; action?: React.ReactNode }) {
+  return (
+    <Card className={cn("p-4 sm:p-5", className)}>
+      <div className="mb-3 flex items-center gap-2">
+        <Icon size={18} className="text-brand" aria-hidden />
+        <h2 className="font-bold text-ink">{title}</h2>
+        {action ? <div className="ml-auto">{action}</div> : null}
+      </div>
+      {children}
+    </Card>
+  );
+}
 
 export default function AccountPage() {
-  const { user } = useSession();
-  const [form, setForm] = useState({ current_password: "", new_password: "", again: "" });
+  const { user, reload } = useSession();
+  const { t } = useI18n();
+  const [account, setAccount] = useState<Account | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const isMember = user?.role.name === "member";
 
-  async function change(event: React.FormEvent) {
-    event.preventDefault();
+  const load = useCallback(() => api<Account>("/account").then(setAccount).catch((e) => setError(errorText(e))), []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  /** Runs a change, shows what happened, and refreshes the page and the signed-in user. */
+  async function run<T>(action: () => Promise<T>, done: string, after?: (result: T) => void) {
     setError("");
-    if (form.new_password !== form.again) return setError("The two new passwords are different.");
+    setNotice("");
     try {
-      await post("/auth/change-password", { current_password: form.current_password, new_password: form.new_password });
-      setForm({ current_password: "", new_password: "", again: "" });
-      setNotice("Password changed. Every other phone and computer was signed out.");
+      const result = await action();
+      if (result && typeof result === "object" && "user" in (result as object)) setAccount(result as unknown as Account);
+      after?.(result);
+      reload();
+      setNotice(done);
+      return result;
     } catch (e) {
       setError(errorText(e));
+      return undefined;
     }
   }
 
-  async function requestErasure() {
-    if (!window.confirm("Ask the gym to delete your data? Your login will stop working once they do it.")) return;
+  if (!user) return null;
+  const member = account?.member ?? null;
+  const isMember = user.role.name === "member";
+
+  return (
+    <section>
+      <PageHeader title={t("nav.account")} sub={t("account.sub")} />
+      <ErrorBox message={error} />
+      <Notice message={notice} />
+
+      <ProfileCard account={account} run={run} />
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="space-y-4">
+          {isStaff(user.role.name) && account ? <TrainHereCard account={account} run={run} /> : null}
+          {member ? <DetailsCard member={member} run={run} /> : null}
+          {member ? <TrainingCard member={member} run={run} /> : null}
+          {member && account?.suggested ? <TargetsCard account={account} run={run} /> : null}
+        </div>
+        <div className="space-y-4">
+          <LanguageCard run={run} />
+          <DevicesCard setError={setError} setNotice={setNotice} />
+          {member ? <DownloadsCard setError={setError} /> : null}
+          <PasswordCard run={run} />
+          {isMember ? <MyDataCard run={run} setError={setError} /> : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type Run = <T>(action: () => Promise<T>, done: string, after?: (result: T) => void) => Promise<T | undefined>;
+
+// Photo ------------------------------------------------------------------------------
+
+function ProfileCard({ account, run }: { account: Account | null; run: Run }) {
+  const { user } = useSession();
+  const { t } = useI18n();
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  if (!user) return null;
+
+  async function choose(event: React.ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    event.target.value = "";
+    if (!picked) return;
+    setBusy(true);
+    const blob = await shrink(picked);
+    await run(() => api<Account>("/account/photo", { method: "PUT", body: blob, headers: { "Content-Type": blob.type || "application/octet-stream" } }), "Photo saved.");
+    setBusy(false);
+  }
+
+  return (
+    <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+      <div className="relative self-start sm:self-auto">
+        <Avatar name={user.name} photoId={user.photo_id} size={96} alt={user.photo_id ? `Photo of ${user.name}` : ""} />
+        {busy ? <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60"><Loader2 className="animate-spin text-brand" size={26} aria-label="Uploading" /></span> : null}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-lg font-bold text-ink">{user.name}</div>
+        <div className="truncate text-sm text-muted">{user.email}</div>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          <Badge tone="good">{ROLE_LABEL[user.role.name]}</Badge>
+          {user.gym ? <Badge>{user.gym.name}</Badge> : null}
+          {account?.member && user.role.name !== "member" ? <Badge>Trains here too</Badge> : null}
+        </div>
+        <p className="mt-2 max-w-prose text-xs text-muted">
+          {t("account.photo")}: optional. It shows on your account{user.role.name === "member" ? ", your member card and to your gym's staff" : " and to your gym's staff"}.
+          GymFlow keeps a square copy and drops everything else in the file, including where it was taken.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 sm:flex-col">
+        <input ref={file} type="file" accept="image/*" className="sr-only" onChange={choose} aria-label="Choose a photo" tabIndex={-1} />
+        <Button variant="ghost" onClick={() => file.current?.click()} disabled={busy}><Camera size={16} />{user.photo_id ? "Change photo" : "Add photo"}</Button>
+        {user.photo_id ? (
+          <Button variant="ghost" disabled={busy} onClick={() => window.confirm("Remove your photo?") && run(() => api<Account>("/account/photo", { method: "DELETE" }), "Photo removed.")}>
+            <Trash2 size={16} />Remove
+          </Button>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+// I train here too ------------------------------------------------------------------------
+
+function TrainHereCard({ account, run }: { account: Account; run: Run }) {
+  const { t } = useI18n();
+  const coach = account.user.role.name === "gym_owner" || account.user.role.name === "trainer";
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [mobile, setMobile] = useState("");
+  const [records, setRecords] = useState<Member[]>([]);
+  const [pick, setPick] = useState("");
+  useEffect(() => {
+    if (!account.can_train_here) return;
+    allMembers<Member>("status=active").then((rows) => setRecords(rows.filter((m) => !m.has_login))).catch(() => setRecords([]));
+  }, [account.can_train_here]);
+
+  if (account.member) {
+    return (
+      <Section icon={Dumbbell} title={t("account.trainHere")}>
+        <p className="text-sm text-zinc-300">
+          You track your own strength, body weight and food as <span className="font-semibold text-ink">{account.member.name}</span>.
+          Strength and Calories open on your own record{coach ? "; you can still pick any member to coach them" : ""}.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link href="/strength" className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-ink hover:bg-brand-hover"><Dumbbell size={16} />Open Strength</Link>
+          <Button variant="ghost" onClick={() => window.confirm("Stop tracking your own training? Your history stays on the member record, without your login.") && run(() => del("/account/member").then(() => api<Account>("/account")), "Your login is no longer linked. The member record and its history stay.")}>
+            Unlink
+          </Button>
+        </div>
+      </Section>
+    );
+  }
+  return (
+    <Section icon={Dumbbell} title={t("account.trainHere")}>
+      <p className="mb-3 text-sm text-zinc-300">Train at your own gym? Track your strength, body weight and food with this login, no second account needed.</p>
+      <div className="mb-3 inline-flex rounded-lg border border-border bg-raised p-1 text-sm" role="group" aria-label="How to start">
+        {(["new", "existing"] as const).map((m) => (
+          <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
+            className={cn("rounded-md px-3 py-1.5 font-medium transition", mode === m ? "bg-brand text-brand-ink" : "text-zinc-300 hover:text-ink")}>
+            {m === "new" ? "Start fresh" : "I'm already a member"}
+          </button>
+        ))}
+      </div>
+      {mode === "new" ? (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); run(() => post<Account>("/account/member", { mobile_number: mobile }), "Done. Strength and Calories now open on your own record."); }}>
+          <Field label="Your mobile number" className="min-w-48 flex-1"><Input type="tel" inputMode="tel" autoComplete="tel" required minLength={6} value={mobile} onChange={(e) => setMobile(e.target.value)} /></Field>
+          <Button type="submit">Start tracking</Button>
+        </form>
+      ) : (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (pick) run(() => post<Account>("/account/member", { member_id: pick }), "Linked. Your history on that record is now yours to track."); }}>
+          <Field label="Your member record (without a login)" className="min-w-56 flex-1">
+            <Select value={pick} onChange={(e) => setPick(e.target.value)} required>
+              <option value="">{records.length ? "Choose…" : "No records without a login"}</option>
+              {records.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.mobile_number}</option>)}
+            </Select>
+          </Field>
+          <Button type="submit" disabled={!pick}>Link it</Button>
+        </form>
+      )}
+    </Section>
+  );
+}
+
+// My details --------------------------------------------------------------------------------
+
+function DetailsCard({ member, run }: { member: AccountMember; run: Run }) {
+  const { t } = useI18n();
+  const [form, setForm] = useState({ mobile_number: member.mobile_number, address: member.address ?? "", emergency_contact: member.emergency_contact ?? "", whatsapp_consent: member.whatsapp_consent });
+  useEffect(() => setForm({ mobile_number: member.mobile_number, address: member.address ?? "", emergency_contact: member.emergency_contact ?? "", whatsapp_consent: member.whatsapp_consent }), [member]);
+  return (
+    <Section icon={UserRound} title={t("account.details")}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        run(() => patch<Account>("/account", { ...form, address: form.address || null, emergency_contact: form.emergency_contact || null }), "Details saved.");
+      }}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Mobile number"><Input type="tel" inputMode="tel" autoComplete="tel" required minLength={6} maxLength={30} value={form.mobile_number} onChange={(e) => setForm({ ...form, mobile_number: e.target.value })} /></Field>
+          <Field label="Emergency contact" hint="Name and number"><Input maxLength={80} value={form.emergency_contact} onChange={(e) => setForm({ ...form, emergency_contact: e.target.value })} /></Field>
+        </div>
+        <Field label="Address"><Input autoComplete="street-address" maxLength={300} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-raised p-3 text-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#c4f04d]" checked={form.whatsapp_consent} onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })} />
+          <span><span className="font-semibold text-ink">WhatsApp reminders</span><span className="block text-muted">Renewal and payment reminders from your gym. You can turn this off any time.</span></span>
+        </label>
+        <p className="text-xs text-muted">Your name and join date are kept by the gym; ask the front desk to change them.</p>
+        <Button type="submit">{t("save")}</Button>
+      </form>
+    </Section>
+  );
+}
+
+// Training profile ---------------------------------------------------------------------------
+
+function TrainingCard({ member, run }: { member: AccountMember; run: Run }) {
+  const { t } = useI18n();
+  const year = new Date().getFullYear();
+  const initial = () => ({
+    height_cm: member.height_cm?.toString() ?? "", birth_year: member.birth_year?.toString() ?? "", sex: member.sex ?? "",
+    experience: member.experience ?? "", training_days_per_week: member.training_days_per_week?.toString() ?? "",
+  });
+  const [form, setForm] = useState(initial);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setForm(initial()), [member]);
+  const n = (v: string) => (v ? Number(v) : null);
+  return (
+    <Section icon={Ruler} title={t("account.training")}>
+      <p className="mb-3 text-sm text-muted">All optional. Height and birth year give a calorie estimate; sex picks the strength standards on Records; training days set the weekly goal behind your streak. Your trainer sees this on the Strength page.</p>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        run(() => patch<Account>("/account", {
+          height_cm: n(form.height_cm), birth_year: n(form.birth_year), sex: form.sex || null,
+          experience: form.experience || null, training_days_per_week: n(form.training_days_per_week),
+        }), "Training profile saved.");
+      }}>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Field label="Height (cm)"><Input type="number" inputMode="numeric" min={100} max={250} value={form.height_cm} onChange={(e) => setForm({ ...form, height_cm: e.target.value })} /></Field>
+          <Field label="Birth year"><Input type="number" inputMode="numeric" min={year - 100} max={year - 10} placeholder={`${year - 25}`} value={form.birth_year} onChange={(e) => setForm({ ...form, birth_year: e.target.value })} /></Field>
+          <Field label="Sex">
+            <Select value={form.sex} onChange={(e) => setForm({ ...form, sex: e.target.value })}>
+              <option value="">Not set</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </Select>
+          </Field>
+          <Field label="Experience" hint="Under 1 year, 1 to 3, or 3+ years of lifting">
+            <Select value={form.experience} onChange={(e) => setForm({ ...form, experience: e.target.value })}>
+              <option value="">Not set</option>
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+            </Select>
+          </Field>
+          <Field label="Training days a week" className="col-span-2 sm:col-span-1">
+            <Select value={form.training_days_per_week} onChange={(e) => setForm({ ...form, training_days_per_week: e.target.value })}>
+              <option value="">Not set</option>
+              {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{d} day{d === 1 ? "" : "s"}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <Button type="submit">{t("save")}</Button>
+      </form>
+    </Section>
+  );
+}
+
+// Suggested targets --------------------------------------------------------------------------
+
+const MISSING: Record<string, string> = { weight: "a weigh-in (Strength → Body)", height: "your height", birth_year: "your birth year" };
+
+function TargetsCard({ account, run }: { account: Account; run: Run }) {
+  const { t } = useI18n();
+  const s = account.suggested!;
+  const member = account.member!;
+  const kcal = s.kcal;
+  const goal = member.weight_goal ? { gain: "gain weight", lose: "lose weight", maintain: "keep your weight" }[member.weight_goal] : null;
+  return (
+    <Section icon={Flame} title={t("account.targets")}>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-lg border border-border bg-raised p-3">
+          <div className="text-xs font-medium text-muted">Calories a day</div>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-ink">{s.kcal ? s.kcal.toLocaleString("en-IN") : "—"}</div>
+          {s.maintenance_kcal ? <div className="text-xs text-muted">Maintenance about {s.maintenance_kcal.toLocaleString("en-IN")}</div> : null}
+        </div>
+        <div className="rounded-lg border border-border bg-raised p-3">
+          <div className="text-xs font-medium text-muted">Protein a day</div>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-ink">{s.protein_g ? `${s.protein_g} g` : "—"}</div>
+          {s.protein_low_g ? <div className="text-xs text-muted">Useful range {s.protein_low_g} to {s.protein_high_g} g</div> : null}
+        </div>
+      </div>
+      {s.missing.length ? (
+        <p className="mt-3 text-sm text-zinc-300">Add {s.missing.map((m) => MISSING[m]).join(", ").replace(/, ([^,]*)$/, " and $1")} to see {s.kcal ? "more" : "your calories"}.</p>
+      ) : null}
+      {s.basis ? <p className="mt-3 text-xs text-muted">{s.basis} {goal ? `Your goal: ${goal} (change it on Strength → Body).` : "Set a weight goal on Strength → Body to adjust it."} Check the weekly weight trend and adjust by 100 to 200 kcal if it moves too fast or too slow.</p> : null}
+      {kcal ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button variant={member.daily_kcal_target === kcal ? "ghost" : "primary"} disabled={member.daily_kcal_target === kcal}
+            onClick={() => run(() => put("/nutrition/target", { daily_kcal_target: kcal }).then(() => api<Account>("/account")), `Your daily calorie target is now ${kcal.toLocaleString("en-IN")} kcal.`)}>
+            {member.daily_kcal_target === kcal ? "This is your calorie target" : `Use ${kcal.toLocaleString("en-IN")} kcal as my target`}
+          </Button>
+          {member.daily_kcal_target && member.daily_kcal_target !== kcal ? <span className="text-xs text-muted">Now {member.daily_kcal_target.toLocaleString("en-IN")} kcal</span> : null}
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+// Language ----------------------------------------------------------------------------------
+
+function LanguageCard({ run }: { run: Run }) {
+  const { user } = useSession();
+  const { t, lang, setLang } = useI18n();
+  const choose = (l: "en" | "hi") => {
+    setLang(l);
+    run(() => patch<Account>("/account", { language: l }), l === "hi" ? "भाषा सेव हो गई।" : "Language saved.");
+  };
+  return (
+    <Section icon={Globe} title={t("account.language")}>
+      <div className="inline-flex rounded-lg border border-border bg-raised p-1" role="group" aria-label={t("account.language")}>
+        {(["en", "hi"] as const).map((l) => (
+          <button key={l} type="button" aria-pressed={lang === l} onClick={() => choose(l)}
+            className={cn("min-w-24 rounded-md px-4 py-2 text-sm font-semibold transition", lang === l ? "bg-brand text-brand-ink" : "text-zinc-300 hover:text-ink")}>
+            {l === "en" ? "English" : "हिंदी"}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-muted">{user?.language ? "Saved to your login, so it follows you to any phone or computer." : "Following your gym's language until you pick one."}</p>
+    </Section>
+  );
+}
+
+// Signed-in devices -------------------------------------------------------------------------
+
+function DevicesCard({ setError, setNotice }: { setError: (m: string) => void; setNotice: (m: string) => void }) {
+  const { t } = useI18n();
+  const [devices, setDevices] = useState<DeviceSession[] | null>(null);
+  const load = useCallback(() => api<DeviceSession[]>("/auth/sessions").then(setDevices).catch((e) => setError(errorText(e))), [setError]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const others = devices?.filter((d) => !d.current) ?? [];
+
+  async function act(action: () => Promise<unknown>, done: string) {
+    setError("");
     try {
-      const r = await post<{ detail: string }>("/me/erasure-request", {});
-      setNotice(r.detail);
+      await action();
+      setNotice(done);
+      load();
     } catch (e) {
       setError(errorText(e));
     }
   }
 
   return (
-    <section>
-      <PageHeader title="My account" sub={user ? `${user.name} · ${user.email}` : undefined} />
-      <ErrorBox message={error} />
-      <Notice message={notice} />
-      <Card className="max-w-xl p-4">
-        <h2 className="mb-3 flex items-center gap-2 font-bold"><KeyRound size={18} />Change password</h2>
-        <form onSubmit={change} className="space-y-3">
-          <Field label="Current password"><Input type="password" autoComplete="current-password" required value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} /></Field>
+    <Section icon={MonitorSmartphone} title={t("account.devices")}>
+      {devices === null ? <p className="text-sm text-muted">Loading…</p> : (
+        <ul className="divide-y divide-white/[0.06]">
+          {devices.map((d) => {
+            const Icon = /Android|iPhone|iPad/.test(d.device) ? Smartphone : Laptop;
+            return (
+              <li key={d.id} className="flex items-center gap-3 py-2.5">
+                <Icon size={18} className="shrink-0 text-zinc-400" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">{d.device}{d.current ? <Badge tone="good">This device</Badge> : null}</div>
+                  <div className="text-xs text-muted">{d.current ? "You're using it now" : lastActive(d.last_active)}</div>
+                </div>
+                {d.current ? null : (
+                  <Button variant="ghost" className="h-8 px-3 text-xs" onClick={() => act(() => del(`/auth/sessions/${d.id}`), `${d.device} is signed out.`)}>
+                    <LogOut size={14} />Sign out
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+        <Button variant="ghost" disabled={!others.length}
+          onClick={() => window.confirm("Sign out every other phone and computer? This one stays signed in.") && act(() => post("/auth/sessions/end-others", {}), "Every other device is signed out.")}>
+          <ShieldCheck size={16} />Sign out everywhere else
+        </Button>
+        <span className="text-xs text-muted">Lost a phone? Sign it out here, then change your password.</span>
+      </div>
+    </Section>
+  );
+}
+
+// Downloads, password, my data ------------------------------------------------------------------
+
+function DownloadsCard({ setError }: { setError: (m: string) => void }) {
+  const { t } = useI18n();
+  const day = new Date().toLocaleDateString("en-CA");
+  return (
+    <Section icon={Download} title={t("account.downloads")}>
+      <p className="mb-3 text-sm text-muted">Spreadsheet files (CSV) that open in Excel or Google Sheets.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="ghost" onClick={() => downloadFile("/strength/export/workouts.csv", `gymflow-workouts-${day}.csv`).catch((e) => setError(errorText(e)))}><Download size={16} />Every set</Button>
+        <Button variant="ghost" onClick={() => downloadFile("/strength/export/body.csv", `gymflow-body-${day}.csv`).catch((e) => setError(errorText(e)))}><Download size={16} />Weigh-ins and tape</Button>
+      </div>
+    </Section>
+  );
+}
+
+function PasswordCard({ run }: { run: Run }) {
+  const { t } = useI18n();
+  const [form, setForm] = useState({ current_password: "", new_password: "", again: "" });
+  const [mismatch, setMismatch] = useState(false);
+  return (
+    <Section icon={KeyRound} title={t("account.password")}>
+      <form className="space-y-3" onSubmit={async (e) => {
+        e.preventDefault();
+        setMismatch(form.new_password !== form.again);
+        if (form.new_password !== form.again) return;
+        const ok = await run(() => post("/auth/change-password", { current_password: form.current_password, new_password: form.new_password }), "Password changed. Every other phone and computer was signed out.");
+        if (ok !== undefined) setForm({ current_password: "", new_password: "", again: "" });
+      }}>
+        <Field label="Current password"><Input type="password" autoComplete="current-password" required value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="New password (8+ characters)"><Input type="password" autoComplete="new-password" minLength={8} required value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} /></Field>
           <Field label="New password again"><Input type="password" autoComplete="new-password" minLength={8} required value={form.again} onChange={(e) => setForm({ ...form, again: e.target.value })} /></Field>
-          <Button type="submit">Change password</Button>
-        </form>
-      </Card>
-      {isMember ? (
-        <Card className="mt-4 max-w-xl p-4">
-          <h2 className="mb-1 font-bold">My data</h2>
-          <p className="mb-3 text-sm text-muted">
-            Under India&apos;s data protection law (DPDP Act 2023) you can get a copy of your data and ask for it to be deleted.
-            The gym keeps payment amounts and dates without your name, because tax law requires it.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" onClick={() => downloadFile("/me/export", "my-gymflow-data.json").catch((e) => setError(errorText(e)))}><Download size={16} />Download my data</Button>
-            <Button variant="danger" onClick={requestErasure}><Trash2 size={16} />Ask the gym to delete my data</Button>
-          </div>
-        </Card>
-      ) : null}
-    </section>
+        </div>
+        {mismatch ? <p className="text-sm text-red-300" role="alert">The two new passwords are different.</p> : null}
+        <Button type="submit">{t("account.password")}</Button>
+      </form>
+    </Section>
+  );
+}
+
+function MyDataCard({ run, setError }: { run: Run; setError: (m: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <Section icon={ShieldCheck} title={t("account.data")}>
+      <p className="mb-3 text-sm text-muted">
+        Under India&apos;s data protection law (DPDP Act 2023) you can get a copy of your data and ask for it to be deleted.
+        The gym keeps payment amounts and dates without your name, because tax law requires it.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="ghost" onClick={() => downloadFile("/me/export", "my-gymflow-data.json").catch((e) => setError(errorText(e)))}><Download size={16} />Download all my data</Button>
+        <Button variant="danger" onClick={() => window.confirm("Ask the gym to delete your data? Your login will stop working once they do it.")
+          && run(() => post<{ detail: string }>("/me/erasure-request", {}), "Your request was sent to the gym. They will erase your data and your login will stop working.")}>
+          <Trash2 size={16} />Ask the gym to delete my data
+        </Button>
+      </div>
+    </Section>
   );
 }

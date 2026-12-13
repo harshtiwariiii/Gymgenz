@@ -21,7 +21,7 @@ const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
 export default function StrengthPage() {
   const { t } = useI18n();
-  const { staff, members, memberId, setMemberId, ready } = useMemberChoice();
+  const { staff, members, memberId, setMemberId, selfId, ready } = useMemberChoice();
   const [tab, setTab] = useState<TabId>("log");
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
@@ -55,7 +55,7 @@ export default function StrengthPage() {
       <PageHeader
         title={t("strength.title")}
         sub={t("strength.sub")}
-        action={staff ? <MemberPicker members={members} value={memberId} onChange={setMemberId} /> : null}
+        action={staff ? <MemberPicker members={members} value={memberId} onChange={setMemberId} selfId={selfId} /> : null}
       />
       <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-border bg-canvas/90 px-4 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-1.5">
         <div className="flex gap-1 py-1.5" role="tablist" aria-label={t("strength.title")}>

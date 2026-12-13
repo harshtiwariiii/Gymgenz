@@ -84,7 +84,19 @@ const en = {
   "settings.title": "Gym settings",
   "settings.sub": "Your gym's details, staff logins and activity log.",
   "admin.title": "Platform",
-  "admin.sub": "Every gym on GymFlow. Onboard a new gym in one step."
+  "admin.sub": "Every gym on GymFlow. Onboard a new gym in one step.",
+  "you": "You",
+  "account.sub": "Your photo, details, training profile and the devices signed in.",
+  "account.photo": "Photo",
+  "account.details": "My details",
+  "account.training": "Training profile",
+  "account.targets": "Suggested daily targets",
+  "account.trainHere": "My own training",
+  "account.devices": "Signed-in devices",
+  "account.downloads": "Download my training",
+  "account.password": "Change password",
+  "account.language": "Language",
+  "account.data": "My data"
 };
 
 type Key = keyof typeof en;
@@ -169,7 +181,19 @@ const hi: Record<Key, string> = {
   "settings.title": "जिम सेटिंग्स",
   "settings.sub": "जिम की जानकारी, स्टाफ लॉगिन और गतिविधि लॉग।",
   "admin.title": "प्लेटफ़ॉर्म",
-  "admin.sub": "GymFlow पर हर जिम। नया जिम एक कदम में जोड़ें।"
+  "admin.sub": "GymFlow पर हर जिम। नया जिम एक कदम में जोड़ें।",
+  "you": "आप",
+  "account.sub": "आपकी फ़ोटो, जानकारी, ट्रेनिंग प्रोफ़ाइल और साइन-इन डिवाइस।",
+  "account.photo": "फ़ोटो",
+  "account.details": "मेरी जानकारी",
+  "account.training": "ट्रेनिंग प्रोफ़ाइल",
+  "account.targets": "रोज़ का सुझाया गया लक्ष्य",
+  "account.trainHere": "मेरी अपनी ट्रेनिंग",
+  "account.devices": "साइन-इन डिवाइस",
+  "account.downloads": "मेरी ट्रेनिंग डाउनलोड करें",
+  "account.password": "पासवर्ड बदलें",
+  "account.language": "भाषा",
+  "account.data": "मेरा डेटा"
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, hi };
