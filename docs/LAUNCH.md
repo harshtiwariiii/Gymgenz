@@ -23,7 +23,8 @@ For the first paying gyms. Items marked **(you)** need a decision or an account 
 
 ## Product
 
-- [ ] Onboard one friendly gym first on Basic with a trial; watch a full renewal cycle (reminder → payment → invoice) before taking a second.
-- [ ] Load each new gym's plans and prices with the owner on the demo call; import members from their register or Excel.
-- [ ] Check every number on the website still matches `Backend/app/core/saas.py` (`Frontend/lib/site.ts` holds the copy).
+- [ ] Pilot (pricing off, `PRICING_ENABLED=false`): sign up one friendly gym first, on `/signup` with the owner or from the Platform page; watch a full renewal cycle (reminder → payment → invoice) before taking a second.
+- [ ] Load each new gym's plans and prices with the owner; import members from their register or Excel.
+- [ ] Watch new sign-ups on the Platform page; suspend any that are spam. Set `SELF_SIGNUP_ENABLED=false` if spam becomes a problem.
+- [ ] Before switching pricing on: tell pilot gyms at least 30 days ahead (the pilot terms promise it), set agreed tiers by hand on the Platform page, set `PLATFORM_UPI_ID`, then `PRICING_ENABLED=true` and rebuild the frontend. Check every number on the website still matches `Backend/app/core/saas.py` (`Frontend/lib/site.ts` holds the copy).
 - [ ] Phone apps: follow [MOBILE.md](MOBILE.md) when the web version has steady users.

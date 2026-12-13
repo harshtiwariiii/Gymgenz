@@ -1,6 +1,6 @@
 # GymFlow
 
-Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker and a strength tracker, in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, pricing, demo requests, privacy, terms, account deletion).
+Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker and a strength tracker, in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, gym sign-up, demo requests, privacy, terms, account deletion; pricing is closed during the pilot), in a black and volt-lime theme.
 
 - **Backend:** FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, PostgreSQL 16 (SQLite for local dev and tests)
 - **Frontend:** Next.js 16, React 18, TypeScript, Tailwind, installable as a PWA
@@ -43,7 +43,7 @@ npm ci
 npm run dev
 ```
 
-Website: http://localhost:3000. App sign-in: http://localhost:3000/login.
+Website: http://localhost:3000. App sign-in: http://localhost:3000/login. Create a gym: http://localhost:3000/signup.
 
 ### Demo logins (local only)
 
@@ -75,6 +75,10 @@ Set `PLATFORM_UPI_ID` in `.env` to show gyms a UPI link for paying their GymFlow
 - **Password-reset email** needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` and `APP_BASE_URL` (the site the link opens). Without SMTP, requests are accepted and a warning is logged.
 - **Backups:** the `backup` service runs `pg_dump` daily into `./backups` and keeps `BACKUP_KEEP_DAYS` (14). Copy that folder off the server. Restore with `scripts/restore.sh backups/<file>.dump`.
 - **App icons:** `python scripts/make_icons.py` redraws the PNG icons in `Frontend/public/icons`.
+
+### Pilot mode: pricing off, self sign-up on
+
+GymFlow starts with pricing switched off for the pilot with local gyms: every gym gets every feature with no limits, no prices are shown, and `/pricing` sends visitors to `/signup`, where an owner creates their gym. To open pricing later, set `PRICING_ENABLED=true` in `.env`, rebuild the frontend and restart the API (without Docker: `PRICING_ENABLED=true` for the API and `NEXT_PUBLIC_PRICING_ENABLED=true` for `npm run build`). `SELF_SIGNUP_ENABLED=false` closes sign-up and leaves "Book a demo". Details: [ADR 0008](docs/adr/0008-pilot-without-pricing-and-self-signup.md).
 
 ## Daily job
 
@@ -118,7 +122,7 @@ python -m alembic upgrade head
 | `Backend/alembic` | Migrations, the only owner of the schema |
 | `Backend/tests` | API, tenant isolation, nutrition, strength, jobs, migration drift |
 | `Frontend/app/(app)` | Signed-in screens: one folder per screen, plus the printable invoice |
-| `Frontend/app/(site)` | Public website: landing, pricing, contact, privacy, terms, delete-account |
+| `Frontend/app/(site)` | Public website: landing, pricing (closed in the pilot), contact, privacy, terms, delete-account |
 | `Frontend/public` | Icons, service worker (`sw.js`), offline page |
 | `Frontend/lib` | API client (cookie session, refresh), session, English/Hindi dictionary, website settings (`site.ts`) |
 | `scripts` | Database backup and restore, icon generator |

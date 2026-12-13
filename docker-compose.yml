@@ -33,6 +33,9 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       PLATFORM_UPI_ID: ${PLATFORM_UPI_ID:-}
+      # Pilot: pricing off (every gym gets everything, free). The website reads the same value.
+      PRICING_ENABLED: ${PRICING_ENABLED:-false}
+      SELF_SIGNUP_ENABLED: ${SELF_SIGNUP_ENABLED:-true}
       SEED_DEMO: ${SEED_DEMO:-false}
       # The first platform admin is created from these when none exists yet.
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
@@ -123,6 +126,9 @@ services:
         NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
         NEXT_PUBLIC_SUPPORT_PHONE: ${NEXT_PUBLIC_SUPPORT_PHONE:-}
         NEXT_PUBLIC_GRIEVANCE_OFFICER: ${NEXT_PUBLIC_GRIEVANCE_OFFICER:-}
+        # One switch for both: PRICING_ENABLED / SELF_SIGNUP_ENABLED in .env.
+        NEXT_PUBLIC_PRICING_ENABLED: ${PRICING_ENABLED:-false}
+        NEXT_PUBLIC_SIGNUP_ENABLED: ${SELF_SIGNUP_ENABLED:-true}
     ports:
       - "3000:3000"
     depends_on:

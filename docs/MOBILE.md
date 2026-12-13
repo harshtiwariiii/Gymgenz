@@ -1,6 +1,6 @@
 # GymFlow phone apps: the plan
 
-Nothing here is built yet. This is what the API and website already provide for store apps, and the steps to ship them.
+Nothing here is built yet, on purpose: the website and installable web app come first, and store apps start after the pilot with local gyms. This is what the API and website already provide for store apps, and the steps to ship them.
 
 ## Approach
 

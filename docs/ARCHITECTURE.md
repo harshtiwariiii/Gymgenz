@@ -6,7 +6,7 @@ GymFlow is a modular monolith: one FastAPI service and one PostgreSQL database s
 
 ```mermaid
 flowchart LR
-  visitor[Gym owner browsing] --> site[Website<br/>/, /pricing, /contact, legal]
+  visitor[Gym owner browsing] --> site[Website<br/>/, /signup, /contact, legal]
   site -->|POST /public/leads| api
   staff[Staff browser<br/>owner, desk, trainer] --> web[Next.js app<br/>PWA, English/Hindi]
   member[Member phone<br/>PWA, later store app] --> web
@@ -143,7 +143,9 @@ Each gym runs in its own try/rollback: one gym's error is logged and the rest st
 
 ## SaaS tiers
 
-Defined in `Backend/app/core/saas.py` and enforced on the server:
+**Pilot (now):** `PRICING_ENABLED=false`, the default. Every gym is on a `pilot` tier with every feature and no limits, and no plan or price is shown on the website or in the app. Owners create their gym on `/signup`. See [ADR 0008](adr/0008-pilot-without-pricing-and-self-signup.md).
+
+When pricing is switched on, these tiers are defined in `Backend/app/core/saas.py` and enforced on the server:
 
 | Plan | Price | Members | Staff logins besides the owner | Adds |
 |---|---|---|---|---|
@@ -159,6 +161,6 @@ Defined in `Backend/app/core/saas.py` and enforced on the server:
 
 ## Website and app launch
 
-- The public website lives in the same Next.js app (`app/(site)`): landing, pricing, demo request, privacy policy, terms and the account-deletion page app stores ask for. Demo requests land in `leads`, which the super admin works through on the Platform page. Sitemap and robots are generated.
+- The public website lives in the same Next.js app (`app/(site)`): landing, pricing (closed during the pilot), demo request, privacy policy, terms and the account-deletion page app stores ask for. Sign-in and gym sign-up are `/login` and `/signup`. The look is a black theme with one volt-lime accent (tokens in `tailwind.config.ts`, shared pieces in `components/ui.tsx`); printed invoices switch to black on white. Demo requests land in `leads`, which the super admin works through on the Platform page. Sitemap and robots are generated.
 - The web app is installable (manifest with PNG and maskable icons, a service worker that caches only build files and shows an offline page; it never caches the API or signed-in pages).
 - Store apps are prepared for, not built: `GET /public/meta` tells an app its minimum and latest version, `POST /me/devices` registers a push token, and bearer tokens with rotation already work for non-browser clients. The plan is in [MOBILE.md](MOBILE.md); the go-live checklist is in [LAUNCH.md](LAUNCH.md).
