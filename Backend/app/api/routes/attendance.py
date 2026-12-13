@@ -27,10 +27,16 @@ def list_attendance(
     rows = BaseRepository(db, models.AttendanceRecord).list(
         scope.gym_id, limit, offset, order_by=models.AttendanceRecord.check_in_time.desc(), filters=filters
     )
-    # Names come with the visits, so the desk never has to load every member to show them.
+    # Names and photos come with the visits, so the desk never has to load every member to show them.
     ids = {r.member_id for r in rows}
-    names = dict(db.execute(select(models.Member.id, models.Member.name).where(models.Member.gym_id == scope.gym_id, models.Member.id.in_(ids))).all()) if ids else {}
-    return [AttendanceOut.model_validate(r).model_copy(update={"member_name": names.get(r.member_id)}) for r in rows]
+    found = db.scalars(select(models.Member).where(models.Member.gym_id == scope.gym_id, models.Member.id.in_(ids))).all() if ids else []
+    members = {m.id: m for m in found}
+
+    def out(r: models.AttendanceRecord) -> AttendanceOut:
+        m = members.get(r.member_id)
+        return AttendanceOut.model_validate(r).model_copy(update={"member_name": m.name if m else None, "member_photo_id": m.photo_id if m else None})
+
+    return [out(r) for r in rows]
 
 
 @router.post("/check-in", response_model=CheckInResult, status_code=status.HTTP_201_CREATED)

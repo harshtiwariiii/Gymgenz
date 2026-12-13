@@ -206,6 +206,16 @@ def test_check_in_shows_the_members_photo(client, gym):
     photo_id = put_member_photo(client, gym.owner, member["id"], jpeg()).json()["photo_id"]
     again = client.post(f"{API}/attendance/check-in", headers=gym.owner, json={"qr_token": member["qr_token"]})
     assert again.json()["member_photo_id"] == photo_id
+    # The attendance list shows it too, for every visit of that member.
+    visits = client.get(f"{API}/attendance", headers=gym.owner).json()
+    assert visits and all(v["member_photo_id"] == photo_id for v in visits if v["member_id"] == member["id"])
+    # A staff login training here shows the photo on their login.
+    own_id = client.post(f"{API}/account/member", headers=gym.owner, json={"mobile_number": "9000044444"}).json()["member"]["id"]
+    own = client.get(f"{API}/members/{own_id}", headers=gym.owner).json()
+    owner_photo = put_photo(client, gym.owner, jpeg()).json()["user"]["photo_id"]
+    assert client.post(f"{API}/attendance/check-in", headers=gym.owner, json={"qr_token": own["qr_token"]}).json()["member_photo_id"] == owner_photo
+    mine = next(v for v in client.get(f"{API}/attendance", headers=gym.owner).json() if v["member_id"] == own["id"])
+    assert mine["member_photo_id"] == owner_photo and mine["member_name"] == "Arjun Owner"
 
 
 def test_who_may_add_a_members_photo(client, gym, auth):

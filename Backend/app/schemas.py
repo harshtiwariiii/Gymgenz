@@ -378,11 +378,11 @@ class AttendanceOut(ORMModel):
     source_type: str
     auto_closed: bool = False
     member_name: str | None = None
+    member_photo_id: str | None = None  # so the desk can match the face to the card
 
 
 class CheckInResult(AttendanceOut):
     member_name: str
-    member_photo_id: str | None = None  # so the desk can match the face to the card
     membership_status: str
     expiry_date: date | None
 

@@ -80,7 +80,12 @@ export default function AttendancePage() {
           <Table head={[t("member"), "In", "Out", "Minutes", ""]}>
             {rows.map((r) => (
               <tr key={r.id} className="border-t border-border">
-                <td className="p-3 font-semibold">{r.member_name ?? r.member_id.slice(0, 8)}</td>
+                <td className="p-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={r.member_name ?? "?"} photoId={r.member_photo_id} memberId={r.member_id} size={32} />
+                    <span className="font-semibold">{r.member_name ?? r.member_id.slice(0, 8)}</span>
+                  </div>
+                </td>
                 <td className="p-3">{new Date(r.check_in_time).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}</td>
                 <td className="p-3">{r.auto_closed ? <span className="text-xs text-muted" title="Not checked out; closed at the end of the day">no check-out</span> : r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString("en-IN", { timeStyle: "short" }) : "—"}</td>
                 <td className="p-3">{r.duration_minutes ?? "—"}</td>
