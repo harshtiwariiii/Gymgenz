@@ -5,33 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Download, Dumbbell, Flame, Globe, KeyRound, Laptop, Loader2, LogOut, MonitorSmartphone, Ruler, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
 import { allMembers, api, del, downloadFile, patch, post, put } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { photoBody, shrink } from "@/lib/photo";
 import { isStaff, useSession } from "@/lib/session";
 import type { Account, AccountMember, DeviceSession, Member } from "@/lib/types";
 import { Avatar } from "@/components/avatar";
 import { Badge, Button, Card, ErrorBox, Field, Input, Notice, PageHeader, Select, cn, errorText } from "@/components/ui";
 
 const ROLE_LABEL: Record<string, string> = { super_admin: "Platform admin", gym_owner: "Gym owner", receptionist: "Front desk", trainer: "Trainer", member: "Member" };
-const MAX_SIDE = 1024;
-
-/** Phone photos are 3 to 12 MB; send at most 1024 px so the upload is quick on mobile data.
- * Drawing on a canvas also drops the file's metadata. If the browser can't read the file
- * (HEIC on a desktop, say) it goes as it is and the server explains. */
-async function shrink(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-    if (blob) return blob;
-  } catch {
-    /* fall through */
-  }
-  return file;
-}
 
 /** "Active now", "Last active 5 min ago", "Last active 3 days ago". */
 function lastActive(iso: string) {
@@ -135,7 +115,7 @@ function ProfileCard({ account, run }: { account: Account | null; run: Run }) {
     if (!picked) return;
     setBusy(true);
     const blob = await shrink(picked);
-    await run(() => api<Account>("/account/photo", { method: "PUT", body: blob, headers: { "Content-Type": blob.type || "application/octet-stream" } }), "Photo saved.");
+    await run(() => api<Account>("/account/photo", photoBody(blob)), "Photo saved.");
     setBusy(false);
   }
 
@@ -155,7 +135,8 @@ function ProfileCard({ account, run }: { account: Account | null; run: Run }) {
         </div>
         <p className="mt-2 max-w-prose text-xs text-muted">
           {t("account.photo")}: optional. It shows on your account{user.role.name === "member" ? ", your member card and to your gym's staff" : " and to your gym's staff"}.
-          GymFlow keeps a square copy and drops everything else in the file, including where it was taken.
+          {user.role.name === "member" ? " The front desk may add it for you; you can change or remove it here any time." : ""}
+          {" "}GymFlow keeps a square copy and drops everything else in the file, including where it was taken.
         </p>
       </div>
       <div className="flex flex-wrap gap-2 sm:flex-col">

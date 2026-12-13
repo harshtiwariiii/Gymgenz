@@ -111,7 +111,7 @@ export type Membership = {
   cancel_reason: string | null;
 };
 
-export type CheckInResult = { id: string; member_id: string; check_in_time: string; member_name: string; membership_status: "active" | "expired" | "none" | "frozen" | "not_started"; expiry_date: string | null };
+export type CheckInResult = { id: string; member_id: string; member_photo_id: string | null; check_in_time: string; member_name: string; membership_status: "active" | "expired" | "none" | "frozen" | "not_started"; expiry_date: string | null };
 export type Attendance = { id: string; member_id: string; member_name?: string | null; check_in_time: string; check_out_time: string | null; duration_minutes: number | null; source_type: string; auto_closed: boolean };
 
 export type Payment = {

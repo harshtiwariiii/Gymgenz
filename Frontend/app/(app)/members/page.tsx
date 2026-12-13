@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Archive, Download, KeyRound, Plus, QrCode, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Archive, Camera, Download, KeyRound, Loader2, Plus, QrCode, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { allMembers, api, apiBlobUrl, del, downloadFile, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { photoBody, shrink } from "@/lib/photo";
 import { useSession } from "@/lib/session";
 import type { Member } from "@/lib/types";
 import { Avatar } from "@/components/avatar";
@@ -25,6 +26,7 @@ export default function MembersPage() {
   const [form, setForm] = useState<typeof empty | null>(null);
   const [qr, setQr] = useState<{ id: string; name: string; url: string } | null>(null);
   const [loginFor, setLoginFor] = useState<Member | null>(null);
+  const [photoFor, setPhotoFor] = useState<Member | null>(null);
 
   const load = useCallback(async (search = q, st = status) => {
     try {
@@ -156,6 +158,15 @@ export default function MembersPage() {
         </Card>
       ) : null}
       {loginFor ? <LoginPanel member={loginFor} onDone={(msg) => { setLoginFor(null); if (msg) setNotice(msg); load(); }} onError={setError} /> : null}
+      {photoFor ? (
+        <PhotoPanel
+          key={photoFor.id}
+          member={photoFor}
+          onSaved={(m, msg) => { setPhotoFor(m); setError(""); setNotice(msg); setMembers((all) => all.map((x) => (x.id === m.id ? m : x))); }}
+          onClose={() => setPhotoFor(null)}
+          onError={setError}
+        />
+      ) : null}
       <Card className="overflow-hidden">
         <Table head={["Name", "Mobile", "Joined", "Status", "App login", ""]} minWidth={820}>
           {members.map((m) => (
@@ -190,6 +201,7 @@ export default function MembersPage() {
                   ) : null}
                   {canEdit && m.status !== "archived" && !m.erased_at ? (
                     <>
+                      {m.staff_login ? null : <Button variant="ghost" className="h-8 px-2" onClick={() => setPhotoFor(m)} aria-label={`Photo of ${m.name}`} title={m.photo_id ? "Change photo" : "Add photo"}><Camera size={15} /></Button>}
                       {m.staff_login ? null : <Button variant="ghost" className="h-8 px-2" onClick={() => setLoginFor(m)} aria-label={`App login for ${m.name}`}><KeyRound size={15} /></Button>}
                       <Button variant="ghost" className="h-8 px-2 text-xs" onClick={async () => { await patch(`/members/${m.id}`, { status: m.status === "active" ? "inactive" : "active" }).catch((e) => setError(errorText(e))); load(); }}>
                         {m.status === "active" ? "Mark inactive" : "Mark active"}
@@ -262,6 +274,64 @@ function LoginPanel({ member, onDone, onError }: { member: Member; onDone: (noti
           <Button type="submit"><KeyRound size={16} />Create login</Button>
         </form>
       )}
+    </Card>
+  );
+}
+
+/** The front desk adds, changes or removes a member's photo: the same one the member
+ * sees on My account. Phones offer the camera or the gallery from the file picker. */
+function PhotoPanel({ member, onSaved, onClose, onError }: {
+  member: Member;
+  onSaved: (member: Member, notice: string) => void;
+  onClose: () => void;
+  onError: (message: string) => void;
+}) {
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send(action: () => Promise<Member>, notice: string) {
+    setBusy(true);
+    try {
+      onSaved(await action(), notice);
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function choose(event: React.ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    event.target.value = "";
+    if (!picked) return;
+    const blob = await shrink(picked);
+    await send(() => api<Member>(`/members/${member.id}/photo`, photoBody(blob)), `Photo saved for ${member.name}.`);
+  }
+
+  return (
+    <Card className="mb-4 flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+      <div className="relative self-start sm:self-auto">
+        <Avatar name={member.name} photoId={member.photo_id} memberId={member.id} size={96} alt={member.photo_id ? `Photo of ${member.name}` : ""} />
+        {busy ? <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60"><Loader2 className="animate-spin text-brand" size={26} aria-label="Saving" /></span> : null}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="font-bold">Photo of {member.name}</div>
+        <p className="mt-1 max-w-prose text-sm text-muted">
+          Only with the member&apos;s OK. It helps the desk match a face to a QR card at check-in.
+          {member.has_login ? " The member sees the same photo on My account and can change or remove it there." : ""}
+          {" "}GymFlow keeps a square copy and drops everything else in the file, including where it was taken.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 sm:flex-col">
+        <input ref={file} type="file" accept="image/*" className="sr-only" onChange={choose} aria-label={`Choose a photo of ${member.name}`} tabIndex={-1} />
+        <Button onClick={() => file.current?.click()} disabled={busy}><Camera size={16} />{member.photo_id ? "Change photo" : "Take or choose photo"}</Button>
+        {member.photo_id ? (
+          <Button variant="ghost" disabled={busy} onClick={() => window.confirm(`Remove ${member.name}'s photo?`) && send(() => api<Member>(`/members/${member.id}/photo`, { method: "DELETE" }), `Photo removed for ${member.name}.`)}>
+            <Trash2 size={16} />Remove
+          </Button>
+        ) : null}
+        <Button variant="ghost" onClick={onClose}><X size={16} />Close</Button>
+      </div>
     </Card>
   );
 }

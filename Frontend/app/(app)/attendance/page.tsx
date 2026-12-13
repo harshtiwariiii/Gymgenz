@@ -5,6 +5,7 @@ import { LogIn, LogOut, QrCode } from "lucide-react";
 import { api, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { Attendance, CheckInResult } from "@/lib/types";
+import { Avatar } from "@/components/avatar";
 import { Badge, Button, Card, ErrorBox, Input, PageHeader, Table, errorText } from "@/components/ui";
 
 export default function AttendancePage() {
@@ -59,11 +60,18 @@ export default function AttendancePage() {
           </form>
           {result ? (
             <div className="mt-4 rounded-md border border-border p-3">
-              <div className="text-lg font-bold">{result.member_name}</div>
-              <div className="mt-1 flex items-center gap-2 text-sm">
-                <Badge tone={result.membership_status === "active" ? "good" : "bad"}>{STATUS_TEXT[result.membership_status]}</Badge>
-                {result.expiry_date ? <span className="text-muted">until {result.expiry_date}</span> : null}
+              <div className="flex items-center gap-3">
+                {/* A face to match against the person at the desk: a QR screenshot can be shared, a face can't. */}
+                <Avatar name={result.member_name} photoId={result.member_photo_id} memberId={result.member_id} size={64} alt={result.member_photo_id ? `Photo of ${result.member_name}` : ""} />
+                <div className="min-w-0">
+                  <div className="text-lg font-bold">{result.member_name}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                    <Badge tone={result.membership_status === "active" ? "good" : "bad"}>{STATUS_TEXT[result.membership_status]}</Badge>
+                    {result.expiry_date ? <span className="text-muted">until {result.expiry_date}</span> : null}
+                  </div>
+                </div>
               </div>
+              {result.member_photo_id ? null : <p className="mt-2 text-xs text-muted">No photo yet. Add one in Members (with their OK) to match faces at check-in.</p>}
               {result.membership_status !== "active" ? <p className="mt-2 text-sm font-semibold text-red-400">{result.membership_status === "frozen" ? "Membership is on hold. Unfreeze it in Memberships if they're back." : result.membership_status === "not_started" ? "Their plan hasn't started yet." : "Ask for renewal before the workout."}</p> : null}
             </div>
           ) : null}
