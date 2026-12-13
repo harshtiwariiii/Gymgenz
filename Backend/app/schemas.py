@@ -771,6 +771,227 @@ class StrengthProgress(BaseModel):
     muscles: list[MuscleProgress]
 
 
+# --- Body log ------------------------------------------------------------------
+
+BodyKg = Annotated[Decimal, Field(gt=20, lt=400, max_digits=4, decimal_places=1)]
+WeightGoal = Literal["gain", "lose", "maintain"]
+
+
+class BodyLogCreate(BaseModel):
+    """One day's entry. Fields sent replace that day's values; fields left out stay."""
+
+    member_id: str | None = None
+    logged_on: date | None = None
+    weight_kg: BodyKg | None = None
+    waist_cm: Decimal | None = Field(default=None, ge=30, le=250, max_digits=4, decimal_places=1)
+    chest_cm: Decimal | None = Field(default=None, ge=40, le=250, max_digits=4, decimal_places=1)
+    arm_cm: Decimal | None = Field(default=None, ge=10, le=80, max_digits=3, decimal_places=1)
+    thigh_cm: Decimal | None = Field(default=None, ge=20, le=120, max_digits=4, decimal_places=1)
+
+    @model_validator(mode="after")
+    def something_to_save(self):
+        if all(getattr(self, f) is None for f in ("weight_kg", "waist_cm", "chest_cm", "arm_cm", "thigh_cm")):
+            raise ValueError("Enter a weight or at least one measurement")
+        return self
+
+
+class BodyLogOut(ORMModel):
+    id: str
+    member_id: str
+    logged_on: date
+    weight_kg: Decimal | None
+    waist_cm: Decimal | None
+    chest_cm: Decimal | None
+    arm_cm: Decimal | None
+    thigh_cm: Decimal | None
+
+
+class WeightGoalUpdate(BaseModel):
+    member_id: str | None = None
+    weight_goal: WeightGoal | None = None
+    target_weight_kg: BodyKg | None = None
+
+
+class WeightPoint(BaseModel):
+    logged_on: date
+    weight_kg: Decimal
+    avg7_kg: Decimal
+
+
+class MeasurementChange(BaseModel):
+    field: str
+    latest: Decimal
+    latest_on: date
+    first: Decimal
+    first_on: date
+    change: Decimal
+
+
+class BodySummary(BaseModel):
+    member_id: str
+    goal: str | None
+    target_weight_kg: Decimal | None
+    latest_weight_kg: Decimal | None
+    latest_on: date | None
+    avg7_kg: Decimal | None
+    change_7d_kg: Decimal | None
+    change_30d_kg: Decimal | None
+    weekly_rate_kg: Decimal | None
+    weekly_rate_pct: Decimal | None
+    pace: str
+    advice: str
+    weeks_to_target: int | None
+    protein_g_per_day: Decimal | None
+    protein_days: int
+    protein_g_per_kg: Decimal | None
+    protein_advice: str | None
+    points: list[WeightPoint]
+    measurements: list[MeasurementChange]
+    entries: list[BodyLogOut]
+
+
+# --- Quick typed logging and insights ------------------------------------------
+
+class QuickLogRequest(BaseModel):
+    member_id: str | None = None
+    text: str = Field(min_length=1, max_length=4000)
+    performed_on: date | None = None
+    dry_run: bool = True
+
+
+class QuickSet(BaseModel):
+    weight_kg: Decimal
+    reps: int
+    load_kg: Decimal
+    e1rm_kg: Decimal
+
+
+class QuickLine(BaseModel):
+    line_no: int
+    text: str
+    kind: str
+    performed_on: date
+    exercise_id: str | None
+    exercise_name: str | None
+    primary_muscle: str | None
+    sets: list[QuickSet]
+    body: dict[str, Decimal] | None
+    note: str | None
+    error: str | None
+    last: str | None
+    next: str | None
+    new_pr: bool
+
+
+class QuickLogResult(BaseModel):
+    lines: list[QuickLine]
+    saved: bool
+    sets_saved: int
+    body_saved: int
+    errors: int
+    new_prs: list[str]
+
+
+class LastWorkout(BaseModel):
+    performed_on: date | None
+    text: str
+
+
+class NextHint(BaseModel):
+    weight_kg: Decimal
+    reps: int
+    text: str
+    alt: str | None
+
+
+class PersonalRecord(BaseModel):
+    exercise_id: str
+    exercise_name: str
+    primary_muscle: str
+    equipment: str
+    best_e1rm_kg: Decimal
+    best_on: date
+    best_set: str
+    heaviest_kg: Decimal
+    heaviest_reps: int
+    heaviest_on: date
+    first_e1rm_kg: Decimal
+    first_on: date
+    gain_pct: Decimal | None
+    sessions: int
+    last_on: date
+    last_sets: str
+    next: NextHint | None
+    new_pr: bool
+    plateau: bool
+    relative_to_bw: Decimal | None
+
+
+class WeekSets(BaseModel):
+    week_start: date
+    sets: Decimal
+
+
+class MuscleSets(BaseModel):
+    muscle: str
+    weeks: list[WeekSets]
+    this_week: Decimal
+    avg_4w: Decimal | None
+    status: str | None
+
+
+class Balance(BaseModel):
+    name: str
+    a: int
+    b: int
+    ratio: Decimal | None
+    tone: str
+    text: str
+
+
+class TrainingDay(BaseModel):
+    day: date
+    sets: int
+
+
+class NeglectedMuscle(BaseModel):
+    muscle: str
+    last_on: date | None
+    days_ago: int | None
+
+
+class MonthSummary(BaseModel):
+    month: str
+    training_days: int
+    sets: int
+    volume_kg: Decimal
+    prs: int
+
+
+class Tip(BaseModel):
+    kind: str
+    tone: str
+    text: str
+
+
+class StrengthInsights(BaseModel):
+    member_id: str
+    body_weight_kg: Decimal | None
+    records: list[PersonalRecord]
+    muscle_sets: list[MuscleSets]
+    target_sets: list[int]
+    balance: list[Balance]
+    calendar: list[TrainingDay]
+    calendar_from: date
+    streak_weeks: int
+    days_this_week: int
+    avg_days_per_week: Decimal
+    last_trained: date | None
+    neglected: list[NeglectedMuscle]
+    monthly: list[MonthSummary]
+    tips: list[Tip]
+
+
 # --- Public website and apps ---------------------------------------------------
 
 class AppMeta(BaseModel):

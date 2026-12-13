@@ -218,6 +218,18 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
             for _ in range(3):
                 db.add(models.WorkoutSet(gym_id=gym.id, member_id=members[0].id, exercise_id=exercises[name].id, performed_on=day, weight_kg=weight, reps=reps, e1rm_kg=epley_e1rm(weight, reps), load_kg=weight))
 
+    # Eight weeks of weigh-ins for Neha on a lean gain (about 0.3% a week), ending at her
+    # current 58.0 kg, with the day-to-day wobble real scales show; tape every 4 weeks.
+    members[0].weight_goal, members[0].target_weight_kg = "gain", Decimal("60.0")
+    wobble = [0.2, -0.1, 0.3, -0.2, 0.1, 0.0, -0.3, 0.2, 0.1, -0.1, 0.2, -0.2, 0.0, 0.1, -0.1, 0.0]
+    tape = {56: ("69.0", "84.0", "26.0", "51.0"), 28: ("69.0", "84.5", "26.5", "51.5"), 0: ("69.5", "85.0", "27.0", "52.0")}
+    for i, back in enumerate([56, 52, 49, 45, 42, 38, 35, 31, 28, 24, 21, 17, 14, 10, 7, 3, 0]):
+        trend = 58.0 - 1.4 * back / 56
+        weight = Decimal(str(round(trend + (wobble[i % len(wobble)] if back else 0), 1)))
+        waist, chest, arm, thigh = (Decimal(v) for v in tape[back]) if back in tape else (None,) * 4
+        db.add(models.BodyLog(gym_id=gym.id, member_id=members[0].id, logged_on=today - timedelta(days=back), weight_kg=weight,
+                              waist_cm=waist, chest_cm=chest, arm_cm=arm, thigh_cm=thigh))
+
     db.add(models.Notification(gym_id=gym.id, member_id=members[1].id, channel="whatsapp", notification_type="membership_expiry", title="Membership expiring soon", message="Hi Rohan Mehta, your Quarterly membership at GymFlow Demo Fitness ends soon. Renew at the desk or pay by UPI to keep training.", status="pending"))
     db.commit()
 

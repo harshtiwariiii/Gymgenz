@@ -6,8 +6,26 @@ from sqlalchemy.orm import Session
 from app.api.deps import COACH_ROLES, Scope, resolve_member, scope_for
 from app.core.database import get_db
 from app.core.timeutils import gym_today
-from app.schemas import BodyWeightOut, BodyWeightUpdate, ExerciseCreate, ExerciseOut, ExerciseUpdate, Muscle, StrengthProgress, WorkoutSetCreate, WorkoutSetOut
-from app.services import audit
+from app.schemas import (
+    BodyLogCreate,
+    BodyLogOut,
+    BodySummary,
+    BodyWeightOut,
+    BodyWeightUpdate,
+    ExerciseCreate,
+    ExerciseOut,
+    ExerciseUpdate,
+    LastWorkout,
+    Muscle,
+    QuickLogRequest,
+    QuickLogResult,
+    StrengthInsights,
+    StrengthProgress,
+    WeightGoalUpdate,
+    WorkoutSetCreate,
+    WorkoutSetOut,
+)
+from app.services.body_service import BodyService
 from app.services.strength_service import MUSCLES, StrengthService, set_out
 
 router = APIRouter()
@@ -71,17 +89,70 @@ def delete_set(set_id: str, db: Session = Depends(get_db), scope: Scope = Depend
 
 
 @router.get("/progress", response_model=StrengthProgress)
-def progress(member_id: str | None = None, weeks: int = Query(8, ge=2, le=52), db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
-    """Weekly strength gain per exercise and per muscle."""
+def progress(member_id: str | None = None, weeks: int = Query(8, ge=2, le=520), db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Weekly strength gain per exercise and per muscle. Ranges longer than the
+    member's history start at their first workout (weeks=520 means all time)."""
     member = resolve_member(db, scope, member_id)
     return StrengthService(db).progress(scope.gym, member, weeks)
 
 
+@router.get("/insights", response_model=StrengthInsights)
+def insights(member_id: str | None = None, weeks: int = Query(12, ge=4, le=52), db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Records, weekly sets per muscle, balance, calendar, plateaus and coach's tips."""
+    member = resolve_member(db, scope, member_id)
+    return StrengthService(db).insights(scope.gym, member, weeks)
+
+
+@router.post("/quick-log", response_model=QuickLogResult)
+def quick_log(payload: QuickLogRequest, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Typed lines such as "bench 60x8x3". dry_run (the default) only previews;
+    dry_run=false saves every line, or nothing if a line can't be read."""
+    member = resolve_member(db, scope, payload.member_id)
+    return StrengthService(db).quick_log(scope.gym, member, payload.text, payload.performed_on, payload.dry_run, scope.user)
+
+
+@router.get("/quick-log/last", response_model=LastWorkout)
+def last_workout(member_id: str | None = None, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """The latest training day written as quick-log lines, to repeat it."""
+    member = resolve_member(db, scope, member_id)
+    return StrengthService(db).last_workout(scope.gym, member)
+
+
+@router.get("/body", response_model=BodySummary)
+def body_summary(member_id: str | None = None, days: int = Query(90, ge=7, le=3650), db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Weight trend (7-day average, weekly rate, pace for the goal), measurements and protein per kg."""
+    member = resolve_member(db, scope, member_id)
+    return BodyService(db).summary(scope.gym, member, days)
+
+
+@router.post("/body", response_model=BodyLogOut)
+def save_body_log(payload: BodyLogCreate, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    member = resolve_member(db, scope, payload.member_id)
+    values = payload.model_dump(exclude={"member_id", "logged_on"}, exclude_none=True)
+    return BodyService(db).upsert(scope.gym, member, payload.logged_on, values, scope.user)
+
+
+@router.delete("/body/{log_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_body_log(log_id: str, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    service = BodyService(db)
+    log = service.get(scope.gym_id, log_id)
+    member = resolve_member(db, scope, log.member_id)
+    service.delete(member, log, scope.user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/body/goal", response_model=BodySummary)
+def set_weight_goal(payload: WeightGoalUpdate, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    member = resolve_member(db, scope, payload.member_id)
+    service = BodyService(db)
+    service.set_goal(member, payload.weight_goal, payload.target_weight_kg, scope.user)
+    return service.summary(scope.gym, member, 90)
+
+
 @router.put("/body-weight", response_model=BodyWeightOut)
 def set_body_weight(payload: BodyWeightUpdate, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
-    """Members update their own body weight (used as the load of bodyweight exercises); coaches can too."""
+    """Members update their own body weight (used as the load of bodyweight exercises); coaches can too.
+    Saves today's weigh-in, so the history keeps every change."""
     member = resolve_member(db, scope, payload.member_id)
-    member.body_weight_kg = payload.body_weight_kg
-    audit.record(db, scope.gym_id, scope.user, "member.body_weight", "member", member.id, f"{payload.body_weight_kg} kg")
-    db.commit()
+    BodyService(db).upsert(scope.gym, member, None, {"weight_kg": payload.body_weight_kg}, scope.user)
     return BodyWeightOut(member_id=member.id, body_weight_kg=member.body_weight_kg)

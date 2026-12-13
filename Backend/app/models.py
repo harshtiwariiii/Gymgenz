@@ -85,7 +85,11 @@ class Member(Base, TimestampMixin):
     qr_token: Mapped[str] = mapped_column(String(80), unique=True, default=new_id)
     whatsapp_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     daily_kcal_target: Mapped[int | None] = mapped_column(Integer)
+    # The latest weigh-in, kept in step with body_logs so lists and forms can show it.
     body_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    # What the member is aiming for: gain | lose | maintain (None = not set).
+    weight_goal: Mapped[str | None] = mapped_column(String(10))
+    target_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
     # DPDP Act: a member can ask for their data to be erased; the owner carries it out.
     erasure_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -335,6 +339,23 @@ class WorkoutSet(Base, TimestampMixin):
     exercise = relationship("Exercise", lazy="joined")
 
 
+class BodyLog(Base, TimestampMixin):
+    """One day's weigh-in and tape measurements. Any field may be empty: a member can
+    weigh in daily and measure once a month. One row per member per day."""
+
+    __tablename__ = "body_logs"
+    __table_args__ = (UniqueConstraint("member_id", "logged_on", name="uq_body_logs_member_day"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), index=True, nullable=False)
+    member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
+    logged_on: Mapped[date] = mapped_column(Date, nullable=False)
+    weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    waist_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    chest_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    arm_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    thigh_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+
+
 # --- Sessions, password resets ------------------------------------------------
 
 class RefreshSession(Base):
@@ -405,3 +426,4 @@ Index("ix_payments_gym_reference", Payment.gym_id, Payment.reference, unique=Tru
 Index("ix_invoices_gym_number", Invoice.gym_id, Invoice.invoice_number, unique=True)
 Index("ix_payments_gym_status", Payment.gym_id, Payment.status)
 Index("ix_workout_sets_gym_member_date", WorkoutSet.gym_id, WorkoutSet.member_id, WorkoutSet.performed_on)
+Index("ix_body_logs_gym_member_day", BodyLog.gym_id, BodyLog.member_id, BodyLog.logged_on)

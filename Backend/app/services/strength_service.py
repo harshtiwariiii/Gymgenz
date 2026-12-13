@@ -22,7 +22,7 @@ weekly volume and gains are weighted means over those exercises.
 """
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
@@ -32,7 +32,9 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.timeutils import gym_today, week_start
 from app.models import new_id
-from app.services import audit
+from app.services import audit, quicklog
+from app.services.body_service import BodyService, WeightTimeline
+from app.services.quicklog import format_sets
 
 MUSCLES = ("chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core")
 TWO_DP = Decimal("0.01")
@@ -91,6 +93,12 @@ def trend_per_week(points: list[tuple[int, Decimal]]) -> tuple[Decimal, Decimal]
     slope = sxy / sxx
     start = mean_y - slope * (mean_x - Decimal(points[0][0]))
     return slope, start
+
+
+def _in_order(now: datetime, i: int) -> datetime:
+    """Sets saved together share one database timestamp; a microsecond apart they keep
+    the order they were typed in (lists, "repeat last workout")."""
+    return now + timedelta(microseconds=i)
 
 
 def _load(s) -> Decimal:
@@ -260,16 +268,19 @@ class StrengthService:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
         load = Decimal(weight_kg)
         if ex.equipment == "bodyweight":
-            if not member.body_weight_kg:
+            body = BodyService(self.db).timeline(member).on(day)  # the weight on that day, not today's
+            if body is None:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail=f"{ex.name} lifts your body weight. Save the member's body weight first, so strength is counted correctly.",
                 )
-            load += Decimal(member.body_weight_kg)
+            load += body
         e1rm = epley_e1rm(load, reps)
+        now = datetime.now(UTC)
         rows = [
-            models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=ex.id, performed_on=day, weight_kg=weight_kg, reps=reps, e1rm_kg=e1rm, load_kg=_q(load))
-            for _ in range(count)
+            models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=ex.id, performed_on=day, weight_kg=weight_kg, reps=reps, e1rm_kg=e1rm, load_kg=_q(load),
+                              created_at=_in_order(now, i))
+            for i in range(count)
         ]
         self.db.add_all(rows)
         self.db.commit()
@@ -295,9 +306,15 @@ class StrengthService:
         self.db.delete(s)
         self.db.commit()
 
+    def _mine(self, member: models.Member):
+        return (models.WorkoutSet.gym_id == member.gym_id, models.WorkoutSet.member_id == member.id)
+
     def progress(self, gym: models.Gym, member: models.Member, weeks: int) -> dict:
         to_week = week_start(gym_today(gym.timezone))
         from_week = to_week - timedelta(weeks=weeks - 1)
+        first = self.db.scalar(select(func.min(models.WorkoutSet.performed_on)).where(*self._mine(member)))
+        if first is not None and week_start(first) > from_week:
+            from_week = week_start(first)  # "all time" and long ranges start at the first workout
         sets = list(self.db.scalars(
             select(models.WorkoutSet).where(
                 models.WorkoutSet.gym_id == gym.id,
@@ -307,3 +324,123 @@ class StrengthService:
         ).unique())
         exercises, muscles = build_progress(sets)
         return {"member_id": member.id, "body_weight_kg": member.body_weight_kg, "from_week": from_week, "to_week": to_week, "exercises": exercises, "muscles": muscles}
+
+    # --- Insights, quick typed logging --------------------------------------------
+
+    def insights(self, gym: models.Gym, member: models.Member, weeks: int) -> dict:
+        from app.services.insights import build_insights
+        rows = self.db.execute(
+            select(models.WorkoutSet.exercise_id, models.WorkoutSet.performed_on, models.WorkoutSet.weight_kg, models.WorkoutSet.load_kg,
+                   models.WorkoutSet.reps, models.WorkoutSet.e1rm_kg)
+            .where(*self._mine(member))
+            .order_by(models.WorkoutSet.performed_on, models.WorkoutSet.created_at, models.WorkoutSet.id)
+        ).all()
+        exercises = {e.id: e for e in self.exercises(gym.id, None)}
+        timeline = BodyService(self.db).timeline(member)
+        data = build_insights(rows, exercises, gym_today(gym.timezone), timeline.on, weeks)
+        return {"member_id": member.id, "body_weight_kg": timeline.on(gym_today(gym.timezone)), **data}
+
+    def _last_session(self, member: models.Member, exercise_id: str, before: date) -> tuple[date, list[tuple[Decimal, int]]] | None:
+        day = self.db.scalar(select(func.max(models.WorkoutSet.performed_on)).where(
+            *self._mine(member), models.WorkoutSet.exercise_id == exercise_id, models.WorkoutSet.performed_on < before))
+        if day is None:
+            return None
+        sets = self.db.execute(
+            select(models.WorkoutSet.weight_kg, models.WorkoutSet.reps)
+            .where(*self._mine(member), models.WorkoutSet.exercise_id == exercise_id, models.WorkoutSet.performed_on == day)
+            .order_by(models.WorkoutSet.created_at, models.WorkoutSet.id)
+        ).all()
+        return day, [(Decimal(w), r) for w, r in sets]
+
+    def last_workout(self, gym: models.Gym, member: models.Member) -> dict:
+        """The latest training day as quick-log text, to repeat it."""
+        day = self.db.scalar(select(func.max(models.WorkoutSet.performed_on)).where(*self._mine(member)))
+        if day is None:
+            return {"performed_on": None, "text": ""}
+        sets = list(self.db.scalars(
+            select(models.WorkoutSet).where(*self._mine(member), models.WorkoutSet.performed_on == day)
+            .order_by(models.WorkoutSet.created_at, models.WorkoutSet.id)
+        ).unique())
+        grouped: dict[str, list[models.WorkoutSet]] = {}
+        for s in sets:
+            grouped.setdefault(s.exercise_id, []).append(s)
+        lines = [f"{g[0].exercise.name} {format_sets([(Decimal(s.weight_kg), s.reps) for s in g], g[0].exercise.equipment == 'bodyweight')}" for g in grouped.values()]
+        return {"performed_on": day, "text": "\n".join(lines)}
+
+    def quick_log(self, gym: models.Gym, member: models.Member, text: str, performed_on: date | None, dry_run: bool, actor: models.User) -> dict:
+        """Read typed lines ("bench 60x8x3"); preview them, or save them all at once."""
+        today = gym_today(gym.timezone)
+        start = performed_on or today
+        if start > today:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
+        parsed = quicklog.parse(text, self.exercises(gym.id, None), start, today)
+        body_service = BodyService(self.db)
+        saved_weights = body_service.timeline(member)
+        typed = {line.day: line.body["weight_kg"] for line in parsed if line.kind == "body" and "weight_kg" in line.body}
+        timeline = WeightTimeline([*((d, w) for d, w in saved_weights.points if d not in typed), *typed.items()], member.body_weight_kg)
+
+        ex_ids = {line.exercise.id for line in parsed if line.kind == "sets"}
+        record: dict[str, Decimal] = dict(self.db.execute(
+            select(models.WorkoutSet.exercise_id, func.max(models.WorkoutSet.e1rm_kg))
+            .where(*self._mine(member), models.WorkoutSet.exercise_id.in_(ex_ids)).group_by(models.WorkoutSet.exercise_id)
+        ).all()) if ex_ids else {}
+        record = {k: Decimal(v) for k, v in record.items()}
+        last_cache: dict[tuple[str, date], tuple | None] = {}
+        out, new_prs = [], []
+        for line in parsed:
+            row = {"line_no": line.line_no, "text": line.text, "kind": line.kind, "performed_on": line.day, "exercise_id": None, "exercise_name": None,
+                   "primary_muscle": None, "sets": [], "body": line.body or None, "note": line.note, "error": line.error, "last": None, "next": None, "new_pr": False}
+            ex = line.exercise
+            if ex is not None:
+                row.update(exercise_id=ex.id, exercise_name=ex.name, primary_muscle=ex.primary_muscle)
+            if line.kind == "sets":
+                body = timeline.on(line.day) if ex.equipment == "bodyweight" else Decimal(0)
+                if body is None:
+                    row["error"] = f"{ex.name} lifts your body weight. Add a line like “bw 70” first, or save your weight under Body."
+                else:
+                    for s in line.sets:
+                        load = _q(s.weight_kg + body)
+                        row["sets"].append({"weight_kg": s.weight_kg, "reps": s.reps, "load_kg": load, "e1rm_kg": epley_e1rm(load, s.reps)})
+                    top = max(s["e1rm_kg"] for s in row["sets"])
+                    if ex.id in record and top > record[ex.id]:
+                        row["new_pr"] = True
+                        new_prs.append(ex.name)
+                    record[ex.id] = max(record.get(ex.id, top), top)
+                key = (ex.id, line.day)
+                if key not in last_cache:
+                    last_cache[key] = self._last_session(member, ex.id, line.day)
+                last = last_cache[key]
+                if last:
+                    row["last"] = f"{last[0].day} {last[0]:%b}: {quicklog.format_sets(last[1], ex.equipment == 'bodyweight')}"
+                    from app.services.insights import next_hint
+                    hint = next_hint(ex, last[1])
+                    row["next"] = hint["text"] if hint else None
+            out.append(row)
+
+        errors = [r for r in out if r["error"]]
+        result = {"lines": out, "saved": False, "sets_saved": 0, "body_saved": 0, "errors": len(errors), "new_prs": list(dict.fromkeys(new_prs))}
+        if dry_run:
+            return result
+        if errors:
+            first = errors[0]
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Line {first['line_no']} ({first['text']}): {first['error']}")
+        to_save = [r for r in out if r["kind"] in ("sets", "body")]
+        if not to_save:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nothing to save. Type a line like: bench 60x8x3")
+        for r in to_save:
+            if r["kind"] == "body":
+                body_service.upsert(gym, member, r["performed_on"], r["body"], actor, commit=False)
+                result["body_saved"] += 1
+        now = datetime.now(UTC)
+        sets = [(r, s) for r in to_save if r["kind"] == "sets" for s in r["sets"]]
+        rows = [
+            models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=r["exercise_id"], performed_on=r["performed_on"],
+                              weight_kg=s["weight_kg"], reps=s["reps"], load_kg=s["load_kg"], e1rm_kg=s["e1rm_kg"], created_at=_in_order(now, i))
+            for i, (r, s) in enumerate(sets)
+        ]
+        self.db.add_all(rows)
+        if rows:
+            audit.record(self.db, gym.id, actor, "strength.quick_log", "member", member.id, f"{len(rows)} sets")
+        self.db.commit()
+        result.update(saved=True, sets_saved=len(rows))
+        return result

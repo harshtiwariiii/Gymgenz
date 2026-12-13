@@ -14,7 +14,8 @@ from app.services import audit
 from app.services.locks import lock_gym
 
 ERASED_NAME = "Erased member"
-PROFILE_FIELDS = ("name", "mobile_number", "email", "address", "emergency_contact", "join_date", "status", "whatsapp_consent", "daily_kcal_target", "body_weight_kg")
+PROFILE_FIELDS = ("name", "mobile_number", "email", "address", "emergency_contact", "join_date", "status", "whatsapp_consent", "daily_kcal_target",
+                  "body_weight_kg", "weight_goal", "target_weight_kg")
 
 
 def _plain(value):
@@ -42,7 +43,15 @@ class MemberService:
             )
         member_id = new_id()
         audit.record(self.db, gym.id, actor, "member.create", "member", member_id, data.get("name"))
-        return self.repo.create({**data, "id": member_id, "gym_id": gym.id})
+        member = self.repo.create({**data, "id": member_id, "gym_id": gym.id})
+        self._log_weight(gym, member, data)
+        return member
+
+    def _log_weight(self, gym: models.Gym, member: models.Member, data: dict) -> None:
+        """A weight typed on the member form is also today's weigh-in, so the history has it."""
+        if data.get("body_weight_kg") is not None:
+            from app.services.body_service import BodyService
+            BodyService(self.db).upsert(gym, member, None, {"weight_kg": data["body_weight_kg"]}, None)
 
     def _get(self, gym_id: str, member_id: str) -> models.Member:
         member = self.repo.get(member_id)
@@ -60,7 +69,9 @@ class MemberService:
         audit.record(self.db, gym_id, actor, "member.update", "member", member.id, ", ".join(sorted(data)))
         if data.get("status") == "archived":
             self._disable_login(member)
-        return self.repo.update(member, data)
+        member = self.repo.update(member, data)
+        self._log_weight(member.gym, member, data)
+        return member
 
     def archive(self, gym_id: str, member_id: str, actor: models.User) -> None:
         """Soft delete: history (payments, attendance) keeps its foreign keys; the login stops working."""
@@ -146,7 +157,8 @@ class MemberService:
             "attendance": rows(M.AttendanceRecord, M.AttendanceRecord.check_in_time, ("check_in_time", "check_out_time", "duration_minutes")),
             "food_logs": rows(M.FoodLog, M.FoodLog.log_date, ("log_date", "meal", "grams", "extra_oil_tsp", "kcal", "protein_g", "carbs_g", "fat_g"),
                               lambda f: {"food": f.food.name}),
-            "workout_sets": rows(M.WorkoutSet, M.WorkoutSet.performed_on, ("performed_on", "weight_kg", "reps", "e1rm_kg"), lambda w: {"exercise": w.exercise.name}),
+            "workout_sets": rows(M.WorkoutSet, M.WorkoutSet.performed_on, ("performed_on", "weight_kg", "load_kg", "reps", "e1rm_kg"), lambda w: {"exercise": w.exercise.name}),
+            "body_logs": rows(M.BodyLog, M.BodyLog.logged_on, ("logged_on", "weight_kg", "waist_cm", "chest_cm", "arm_cm", "thigh_cm")),
             "notifications": rows(M.Notification, M.Notification.created_at, ("created_at", "channel", "title", "message", "status")),
         }
 
@@ -170,7 +182,7 @@ class MemberService:
         if member.erased_at:
             return member
         now = datetime.now(UTC)
-        for model in (models.FoodLog, models.WorkoutSet, models.Notification):
+        for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification):
             self.db.execute(delete(model).where(model.gym_id == gym_id, model.member_id == member.id))
         self.db.execute(update(models.Payment).where(models.Payment.member_id == member.id).values(note=None))
         if member.user:
@@ -198,6 +210,8 @@ class MemberService:
         member.address = None
         member.emergency_contact = None
         member.body_weight_kg = None
+        member.weight_goal = None
+        member.target_weight_kg = None
         member.daily_kcal_target = None
         member.whatsapp_consent = False
         member.qr_token = new_id()

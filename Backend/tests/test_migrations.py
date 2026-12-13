@@ -42,3 +42,27 @@ def test_billing_and_load_backfill_on_existing_rows(tmp_path, monkeypatch):
         assert c.execute(sa.text("SELECT due_amount, status FROM invoices")).one() == (1199, "partial")
         assert float(c.execute(sa.text("SELECT load_kg FROM workout_sets")).scalar()) == 63.0
     engine.dispose()
+
+
+def test_body_weights_become_the_first_body_log(tmp_path, monkeypatch):
+    """Members who already have a body weight keep it as the first entry of their history."""
+    import sqlalchemy as sa
+
+    url = f"sqlite:///{(tmp_path / 'body.db').as_posix()}"
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND / "alembic"))
+    cfg.attributes["configure_logger"] = False
+    from app.core import config as app_config
+    monkeypatch.setattr(app_config.get_settings(), "database_url", url)
+    command.upgrade(cfg, "c4e8b2f61d90")
+    engine = sa.create_engine(url)
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO gyms (id, name, owner_name, email, mobile, status) VALUES ('g', 'G', 'O', 'g@example.com', '1', 'active')"))
+        c.execute(sa.text("INSERT INTO members (id, gym_id, name, mobile_number, join_date, status, qr_token, body_weight_kg) "
+                          "VALUES ('m', 'g', 'M', '9', '2026-12-01', 'active', 'q', 71.5), ('n', 'g', 'N', '8', '2026-12-01', 'active', 'r', NULL)"))
+    command.upgrade(cfg, "head")
+    with engine.connect() as c:
+        rows = c.execute(sa.text("SELECT member_id, weight_kg FROM body_logs")).all()
+        assert [(m, float(w)) for m, w in rows] == [("m", 71.5)]
+    command.downgrade(cfg, "c4e8b2f61d90")
+    engine.dispose()
