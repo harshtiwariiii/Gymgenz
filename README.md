@@ -1,6 +1,6 @@
 # GymFlow
 
-Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker, and a strength and body tracker (type a workout as plain text, records and next targets for every exercise, weekly sets per muscle, a training calendar, body weight and tape trends against a goal), a self-service account page (optional photo, signed-in devices, own details and training profile), in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, gym sign-up, demo requests, privacy, terms, account deletion; pricing is closed during the pilot), in a black and volt-lime theme.
+Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker, and a strength and body tracker (type a workout as plain text, records and next targets for every exercise, weekly sets per muscle, a training calendar, body weight and tape trends against a goal), a self-service account page (optional photo, signed-in devices, own details and training profile), member photos the front desk can add and check-in shows, in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, gym sign-up, demo requests, privacy, terms, account deletion; pricing is closed during the pilot), in a black and volt-lime theme.
 
 - **Backend:** FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, PostgreSQL 16 (SQLite for local dev and tests)
 - **Frontend:** Next.js 16, React 18, TypeScript, Tailwind, installable as a PWA
@@ -75,6 +75,8 @@ Ctrl+Enter saves. "Repeat last workout" fills in your last session. **Progress**
 ### My account
 
 Every login can add a photo (optional; it is re-drawn as a square image, so phone location data never gets stored), change their language (saved to the login), see every signed-in phone and computer and sign any of them out, and change the password. People who train also edit their own phone number, address, emergency contact and WhatsApp consent, and fill in an optional training profile: height, birth year, sex, experience and training days a week. That profile gives suggested daily calories and protein, strength levels on Records, and a streak measured against their own weekly target. Workouts and weigh-ins download as CSV for Excel or Google Sheets. Details: [ADR 0010](docs/adr/0010-my-account-photos-devices-train-here.md).
+
+The front desk (owner or receptionist) can also add a member's photo from Members (the camera button), with the member's OK, including members without a login. It is one photo per member: the member sees the same one on My account and can change or remove it there. Check-in shows it next to the membership status, so the desk can match the face to the QR card. Staff add their own photo on My account. Details: [ADR 0011](docs/adr/0011-member-photos-from-the-front-desk.md).
 
 ## Run with Docker
 

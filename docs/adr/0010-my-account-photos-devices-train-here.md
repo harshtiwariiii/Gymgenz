@@ -21,4 +21,4 @@
 - One more lookup per authenticated request (the session row by primary key), in exchange for signing a device out at once instead of within 30 minutes.
 - Photos live in the database (about 30 to 60 KB each), which keeps backups and multi-gym isolation simple. If storage grows, the same rows can move to object storage behind the same URLs.
 - A coach's own member record counts towards the plan's member limit while pricing is on.
-- Members without a login have no photo; the front desk adding photos for them was left out.
+- Members without a login had no photo here. [ADR 0011](0011-member-photos-from-the-front-desk.md) moved members' photos to the member record, so the front desk can add them.
