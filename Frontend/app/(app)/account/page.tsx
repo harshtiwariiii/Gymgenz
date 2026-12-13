@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Download, Dumbbell, Flame, Globe, KeyRound, Laptop, Loader2, LogOut, MonitorSmartphone, Ruler, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
+import { Camera, Download, Dumbbell, Flame, Globe, ImageIcon, KeyRound, Laptop, Loader2, LogOut, MonitorSmartphone, Ruler, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
 import { allMembers, api, del, downloadFile, patch, post, put } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { photoBody, shrink } from "@/lib/photo";
+import { photoBody, shrink, useCanTakePhoto } from "@/lib/photo";
 import { isStaff, useSession } from "@/lib/session";
 import type { Account, AccountMember, DeviceSession, Member } from "@/lib/types";
 import { Avatar } from "@/components/avatar";
@@ -106,6 +106,8 @@ function ProfileCard({ account, run }: { account: Account | null; run: Run }) {
   const { user } = useSession();
   const { t } = useI18n();
   const file = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const canTakePhoto = useCanTakePhoto();
   const [busy, setBusy] = useState(false);
   if (!user) return null;
 
@@ -141,7 +143,15 @@ function ProfileCard({ account, run }: { account: Account | null; run: Run }) {
       </div>
       <div className="flex flex-wrap gap-2 sm:flex-col">
         <input ref={file} type="file" accept="image/*" className="sr-only" onChange={choose} aria-label="Choose a photo" tabIndex={-1} />
-        <Button variant="ghost" onClick={() => file.current?.click()} disabled={busy}><Camera size={16} />{user.photo_id ? "Change photo" : "Add photo"}</Button>
+        <input ref={camera} type="file" accept="image/*" capture="user" className="sr-only" onChange={choose} aria-label="Take a selfie" tabIndex={-1} />
+        {canTakePhoto ? (
+          <>
+            <Button variant="ghost" onClick={() => camera.current?.click()} disabled={busy}><Camera size={16} />Take a selfie</Button>
+            <Button variant="ghost" onClick={() => file.current?.click()} disabled={busy}><ImageIcon size={16} />{user.photo_id ? "Change from gallery" : "Choose from gallery"}</Button>
+          </>
+        ) : (
+          <Button variant="ghost" onClick={() => file.current?.click()} disabled={busy}><Camera size={16} />{user.photo_id ? "Change photo" : "Add photo"}</Button>
+        )}
         {user.photo_id ? (
           <Button variant="ghost" disabled={busy} onClick={() => window.confirm("Remove your photo?") && run(() => api<Account>("/account/photo", { method: "DELETE" }), "Photo removed.")}>
             <Trash2 size={16} />Remove

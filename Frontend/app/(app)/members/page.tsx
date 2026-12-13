@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Archive, Camera, Download, KeyRound, Loader2, Plus, QrCode, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { Archive, Camera, Download, ImageIcon, KeyRound, Loader2, Plus, QrCode, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { allMembers, api, apiBlobUrl, del, downloadFile, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { photoBody, shrink } from "@/lib/photo";
+import { photoBody, shrink, useCanTakePhoto } from "@/lib/photo";
 import { useSession } from "@/lib/session";
 import type { Member } from "@/lib/types";
 import { Avatar } from "@/components/avatar";
@@ -279,7 +279,7 @@ function LoginPanel({ member, onDone, onError }: { member: Member; onDone: (noti
 }
 
 /** The front desk adds, changes or removes a member's photo: the same one the member
- * sees on My account. Phones offer the camera or the gallery from the file picker. */
+ * sees on My account. Phones and tablets get the camera and the gallery as two buttons. */
 function PhotoPanel({ member, onSaved, onClose, onError }: {
   member: Member;
   onSaved: (member: Member, notice: string) => void;
@@ -287,6 +287,8 @@ function PhotoPanel({ member, onSaved, onClose, onError }: {
   onError: (message: string) => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const canTakePhoto = useCanTakePhoto();
   const [busy, setBusy] = useState(false);
 
   async function send(action: () => Promise<Member>, notice: string) {
@@ -324,7 +326,15 @@ function PhotoPanel({ member, onSaved, onClose, onError }: {
       </div>
       <div className="flex flex-wrap gap-2 sm:flex-col">
         <input ref={file} type="file" accept="image/*" className="sr-only" onChange={choose} aria-label={`Choose a photo of ${member.name}`} tabIndex={-1} />
-        <Button onClick={() => file.current?.click()} disabled={busy}><Camera size={16} />{member.photo_id ? "Change photo" : "Take or choose photo"}</Button>
+        <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" onChange={choose} aria-label={`Take a photo of ${member.name}`} tabIndex={-1} />
+        {canTakePhoto ? (
+          <>
+            <Button onClick={() => camera.current?.click()} disabled={busy}><Camera size={16} />Take photo</Button>
+            <Button variant="ghost" onClick={() => file.current?.click()} disabled={busy}><ImageIcon size={16} />Choose from gallery</Button>
+          </>
+        ) : (
+          <Button onClick={() => file.current?.click()} disabled={busy}><Camera size={16} />{member.photo_id ? "Change photo" : "Choose photo"}</Button>
+        )}
         {member.photo_id ? (
           <Button variant="ghost" disabled={busy} onClick={() => window.confirm(`Remove ${member.name}'s photo?`) && send(() => api<Member>(`/members/${member.id}/photo`, { method: "DELETE" }), `Photo removed for ${member.name}.`)}>
             <Trash2 size={16} />Remove

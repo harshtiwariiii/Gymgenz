@@ -68,10 +68,28 @@ async function request(path: string, options: RequestInit, retry: boolean): Prom
   return response;
 }
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await request(path, options, true);
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+/** Writes still waiting for an answer, by method, path and body. */
+const inFlight = new Map<string, Promise<unknown>>();
+
+export function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  // A double tap on Save (slow mobile data, a QR scanner that reads twice) sends the
+  // same write twice. While the first is still on its way, the second gets the same
+  // answer instead of recording a second payment or membership. Once it has answered,
+  // an identical write goes through again (a second cash payment of the same amount).
+  const method = (options.method || "GET").toUpperCase();
+  const key = method !== "GET" && (options.body == null || typeof options.body === "string") ? `${method} ${path} ${options.body ?? ""}` : null;
+  const running = key ? inFlight.get(key) : undefined;
+  if (running) return running as Promise<T>;
+  const work = (async () => {
+    const response = await request(path, options, true);
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  })();
+  if (key) {
+    inFlight.set(key, work);
+    work.then(() => inFlight.delete(key), () => inFlight.delete(key));
+  }
+  return work;
 }
 
 /** For SVG (QR codes) and CSV downloads, which need the session cookie too. */

@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 const MAX_SIDE = 1024;
 
 /** Phone photos are 3 to 12 MB; send at most 1024 px so the upload is quick on mobile data.
@@ -23,4 +25,13 @@ export async function shrink(file: File): Promise<Blob> {
 /** The request options for sending a photo as the request body. */
 export function photoBody(blob: Blob): RequestInit {
   return { method: "PUT", body: blob, headers: { "Content-Type": blob.type || "application/octet-stream" } };
+}
+
+/** True on phones and tablets, which get a separate "Take photo" button: Chrome on
+ * Android 14 and later can open a plain image picker on the gallery only, with no
+ * camera option, so the camera gets its own input (capture). */
+export function useCanTakePhoto(): boolean {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => setTouch(window.matchMedia("(pointer: coarse)").matches), []);
+  return touch;
 }

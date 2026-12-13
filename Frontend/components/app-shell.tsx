@@ -78,15 +78,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const role = user?.role.name;
   const items = NAV.filter((item) => role && item.roles.includes(role) && (!item.selfOnly?.includes(role) || !!user?.member_id));
 
+  const allowed = !!role && [...items, ...HIDDEN.filter((h) => h.roles.includes(role))].some((i) => matches(pathname, i.href));
   useEffect(() => {
-    if (!role) return;
-    const allowed = [...items, ...HIDDEN.filter((h) => h.roles.includes(role))].some((i) => matches(pathname, i.href));
-    if (!allowed) router.replace(homeFor(role));
-  }, [role, pathname, items, router]);
+    if (role && !allowed) router.replace(homeFor(role));
+  }, [role, allowed, router]);
 
   useEffect(() => setOpen(false), [pathname]);
 
-  if (loading || !user) {
+  // A page this role can't open isn't drawn while the redirect happens, so it doesn't
+  // ask the API for data the role may not see.
+  if (loading || !user || !allowed) {
     return (
       <div className="grid min-h-screen place-items-center bg-canvas">
         <div className="flex flex-col items-center gap-4 text-sm text-muted">
