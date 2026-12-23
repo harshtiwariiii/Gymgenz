@@ -149,10 +149,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
       <div className="grid gap-4 lg:grid-cols-2">
         {progress?.exercises.map((ex) => <ExerciseCard key={ex.exercise_id} ex={ex} muscleName={muscleName} bodyWeight={num(progress.body_weight_kg)} />)}
       </div>
-      <p className="mt-3 text-xs text-muted">
-        Strength = estimated one-rep max (e1RM) = load × (1 + reps ÷ 30), the best set of each week; sets above 12 reps count as 12. Load = the weight, plus body weight for
-        pull-ups, dips and push-ups. Weekly gain = the slope of a best-fit line through all the weekly bests, so one very good or bad week doesn&apos;t swing it.
-      </p>
+      <p className="mt-3 text-xs text-muted">{t("strength.formulaNote")}</p>
 
       {insights && insights.monthly.length ? (
         <>

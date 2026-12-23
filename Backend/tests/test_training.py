@@ -104,9 +104,9 @@ def test_next_weight_follows_double_progression():
 
 
 def _row(ex, day, weight, reps, load=None):
-    from app.services.strength_service import epley_e1rm
+    from app.services.strength_service import estimate_1rm
     load = Decimal(load if load is not None else weight)
-    return N(exercise_id=ex.id, performed_on=day, weight_kg=Decimal(weight), load_kg=load, reps=reps, e1rm_kg=epley_e1rm(load, reps))
+    return N(exercise_id=ex.id, performed_on=day, weight_kg=Decimal(weight), load_kg=load, reps=reps, e1rm_kg=estimate_1rm(load, reps))
 
 
 def test_insights_records_plateau_balance_and_calendar():
@@ -116,7 +116,7 @@ def test_insights_records_plateau_balance_and_calendar():
     # Bench: 3 good weeks, then 3 weeks stuck below the best.
     for i, w in enumerate(["60", "62.5", "65", "62.5", "65", "62.5"]):
         rows.append(_row(bench, monday - timedelta(weeks=5 - i), w, 8 if i != 2 else 6))
-    rows.append(_row(bench, monday - timedelta(weeks=3), "65", 8))  # week 3 best: 65x8 = 82.33
+    rows.append(_row(bench, monday - timedelta(weeks=3), "65", 8))  # week 3 best: 65x8 = 65 x 2182/1740 = 81.51
     for i in range(6):
         rows.append(_row(squat, monday - timedelta(weeks=5 - i), str(80 + 5 * i), 5))
         rows.append(_row(squat, monday - timedelta(weeks=5 - i), str(80 + 5 * i), 5))
@@ -127,9 +127,10 @@ def test_insights_records_plateau_balance_and_calendar():
 
     records = {r["exercise_name"]: r for r in data["records"]}
     sq = records["Back Squat"]
-    assert sq["best_e1rm_kg"] == Decimal("122.50") and sq["heaviest_kg"] == Decimal("105.00") and sq["sessions"] == 6
-    assert sq["new_pr"] and sq["gain_pct"] == Decimal("31.25")  # 80x5 = 93.33 -> 105x5 = 122.50
-    assert sq["relative_to_bw"] == Decimal("1.75") and sq["next"]["weight_kg"] == Decimal(110)
+    assert sq["best_e1rm_kg"] == Decimal("120.31") and sq["heaviest_kg"] == Decimal("105.00") and sq["sessions"] == 6
+    # 80x5 = 80 x 2200/1920 = 91.67 -> 105x5 = 120.31 (120.3125): (120.31 - 91.67) / 91.67 = 31.24 %
+    assert sq["new_pr"] and sq["gain_pct"] == Decimal("31.24")
+    assert sq["relative_to_bw"] == Decimal("1.72") and sq["next"]["weight_kg"] == Decimal(110)  # 120.31 / 70
     assert records["Barbell Bench Press"]["plateau"] and not sq["plateau"]
     assert any(t["kind"] == "plateau" and "Barbell Bench Press" in t["text"] for t in data["tips"])
 
@@ -217,10 +218,24 @@ def test_bodyweight_sets_use_the_weight_of_their_day(client, make_gym):
     # Correcting that day's weigh-in re-scores the set.
     client.post(f"{API}/strength/body", headers=h, json={"member_id": m["id"], "logged_on": ten_days_ago, "weight_kg": "76"})
     rescored = client.get(f"{API}/strength/sets?member_id={m['id']}&date_from={ten_days_ago}", headers=h).json()[0]
-    assert rescored["load_kg"] == "76.00" and rescored["e1rm_kg"] == "88.67"  # 76 x (1 + 5/30)
+    assert rescored["load_kg"] == "76.00" and rescored["e1rm_kg"] == "87.08"  # 76 x 2200/1920 = 87.083
     member = client.get(f"{API}/members/{m['id']}", headers=h).json()
     assert member["body_weight_kg"] == "80.0"  # still the latest weigh-in
 
+
+
+def test_rescored_bodyweight_sets_keep_their_reps_left(client, make_gym):
+    """A weigh-in correction re-scores old pull-ups with the reps the member could still do."""
+    h, m = _fresh_member(client, make_gym, weight="80")
+    day = (date.today() - timedelta(days=3)).isoformat()
+    client.post(f"{API}/strength/body", headers=h, json={"member_id": m["id"], "logged_on": day, "weight_kg": "75"})
+    pullup = next(e for e in client.get(f"{API}/strength/exercises?muscle=back", headers=h).json() if e["name"] == "Pull-up")
+    s = client.post(f"{API}/strength/sets", headers=h, json={"member_id": m["id"], "exercise_id": pullup["id"], "weight_kg": "0", "reps": 5, "reps_left": 2,
+                                                               "performed_on": day}).json()[0]
+    assert s["e1rm_kg"] == "91.25"  # 75 x 7 reps: 75 x 2190/1800 = 91.25
+    client.post(f"{API}/strength/body", headers=h, json={"member_id": m["id"], "logged_on": day, "weight_kg": "76"})
+    again = next(x for x in client.get(f"{API}/strength/sets?member_id={m['id']}&date_from={day}", headers=h).json() if x["id"] == s["id"])
+    assert again["load_kg"] == "76.00" and again["reps_left"] == 2 and again["e1rm_kg"] == "92.47"  # 76 x 2190/1800 = 92.467
 
 def test_body_log_merges_measurements_and_validates(client, make_gym):
     h, m = _fresh_member(client, make_gym)

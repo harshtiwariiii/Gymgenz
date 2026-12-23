@@ -6,13 +6,11 @@ import { api, del, patch, post, put } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { Exercise, PersonalRecord, QuickLine, QuickLogResult, StrengthInsights, WorkoutSet } from "@/lib/types";
 import { num } from "@/lib/types";
+import { estimate1rm } from "@/lib/strength";
 import { Badge, Button, Card, Field, Input, Notice, Select, Textarea, errorText } from "@/components/ui";
 import { memberQuery } from "@/components/member-picker";
 import { dayLabel, kg, today, useMuscleName } from "@/components/strength/common";
 
-// Rep-max formulas lose accuracy past ~12 reps, so the server counts more reps as 12 (a safe lower bound).
-const EPLEY_MAX_REPS = 12;
-const e1rmOf = (weight: number, reps: number) => (reps > 1 ? weight * (1 + Math.min(reps, EPLEY_MAX_REPS) / 30) : weight);
 const MUSCLE_KEYS = ["chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core"];
 const EQUIPMENT = ["barbell", "dumbbell", "machine", "cable", "bodyweight", "kettlebell", "band", "other"];
 const EXAMPLES = ["bench 60x8x3", "squat 100 5x5", "pullup +10x8", "ohp 40x8,8,6", "bw 72.5"];
@@ -357,7 +355,7 @@ function LogSets({ memberId, bodyWeight, records, muscleName, onLogged, onError 
     }
   }, [record]);
   const bodyweightMove = selected?.equipment === "bodyweight";
-  const e1rm = e1rmOf(num(weight) + (bodyweightMove ? num(bodyWeight) : 0), num(reps));
+  const e1rm = estimate1rm(num(weight) + (bodyweightMove ? num(bodyWeight) : 0), num(reps));
 
   async function saveBodyWeight() {
     try {

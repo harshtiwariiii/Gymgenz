@@ -186,7 +186,7 @@ export type NutritionDay = { member_id: string; log_date: string; target_kcal: n
 export type TrendDay = { log_date: string; kcal: Dec; protein_g: Dec };
 
 export type Exercise = { id: string; gym_id: string | null; name: string; name_hi: string | null; primary_muscle: string; secondary_muscles: string[]; equipment: string };
-export type WorkoutSet = { id: string; exercise_id: string; exercise_name: string; primary_muscle: string; performed_on: string; weight_kg: Dec; load_kg: Dec | null; reps: number; e1rm_kg: Dec };
+export type WorkoutSet = { id: string; exercise_id: string; exercise_name: string; primary_muscle: string; performed_on: string; weight_kg: Dec; load_kg: Dec | null; reps: number; reps_left: number | null; e1rm_kg: Dec };
 export type ExerciseWeek = { week_start: string; best_e1rm_kg: Dec; top_weight_kg: Dec; volume_kg: Dec; sets: number; change_kg: Dec | null; change_pct: Dec | null };
 export type ExerciseProgress = {
   exercise_id: string;

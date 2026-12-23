@@ -124,3 +124,36 @@ def test_one_members_visits_use_the_member_index(database):
         plan = " ".join(r[3] for r in c.execute(sa.text(
             "EXPLAIN QUERY PLAN SELECT * FROM payments WHERE gym_id = 'g' AND member_id = 'm' ORDER BY payment_date DESC LIMIT 10")))
         assert "ix_payments_member_date" in plan
+
+
+def test_old_sets_are_rescored_with_the_new_formula(tmp_path, monkeypatch):
+    """Stored e1RMs move to the new formula, so old and new weeks sit on one scale (a
+    graph would otherwise show a false drop). The downgrade puts Epley back."""
+    import sqlalchemy as sa
+
+    url = f"sqlite:///{(tmp_path / 'rescore.db').as_posix()}"
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND / "alembic"))
+    cfg.attributes["configure_logger"] = False
+    from app.core import config as app_config
+    monkeypatch.setattr(app_config.get_settings(), "database_url", url)
+    command.upgrade(cfg, "a3c9e7f1d2b4")
+    engine = sa.create_engine(url)
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO gyms (id, name, owner_name, email, mobile, status) VALUES ('g', 'G', 'O', 'g@example.com', '1', 'active')"))
+        c.execute(sa.text("INSERT INTO members (id, gym_id, name, mobile_number, join_date, status, qr_token) VALUES ('m', 'g', 'M', '9', '2026-12-01', 'active', 'q')"))
+        c.execute(sa.text("INSERT INTO exercises (id, name, primary_muscle, equipment) VALUES ('sq', 'Squat', 'quads', 'barbell'), ('pu', 'Pull-up', 'back', 'bodyweight')"))
+        # Saved with Epley: 100x5 = 116.67, 80x12 = 112.00, 100x1 = 100.00, pull-up at 75 kg body weight x6 = 90.00.
+        c.execute(sa.text("INSERT INTO workout_sets (id, gym_id, member_id, exercise_id, performed_on, weight_kg, reps, e1rm_kg, load_kg) VALUES "
+                          "('a', 'g', 'm', 'sq', '2026-12-01', 100, 5, 116.67, 100), ('b', 'g', 'm', 'sq', '2026-12-01', 80, 12, 112.00, 80), "
+                          "('c', 'g', 'm', 'sq', '2026-12-01', 100, 1, 100.00, 100), ('d', 'g', 'm', 'pu', '2026-12-01', 0, 6, 90.00, 75)"))
+    command.upgrade(cfg, "head")
+    with engine.connect() as c:
+        rows = {i: (float(e), left) for i, e, left in c.execute(sa.text("SELECT id, e1rm_kg, reps_left FROM workout_sets"))}
+    # 100 x 2200/1920 = 114.58; 80 x 1.42 = 113.60; 1 rep is the load; 75 x 2196/1860 = 88.55 (from load_kg, not weight_kg)
+    assert rows == {"a": (114.58, None), "b": (113.60, None), "c": (100.00, None), "d": (88.55, None)}
+    command.downgrade(cfg, "a3c9e7f1d2b4")
+    with engine.connect() as c:
+        assert {i: float(e) for i, e in c.execute(sa.text("SELECT id, e1rm_kg FROM workout_sets"))} == {"a": 116.67, "b": 112.00, "c": 100.00, "d": 90.00}
+        assert "reps_left" not in {col["name"] for col in sa.inspect(c).get_columns("workout_sets")}
+    engine.dispose()

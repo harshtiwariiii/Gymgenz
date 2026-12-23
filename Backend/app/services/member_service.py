@@ -174,7 +174,8 @@ class MemberService:
             "attendance": rows(M.AttendanceRecord, M.AttendanceRecord.check_in_time, ("check_in_time", "check_out_time", "duration_minutes")),
             "food_logs": rows(M.FoodLog, M.FoodLog.log_date, ("log_date", "meal", "grams", "extra_oil_tsp", "kcal", "protein_g", "carbs_g", "fat_g"),
                               lambda f: {"food": f.food.name}),
-            "workout_sets": rows(M.WorkoutSet, M.WorkoutSet.performed_on, ("performed_on", "weight_kg", "load_kg", "reps", "e1rm_kg"), lambda w: {"exercise": w.exercise.name}),
+            "workout_sets": rows(M.WorkoutSet, M.WorkoutSet.performed_on, ("performed_on", "weight_kg", "load_kg", "reps", "reps_left", "e1rm_kg"),
+                                 lambda w: {"exercise": w.exercise.name}),
             "body_logs": rows(M.BodyLog, M.BodyLog.logged_on, ("logged_on", "weight_kg", "waist_cm", "chest_cm", "arm_cm", "thigh_cm")),
             "notifications": rows(M.Notification, M.Notification.created_at, ("created_at", "channel", "title", "message", "status")),
         }

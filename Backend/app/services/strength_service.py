@@ -1,8 +1,13 @@
 """Strength tracker.
 
-Strength is measured as an estimated one-rep max (e1RM) with the Epley formula:
-    e1RM = load x (1 + reps / 30)        (load itself when reps == 1)
-Rep-max formulas lose accuracy past about 12 reps, so reps above 12 count as 12.
+Strength is measured as an estimated one-rep max (e1RM), the mean of the Epley and
+Brzycki formulas:
+    r    = reps + reps_left, at most 12
+    e1RM = load x ((1 + r / 30) + 36 / (37 - r)) / 2        (load itself when r <= 1)
+reps_left is the member's answer to "How many more could you do?" after a set (0 to 3,
+3 meaning 3 or more); not asked counts as 0. Epley reads high and Brzycki low at the
+ends of the range, and they agree at 10 reps (4/3 of the load), so the mean is steadier.
+Rep-max formulas lose accuracy past about 12 reps, so r above 12 counts as 12.
 That gives a safe lower bound: anyone who can do 20 reps can certainly do 12.
 For bodyweight exercises the load is the member's body weight plus any added
 weight, so the member's body weight must be saved first.
@@ -39,7 +44,7 @@ from app.services.quicklog import format_sets
 MUSCLES = ("chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core")
 TWO_DP = Decimal("0.01")
 ONE_DP = Decimal("0.1")
-EPLEY_MAX_REPS = 12
+MAX_COUNTED_REPS = 12
 HELPER_WEIGHT = Decimal("0.5")
 
 
@@ -47,12 +52,14 @@ def _q(value, step=TWO_DP) -> Decimal:
     return Decimal(value).quantize(step, rounding=ROUND_HALF_UP)
 
 
-def epley_e1rm(load_kg: Decimal, reps: int) -> Decimal:
+def estimate_1rm(load_kg: Decimal, reps: int, reps_left: int | None = None) -> Decimal:
     load = Decimal(load_kg)
-    if reps <= 1:
+    r = min(reps + (reps_left or 0), MAX_COUNTED_REPS)
+    if r <= 1:
         return _q(load)
-    counted = min(reps, EPLEY_MAX_REPS)
-    return _q(load * (1 + Decimal(counted) / Decimal(30)))
+    # ((1 + r/30) + 36/(37 - r)) / 2 over one denominator, so the only rounding is the last
+    # one: a value like 75.625 is exactly half and rounds up, not down by a stray digit.
+    return _q(load * ((30 + r) * (37 - r) + 1080) / (60 * (37 - r)))
 
 
 def set_out(s: models.WorkoutSet) -> dict:
@@ -66,6 +73,7 @@ def set_out(s: models.WorkoutSet) -> dict:
         "weight_kg": s.weight_kg,
         "load_kg": s.load_kg,
         "reps": s.reps,
+        "reps_left": s.reps_left,
         "e1rm_kg": s.e1rm_kg,
     }
 
@@ -261,7 +269,8 @@ class StrengthService:
         self.db.delete(ex)
         self.db.commit()
 
-    def log_sets(self, gym: models.Gym, member: models.Member, exercise_id: str, weight_kg: Decimal, reps: int, performed_on: date | None, count: int) -> list[models.WorkoutSet]:
+    def log_sets(self, gym: models.Gym, member: models.Member, exercise_id: str, weight_kg: Decimal, reps: int, performed_on: date | None, count: int,
+                 reps_left: int | None = None) -> list[models.WorkoutSet]:
         ex = self.visible_exercise(gym.id, exercise_id)
         day = performed_on or gym_today(gym.timezone)
         if day > gym_today(gym.timezone):
@@ -275,11 +284,11 @@ class StrengthService:
                     detail=f"{ex.name} lifts your body weight. Save the member's body weight first, so strength is counted correctly.",
                 )
             load += body
-        e1rm = epley_e1rm(load, reps)
+        e1rm = estimate_1rm(load, reps, reps_left)
         now = datetime.now(UTC)
         rows = [
-            models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=ex.id, performed_on=day, weight_kg=weight_kg, reps=reps, e1rm_kg=e1rm, load_kg=_q(load),
-                              created_at=_in_order(now, i))
+            models.WorkoutSet(gym_id=gym.id, member_id=member.id, exercise_id=ex.id, performed_on=day, weight_kg=weight_kg, reps=reps, reps_left=reps_left,
+                              e1rm_kg=e1rm, load_kg=_q(load), created_at=_in_order(now, i))
             for i in range(count)
         ]
         self.db.add_all(rows)
@@ -403,7 +412,7 @@ class StrengthService:
                 else:
                     for s in line.sets:
                         load = _q(s.weight_kg + body)
-                        row["sets"].append({"weight_kg": s.weight_kg, "reps": s.reps, "load_kg": load, "e1rm_kg": epley_e1rm(load, s.reps)})
+                        row["sets"].append({"weight_kg": s.weight_kg, "reps": s.reps, "load_kg": load, "e1rm_kg": estimate_1rm(load, s.reps)})
                     top = max(s["e1rm_kg"] for s in row["sets"])
                     if ex.id in record and top > record[ex.id]:
                         row["new_pr"] = True

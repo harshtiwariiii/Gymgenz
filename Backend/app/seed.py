@@ -24,7 +24,7 @@ from app.core.security import hash_password
 from app.core.timeutils import membership_expiry
 from app.services.billing import issue_invoice
 from app.services.nutrition_service import nutrition_for
-from app.services.strength_service import epley_e1rm
+from app.services.strength_service import estimate_1rm
 
 ROLES = {
     "super_admin": "Platform operator",
@@ -216,7 +216,7 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
         for name, base, step, reps in program:
             weight = Decimal(str(base + step * week))
             for _ in range(3):
-                db.add(models.WorkoutSet(gym_id=gym.id, member_id=members[0].id, exercise_id=exercises[name].id, performed_on=day, weight_kg=weight, reps=reps, e1rm_kg=epley_e1rm(weight, reps), load_kg=weight))
+                db.add(models.WorkoutSet(gym_id=gym.id, member_id=members[0].id, exercise_id=exercises[name].id, performed_on=day, weight_kg=weight, reps=reps, e1rm_kg=estimate_1rm(weight, reps), load_kg=weight))
 
     # Eight weeks of weigh-ins for Neha on a lean gain (about 0.3% a week), ending at her
     # current 58.0 kg, with the day-to-day wobble real scales show; tape every 4 weeks.

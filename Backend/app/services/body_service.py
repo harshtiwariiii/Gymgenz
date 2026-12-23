@@ -153,13 +153,13 @@ class BodyService:
             .where(models.WorkoutSet.gym_id == member.gym_id, models.WorkoutSet.member_id == member.id,
                    models.WorkoutSet.performed_on >= from_day, models.Exercise.equipment == "bodyweight")
         ).unique())
-        from app.services.strength_service import epley_e1rm
+        from app.services.strength_service import estimate_1rm
         for s in sets:
             body = timeline.on(s.performed_on)
             if body is None:
                 continue
             s.load_kg = _q(Decimal(s.weight_kg) + body)
-            s.e1rm_kg = epley_e1rm(s.load_kg, s.reps)
+            s.e1rm_kg = estimate_1rm(s.load_kg, s.reps, s.reps_left)
         return len(sets)
 
     def upsert(self, gym: models.Gym, member: models.Member, day: date | None, values: dict, actor: models.User | None, commit: bool = True) -> models.BodyLog:

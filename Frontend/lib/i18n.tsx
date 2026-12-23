@@ -68,6 +68,8 @@ const en = {
   "strength.log": "Log sets",
   "strength.byMuscle": "Weekly gain by muscle",
   "strength.byExercise": "Weekly gain by exercise",
+  "strength.formulaNote":
+    "Strength = estimated one-rep max (e1RM) of the best set of each week: the average of two common formulas, load × (1 + reps ÷ 30) and load × 36 ÷ (37 − reps). The reps you said you could still do count too, and a set counts at most 12 reps. Load = the weight, plus body weight for pull-ups, dips and push-ups. Weekly gain = the slope of a best-fit line through all the weekly bests, so one very good or bad week doesn't swing it.",
   "strength.recent": "Recent sets",
   "strength.tab.log": "Log",
   "strength.tab.progress": "Progress",
@@ -165,6 +167,8 @@ const hi: Record<Key, string> = {
   "strength.log": "सेट दर्ज करें",
   "strength.byMuscle": "मांसपेशी के हिसाब से हफ्ते की बढ़त",
   "strength.byExercise": "एक्सरसाइज़ के हिसाब से हफ्ते की बढ़त",
+  "strength.formulaNote":
+    "ताकत = हर हफ़्ते के सबसे अच्छे सेट का अनुमानित एक-रेप मैक्स (e1RM): दो आम फ़ॉर्मूलों का औसत, वज़न × (1 + रेप ÷ 30) और वज़न × 36 ÷ (37 − रेप)। आपने जितने रेप और कर सकने बताए, वे भी गिने जाते हैं, और एक सेट में ज़्यादा से ज़्यादा 12 रेप गिने जाते हैं। वज़न = उठाया गया वज़न, और पुल-अप, डिप्स व पुश-अप में शरीर का वज़न भी। हफ़्ते की बढ़त = सभी हफ़्तों के सबसे अच्छे नंबरों से गुज़रती सीधी रेखा का ढलान, ताकि एक बहुत अच्छा या बुरा हफ़्ता इसे न बिगाड़े।",
   "strength.recent": "हाल के सेट",
   "strength.tab.log": "दर्ज करें",
   "strength.tab.progress": "प्रगति",

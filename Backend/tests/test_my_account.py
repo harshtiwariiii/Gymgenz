@@ -19,7 +19,7 @@ from PIL import Image
 from app.seed import EXERCISES
 from app.services.auth_service import describe_agent
 from app.services.insights import build_insights
-from app.services.strength_service import epley_e1rm
+from app.services.strength_service import estimate_1rm
 from app.services.targets import suggest
 
 API = "/api/v1"
@@ -445,7 +445,7 @@ def test_erasing_a_staff_members_record_keeps_the_staff_login(client, gym):
 
 def _row(name, day, weight, reps):
     w = Decimal(weight)
-    return N(exercise_id=name, performed_on=day, weight_kg=w, load_kg=w, reps=reps, e1rm_kg=epley_e1rm(w, reps))
+    return N(exercise_id=name, performed_on=day, weight_kg=w, load_kg=w, reps=reps, e1rm_kg=estimate_1rm(w, reps))
 
 
 def test_strength_levels_use_body_weight_and_sex():
@@ -503,7 +503,7 @@ def test_csv_downloads_are_excel_safe(client, gym):
     text = r.content.decode("utf-8")
     assert text.startswith("﻿")
     rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
-    assert rows[0] == ["date", "exercise", "muscle", "equipment", "weight_kg", "reps", "load_kg", "e1rm_kg"]
+    assert rows[0] == ["date", "exercise", "muscle", "equipment", "weight_kg", "reps", "reps_left", "load_kg", "e1rm_kg"]
     assert len(rows) == 3 and rows[1][1].startswith("'=")  # a formula name can't run in Excel
 
     body = list(csv.reader(io.StringIO(client.get(f"{API}/strength/export/body.csv", headers=h).content.decode("utf-8").lstrip("﻿"))))

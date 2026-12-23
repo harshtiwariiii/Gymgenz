@@ -81,7 +81,7 @@ def list_sets(
 @router.post("/sets", response_model=list[WorkoutSetOut], status_code=status.HTTP_201_CREATED)
 def log_sets(payload: WorkoutSetCreate, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
     member = resolve_member(db, scope, payload.member_id)
-    rows = StrengthService(db).log_sets(scope.gym, member, payload.exercise_id, payload.weight_kg, payload.reps, payload.performed_on, payload.sets)
+    rows = StrengthService(db).log_sets(scope.gym, member, payload.exercise_id, payload.weight_kg, payload.reps, payload.performed_on, payload.sets, payload.reps_left)
     return [set_out(s) for s in rows]
 
 
@@ -183,13 +183,13 @@ def workouts_csv(member_id: str | None = None, db: Session = Depends(get_db), sc
     member = resolve_member(db, scope, member_id)
     W, E = models.WorkoutSet, models.Exercise
     rows = db.execute(
-        select(W.performed_on, E.name, E.primary_muscle, E.equipment, W.weight_kg, W.reps, W.load_kg, W.e1rm_kg)
+        select(W.performed_on, E.name, E.primary_muscle, E.equipment, W.weight_kg, W.reps, W.reps_left, W.load_kg, W.e1rm_kg)
         .join(E, E.id == W.exercise_id)
         .where(W.gym_id == scope.gym_id, W.member_id == member.id)
         .order_by(W.performed_on, W.created_at, W.id)
     ).all()
     day = gym_today(scope.gym.timezone).isoformat()
-    return _csv(["date", "exercise", "muscle", "equipment", "weight_kg", "reps", "load_kg", "e1rm_kg"],
+    return _csv(["date", "exercise", "muscle", "equipment", "weight_kg", "reps", "reps_left", "load_kg", "e1rm_kg"],
                 ([r[0].isoformat(), *r[1:]] for r in rows), f"gymflow-workouts-{day}.csv")
 
 

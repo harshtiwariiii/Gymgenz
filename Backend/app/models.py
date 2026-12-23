@@ -378,7 +378,11 @@ class WorkoutSet(Base, TimestampMixin):
     performed_on: Mapped[date] = mapped_column(Date, nullable=False)
     weight_kg: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
     reps: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Estimated one-rep max (Epley), stored so progress queries don't recompute it.
+    # "How many more could you do?" after the set: 0 to 3 (3 = 3 or more). None = not asked,
+    # which counts as 0.
+    reps_left: Mapped[int | None] = mapped_column(Integer)
+    # Estimated one-rep max (mean of Epley and Brzycki over reps + reps_left, at most 12;
+    # see strength_service), stored so progress queries don't recompute it.
     e1rm_kg: Mapped[Decimal] = mapped_column(Numeric(7, 2), nullable=False)
     # Weight actually moved: weight_kg, plus body weight for bodyweight exercises. Volume uses it.
     load_kg: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)

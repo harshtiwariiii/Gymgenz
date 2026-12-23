@@ -704,6 +704,7 @@ class WorkoutSetCreate(BaseModel):
     exercise_id: str
     weight_kg: Decimal = Field(ge=0, le=500, max_digits=6, decimal_places=2)
     reps: int = Field(ge=1, le=50)
+    reps_left: int | None = Field(default=None, ge=0, le=3, description="How many more reps the member could do: 0 to 3 (3 = 3 or more); empty = not asked")
     performed_on: date | None = None
     sets: int = Field(default=1, ge=1, le=10, description="Log the same weight x reps this many times")
 
@@ -723,6 +724,7 @@ class WorkoutSetOut(ORMModel):
     weight_kg: Decimal
     load_kg: Decimal | None = None
     reps: int
+    reps_left: int | None = None
     e1rm_kg: Decimal
 
 
