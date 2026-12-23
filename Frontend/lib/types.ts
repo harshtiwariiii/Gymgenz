@@ -185,7 +185,10 @@ export type FoodLog = Totals & { id: string; member_id: string; food_id: string;
 export type NutritionDay = { member_id: string; log_date: string; target_kcal: number | null; totals: Totals; by_meal: Record<Meal, Totals>; entries: FoodLog[] };
 export type TrendDay = { log_date: string; kcal: Dec; protein_g: Dec };
 
-export type Exercise = { id: string; gym_id: string | null; name: string; name_hi: string | null; primary_muscle: string; secondary_muscles: string[]; equipment: string };
+/** gym_id empty = shared catalogue; member_id set = that member's own exercise. */
+export type Exercise = { id: string; gym_id: string | null; member_id: string | null; name: string; name_hi: string | null; primary_muscle: string; secondary_muscles: string[]; equipment: string };
+/** GET /strength/exercises/{id}/last: the last day before today, and the best before today (null the first time). */
+export type ExerciseLastTime = { performed_on: string | null; sets: { weight_kg: Dec; reps: number }[]; best_e1rm_kg: Dec | null };
 export type WorkoutSet = { id: string; exercise_id: string; exercise_name: string; primary_muscle: string; performed_on: string; weight_kg: Dec; load_kg: Dec | null; reps: number; reps_left: number | null; e1rm_kg: Dec };
 export type ExerciseWeek = { week_start: string; best_e1rm_kg: Dec; top_weight_kg: Dec; volume_kg: Dec; sets: number; change_kg: Dec | null; change_pct: Dec | null };
 export type ExerciseProgress = {

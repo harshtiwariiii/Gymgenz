@@ -30,6 +30,22 @@ export function useMuscleName() {
   return useCallback((m: string) => MUSCLE_NAMES[m]?.[lang] ?? m, [lang]);
 }
 
+const EQUIPMENT_KEYS = {
+  barbell: "equip.barbell",
+  dumbbell: "equip.dumbbell",
+  machine: "equip.machine",
+  cable: "equip.cable",
+  bodyweight: "equip.bodyweight",
+  kettlebell: "equip.kettlebell",
+  band: "equip.band",
+  other: "equip.other",
+} as const;
+
+export function useEquipmentName() {
+  const { t } = useI18n();
+  return useCallback((e: string) => (e in EQUIPMENT_KEYS ? t(EQUIPMENT_KEYS[e as keyof typeof EQUIPMENT_KEYS]) : e), [t]);
+}
+
 export function GainBadge({ pct, unit = "% / wk" }: { pct: Dec | null; unit?: string }) {
   if (pct === null) return <Badge>—</Badge>;
   const v = num(pct);

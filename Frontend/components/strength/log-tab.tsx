@@ -1,18 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, CheckCircle2, CircleX, Pencil, Plus, Repeat, Scale, Sparkles, Trash2, Trophy } from "lucide-react";
-import { api, del, patch, post, put } from "@/lib/api";
+import { CalendarDays, CheckCircle2, ChevronDown, CircleX, Pencil, Plus, Repeat, Scale, Sparkles, Trash2, Trophy } from "lucide-react";
+import { api, del, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { Exercise, PersonalRecord, QuickLine, QuickLogResult, StrengthInsights, WorkoutSet } from "@/lib/types";
 import { num } from "@/lib/types";
-import { estimate1rm } from "@/lib/strength";
+import { EQUIPMENT, MUSCLES } from "@/lib/strength";
 import { Badge, Button, Card, Field, Input, Notice, Select, Textarea, errorText } from "@/components/ui";
 import { memberQuery } from "@/components/member-picker";
 import { dayLabel, kg, today, useMuscleName } from "@/components/strength/common";
-
-const MUSCLE_KEYS = ["chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core"];
-const EQUIPMENT = ["barbell", "dumbbell", "machine", "cable", "bodyweight", "kettlebell", "band", "other"];
+import { LogWorkout } from "@/components/strength/log-workout";
 const EXAMPLES = ["bench 60x8x3", "squat 100 5x5", "pullup +10x8", "ohp 40x8,8,6", "bw 72.5"];
 const BODY_NAMES: Record<string, string> = { weight_kg: "Body weight", waist_cm: "Waist", chest_cm: "Chest", arm_cm: "Arm", thigh_cm: "Thigh" };
 
@@ -23,6 +21,7 @@ export function LogTab({ memberId, staff, version, onChanged, onError }: Props) 
   const [sets, setSets] = useState<WorkoutSet[]>([]);
   const [records, setRecords] = useState<PersonalRecord[]>([]);
   const [bodyWeight, setBodyWeight] = useState<string | null>(null);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const muscleName = useMuscleName();
 
   const load = useCallback(async () => {
@@ -34,6 +33,7 @@ export function LogTab({ memberId, staff, version, onChanged, onError }: Props) 
       setSets(s);
       setRecords(ins.records);
       setBodyWeight(ins.body_weight_kg);
+      setLoadedFor(memberId);
     } catch (e) {
       onError(errorText(e));
     }
@@ -43,21 +43,45 @@ export function LogTab({ memberId, staff, version, onChanged, onError }: Props) 
     load();
   }, [load, version]);
 
+  // Phone: the screen, typing, the gym's exercises, recent sets. Laptop: the screen
+  // (at most 480 px wide) with recent sets beside it, the rest below.
   return (
-    <div className="space-y-4">
-      <QuickLog memberId={memberId} onSaved={onChanged} onError={onError} />
-      <details className="group rounded-xl border border-border bg-panel">
-        <summary className="cursor-pointer select-none p-4 font-bold text-ink">
-          Pick from the list instead <span className="ml-1 text-xs font-semibold text-brand group-open:hidden">Open</span>
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)] lg:items-start">
+      <div className="-mx-4 min-w-0 sm:mx-0 lg:col-start-1 lg:row-start-1">
+        <LogWorkout
+          key={memberId || "me"}
+          memberId={memberId}
+          coach={staff}
+          version={version}
+          ready={loadedFor === memberId}
+          recentSets={loadedFor === memberId ? sets : []}
+          records={loadedFor === memberId ? records : []}
+          bodyWeight={loadedFor === memberId ? bodyWeight : null}
+          onChanged={onChanged}
+          onError={onError}
+        />
+      </div>
+      <details className="group min-w-0 lg:col-span-2">
+        <summary className="flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-3 rounded-xl border border-border bg-panel p-4 text-ink [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="block font-bold">{t("log.typeInstead")}</span>
+            <span className="block text-xs font-medium text-muted">{t("log.typeInsteadHint")}</span>
+          </span>
+          <ChevronDown size={18} aria-hidden className="flex-none text-muted group-open:rotate-180" />
         </summary>
-        <div className="border-t border-border p-4">
-          <LogSets memberId={memberId} bodyWeight={bodyWeight} records={records} muscleName={muscleName} onLogged={onChanged} onError={onError} />
+        <div className="mt-3">
+          <QuickLog memberId={memberId} onSaved={onChanged} onError={onError} />
         </div>
       </details>
-      {staff ? <GymExercises muscleName={muscleName} onError={onError} /> : null}
-
-      <h2 className="pt-4 text-lg font-bold text-ink">{t("strength.recent")}</h2>
-      <RecentSets sets={sets} muscleName={muscleName} onChanged={onChanged} onError={onError} />
+      {staff ? (
+        <div className="min-w-0 lg:col-span-2">
+          <GymExercises muscleName={muscleName} onChanged={onChanged} onError={onError} />
+        </div>
+      ) : null}
+      <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+        <h2 className="mb-3 text-lg font-bold text-ink">{t("strength.recent")}</h2>
+        <RecentSets sets={sets} muscleName={muscleName} onChanged={onChanged} onError={onError} />
+      </div>
     </div>
   );
 }
@@ -66,6 +90,10 @@ type SetGroup = { key: string; day: string; name: string; muscle: string; weight
 
 /** The last 14 days, by day; identical sets in a row fold into one line ("3 × 60 kg × 8"). */
 function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet[]; muscleName: (m: string) => string; onChanged: () => void; onError: (m: string) => void }) {
+  const { t } = useI18n();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [weight, setWeight] = useState("");
+  const [reps, setReps] = useState("");
   const days = useMemo(() => {
     const out: [string, SetGroup[]][] = [];
     for (const s of sets) {
@@ -85,8 +113,34 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
         <div key={day} className="p-4">
           <div className="text-xs font-semibold uppercase tracking-wide text-muted">{dayLabel(day)} · {groups.reduce((n, g) => n + g.ids.length, 0)} sets</div>
           <ul className="mt-2 space-y-2">
-            {groups.map((g) => (
-              <li key={g.key} className="flex items-center gap-3 text-sm">
+            {groups.map((g) => editing === g.ids[0] ? (
+              <li key={g.key} className="text-sm">
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    try {
+                      await patch(`/strength/sets/${g.ids[0]}`, { weight_kg: weight, reps: Number(reps) });
+                      setEditing(null);
+                      onChanged();
+                    } catch (e) {
+                      onError(errorText(e));
+                    }
+                  }}
+                >
+                  <span className="w-full font-semibold text-ink">{g.name}</span>
+                  <Field label={t("log.weightField")} className="w-28">
+                    <Input type="number" min={0} max={500} step={0.25} required value={weight} onChange={(e) => setWeight(e.target.value)} />
+                  </Field>
+                  <Field label={t("log.repsField")} className="w-20">
+                    <Input type="number" min={1} max={50} step={1} required value={reps} onChange={(e) => setReps(e.target.value)} />
+                  </Field>
+                  <Button type="submit">{t("save")}</Button>
+                  <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t("cancel")}</Button>
+                </form>
+              </li>
+            ) : (
+              <li key={g.key} className="flex items-center gap-1 text-sm">
                 <div className="min-w-0 flex-1">
                   <span className="font-semibold text-ink">{g.name}</span> <span className="text-xs text-muted">{muscleName(g.muscle)}</span>
                   <div className="text-zinc-300" style={{ fontVariantNumeric: "tabular-nums" }}>
@@ -96,7 +150,18 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
                   </div>
                 </div>
                 <button
-                  className="rounded-md p-1.5 text-muted hover:bg-red-500/10 hover:text-red-300"
+                  className="grid size-11 flex-none place-items-center rounded-md text-muted hover:bg-white/5 hover:text-ink"
+                  aria-label={t("recent.editOne").replace("{name}", g.name)}
+                  onClick={() => {
+                    setEditing(g.ids[0]);
+                    setWeight(String(g.weight));
+                    setReps(String(g.reps));
+                  }}
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  className="grid size-11 flex-none place-items-center rounded-md text-muted hover:bg-red-500/10 hover:text-red-300"
                   aria-label={`Delete one ${g.name} set`}
                   title="Delete one set"
                   onClick={async () => {
@@ -322,120 +387,16 @@ function PreviewLine({ line }: { line: QuickLine }) {
   );
 }
 
-function LogSets({ memberId, bodyWeight, records, muscleName, onLogged, onError }: {
-  memberId: string; bodyWeight: string | null; records: PersonalRecord[]; muscleName: (m: string) => string; onLogged: () => void; onError: (m: string) => void;
-}) {
-  const { t } = useI18n();
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [muscle, setMuscle] = useState("chest");
-  const [exerciseId, setExerciseId] = useState("");
-  const [weight, setWeight] = useState("20");
-  const [reps, setReps] = useState("8");
-  const [count, setCount] = useState("3");
-  const [day, setDay] = useState(today());
-  const [bw, setBw] = useState("");
-  useEffect(() => setBw(bodyWeight ? String(num(bodyWeight)) : ""), [bodyWeight]);
-
-  useEffect(() => {
-    api<Exercise[]>("/strength/exercises").then(setExercises).catch(() => setExercises([]));
-  }, []);
-  const muscles = useMemo(() => Array.from(new Set(exercises.map((e) => e.primary_muscle))), [exercises]);
-  const options = useMemo(() => exercises.filter((e) => e.primary_muscle === muscle), [exercises, muscle]);
-  useEffect(() => {
-    if (!options.some((o) => o.id === exerciseId)) setExerciseId(options[0]?.id ?? "");
-  }, [options, exerciseId]);
-
-  const selected = options.find((o) => o.id === exerciseId);
-  const record = records.find((r) => r.exercise_id === exerciseId);
-  // Pre-fill what to try next from the last session of this exercise.
-  useEffect(() => {
-    if (record?.next) {
-      setWeight(String(num(record.next.weight_kg)));
-      setReps(String(record.next.reps));
-    }
-  }, [record]);
-  const bodyweightMove = selected?.equipment === "bodyweight";
-  const e1rm = estimate1rm(num(weight) + (bodyweightMove ? num(bodyWeight) : 0), num(reps));
-
-  async function saveBodyWeight() {
-    try {
-      await put("/strength/body-weight", { body_weight_kg: bw, ...(memberId ? { member_id: memberId } : {}) });
-      onLogged();
-    } catch (e) {
-      onError(errorText(e));
-    }
-  }
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    try {
-      await post("/strength/sets", { exercise_id: exerciseId, weight_kg: weight, reps: Number(reps), sets: Number(count), performed_on: day, ...(memberId ? { member_id: memberId } : {}) });
-      onLogged();
-    } catch (e) {
-      onError(errorText(e));
-    }
-  }
-
-  return (
-    <div>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-[1fr_1.4fr_0.7fr_0.6fr_0.6fr_1fr_auto] lg:items-end">
-        <Field label="Muscle">
-          <Select value={muscle} onChange={(e) => setMuscle(e.target.value)}>
-            {muscles.map((m) => <option key={m} value={m}>{muscleName(m)}</option>)}
-          </Select>
-        </Field>
-        <Field label="Exercise">
-          <Select value={exerciseId} onChange={(e) => setExerciseId(e.target.value)} required>
-            {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </Select>
-        </Field>
-        <Field label={bodyweightMove ? "Added kg" : "Weight kg"}>
-          <Input type="number" min={0} max={500} step={0.25} value={weight} onChange={(e) => setWeight(e.target.value)} required />
-        </Field>
-        <Field label="Reps">
-          <Input type="number" min={1} max={50} value={reps} onChange={(e) => setReps(e.target.value)} required />
-        </Field>
-        <Field label="Sets">
-          <Input type="number" min={1} max={10} value={count} onChange={(e) => setCount(e.target.value)} required />
-        </Field>
-        <Field label={t("date")}>
-          <Input type="date" max={today()} value={day} onChange={(e) => setDay(e.target.value)} required />
-        </Field>
-        <Button type="submit" disabled={!exerciseId || (bodyweightMove && !bodyWeight)}><Plus size={16} />e1RM {e1rm.toFixed(1)}</Button>
-      </form>
-      {record ? (
-        <p className="mt-2 text-xs text-muted">
-          Last time ({dayLabel(record.last_on)}): <span className="font-mono text-zinc-300">{record.last_sets}</span> · best {kg(record.best_e1rm_kg)}
-          {record.next ? <> · filled in: <span className="text-zinc-300">{record.next.text}</span>{record.next.alt ? `, ${record.next.alt}` : ""}</> : null}
-        </p>
-      ) : null}
-      {bodyweightMove || !bodyWeight ? (
-        <div className="mt-3 flex flex-wrap items-end gap-2 rounded-md bg-white/[0.03] p-3">
-          <Field label="Body weight kg" className="w-40">
-            <Input type="number" min={21} max={399} step={0.1} value={bw} onChange={(e) => setBw(e.target.value)} />
-          </Field>
-          <Button variant="ghost" disabled={!(num(bw) > 20)} onClick={saveBodyWeight}>{t("save")}</Button>
-          <p className="flex-1 text-xs text-muted">
-            {bodyweightMove
-              ? `${selected?.name} lifts your body weight, so strength = (body weight + added kg). ${bodyWeight ? "" : "Save your body weight first."}`
-              : "Save your body weight to track push-ups, pull-ups and dips."}
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 const blankExercise = { name: "", primary_muscle: "chest", secondary_muscles: [] as string[], equipment: "barbell" };
 
 /** Coaches add exercises their gym uses, with the muscles they help, and edit or delete unused ones. */
-function GymExercises({ muscleName, onError }: { muscleName: (m: string) => string; onError: (m: string) => void }) {
+function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: string) => string; onChanged: () => void; onError: (m: string) => void }) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Exercise[]>([]);
   const [form, setForm] = useState(blankExercise);
   const [editing, setEditing] = useState<string | null>(null);
 
-  const load = useCallback(() => api<Exercise[]>("/strength/exercises").then((all) => setList(all.filter((e) => e.gym_id))).catch(() => undefined), []);
+  const load = useCallback(() => api<Exercise[]>("/strength/exercises").then((all) => setList(all.filter((e) => e.gym_id && !e.member_id))).catch(() => undefined), []);
   useEffect(() => {
     if (open) load();
   }, [open, load]);
@@ -453,6 +414,7 @@ function GymExercises({ muscleName, onError }: { muscleName: (m: string) => stri
       setForm(blankExercise);
       setEditing(null);
       load();
+      onChanged();
     } catch (e) {
       onError(errorText(e));
     }
@@ -470,7 +432,7 @@ function GymExercises({ muscleName, onError }: { muscleName: (m: string) => stri
               <Field label="Name"><Input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
               <Field label="Main muscle">
                 <Select value={form.primary_muscle} onChange={(e) => setForm({ ...form, primary_muscle: e.target.value, secondary_muscles: form.secondary_muscles.filter((m) => m !== e.target.value) })}>
-                  {MUSCLE_KEYS.map((m) => <option key={m} value={m}>{muscleName(m)}</option>)}
+                  {MUSCLES.map((m) => <option key={m} value={m}>{muscleName(m)}</option>)}
                 </Select>
               </Field>
               <Field label="Equipment">
@@ -480,7 +442,7 @@ function GymExercises({ muscleName, onError }: { muscleName: (m: string) => stri
             <fieldset>
               <legend className="text-sm font-semibold text-ink">Helper muscles (count at half weight, up to 4)</legend>
               <div className="mt-1 flex flex-wrap gap-2">
-                {MUSCLE_KEYS.filter((m) => m !== form.primary_muscle).map((m) => (
+                {MUSCLES.filter((m) => m !== form.primary_muscle).map((m) => (
                   <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${form.secondary_muscles.includes(m) ? "border-brand bg-brand/10 text-brand" : "border-border text-zinc-400"}`}>
                     <input type="checkbox" className="sr-only" checked={form.secondary_muscles.includes(m)} onChange={() => toggleHelper(m)} />
                     {muscleName(m)}
@@ -506,6 +468,7 @@ function GymExercises({ muscleName, onError }: { muscleName: (m: string) => stri
                     try {
                       await del(`/strength/exercises/${ex.id}`);
                       load();
+                      onChanged();
                     } catch (e) {
                       onError(errorText(e));
                     }
