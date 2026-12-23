@@ -714,6 +714,26 @@ class WorkoutSetCreate(BaseModel):
         return v.quantize(Decimal("0.01"))
 
 
+class WorkoutSetUpdate(BaseModel):
+    """Edit a saved set. Fields left out stay as they are; reps_left null clears the answer."""
+
+    weight_kg: Decimal | None = Field(default=None, ge=0, le=500, max_digits=6, decimal_places=2)
+    reps: int | None = Field(default=None, ge=1, le=50)
+    reps_left: int | None = Field(default=None, ge=0, le=3, description="0 to 3 (3 = 3 or more); null clears it")
+
+    @field_validator("weight_kg", "reps", mode="before")
+    @classmethod
+    def not_empty(cls, v):
+        if v is None:
+            raise ValueError("can't be empty; leave it out to keep the saved value")
+        return v
+
+    @field_validator("weight_kg")
+    @classmethod
+    def plate_precision(cls, v: Decimal) -> Decimal:
+        return v.quantize(Decimal("0.01"))
+
+
 class WorkoutSetOut(ORMModel):
     id: str
     member_id: str
@@ -907,6 +927,20 @@ class QuickLogResult(BaseModel):
 class LastWorkout(BaseModel):
     performed_on: date | None
     text: str
+
+
+class LastTimeSet(BaseModel):
+    weight_kg: Decimal
+    reps: int
+
+
+class ExerciseLastTime(BaseModel):
+    """One exercise for one member: the sets of the last day before today, and the best
+    e1RM before today (null the first time, so there is no record to beat)."""
+
+    performed_on: date | None
+    sets: list[LastTimeSet]
+    best_e1rm_kg: Decimal | None
 
 
 class NextHint(BaseModel):

@@ -275,15 +275,7 @@ class StrengthService:
         day = performed_on or gym_today(gym.timezone)
         if day > gym_today(gym.timezone):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
-        load = Decimal(weight_kg)
-        if ex.equipment == "bodyweight":
-            body = BodyService(self.db).timeline(member).on(day)  # the weight on that day, not today's
-            if body is None:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail=f"{ex.name} lifts your body weight. Save the member's body weight first, so strength is counted correctly.",
-                )
-            load += body
+        load = self._load_moved(ex, member, day, weight_kg)
         e1rm = estimate_1rm(load, reps, reps_left)
         now = datetime.now(UTC)
         rows = [
@@ -309,6 +301,33 @@ class StrengthService:
         s = self.db.get(models.WorkoutSet, set_id)
         if not s or s.gym_id != gym_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Set not found")
+        return s
+
+    def _load_moved(self, ex: models.Exercise, member: models.Member, day: date, weight_kg: Decimal) -> Decimal:
+        """Weight moved: the weight on the bar, plus body weight on that day (not today's)
+        for bodyweight exercises."""
+        load = Decimal(weight_kg)
+        if ex.equipment == "bodyweight":
+            body = BodyService(self.db).timeline(member).on(day)
+            if body is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"{ex.name} lifts your body weight. Save the member's body weight first, so strength is counted correctly.",
+                )
+            load += body
+        return load
+
+    def update_set(self, s: models.WorkoutSet, member: models.Member, changes: dict) -> models.WorkoutSet:
+        """Edit weight, reps or reps_left of a saved set and work its strength out again.
+        Fields not in changes stay; reps_left None clears the answer."""
+        weight = changes.get("weight_kg", s.weight_kg)
+        reps = changes.get("reps", s.reps)
+        reps_left = changes.get("reps_left", s.reps_left)
+        load = self._load_moved(s.exercise, member, s.performed_on, weight)  # may refuse: then nothing has changed
+        s.weight_kg, s.reps, s.reps_left = weight, reps, reps_left
+        s.load_kg, s.e1rm_kg = _q(load), estimate_1rm(load, reps, reps_left)
+        self.db.commit()
+        self.db.refresh(s)
         return s
 
     def delete_set(self, s: models.WorkoutSet) -> None:
@@ -363,6 +382,20 @@ class StrengthService:
             .order_by(models.WorkoutSet.created_at, models.WorkoutSet.id)
         ).all()
         return day, [(Decimal(w), r) for w, r in sets]
+
+    def last_time(self, gym: models.Gym, member: models.Member, exercise_id: str) -> dict:
+        """For the log screen: the sets of the last day before today, and the best e1RM
+        before today (None the first time, so the first log is never a "record")."""
+        ex = self.visible_exercise(gym.id, exercise_id)
+        today = gym_today(gym.timezone)
+        last = self._last_session(member, ex.id, today)
+        best = self.db.scalar(select(func.max(models.WorkoutSet.e1rm_kg)).where(
+            *self._mine(member), models.WorkoutSet.exercise_id == ex.id, models.WorkoutSet.performed_on < today))
+        return {
+            "performed_on": last[0] if last else None,
+            "sets": [{"weight_kg": w, "reps": r} for w, r in last[1]] if last else [],
+            "best_e1rm_kg": _q(best) if best is not None else None,
+        }
 
     def last_workout(self, gym: models.Gym, member: models.Member) -> dict:
         """The latest training day as quick-log text, to repeat it."""

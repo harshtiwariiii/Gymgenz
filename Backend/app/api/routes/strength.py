@@ -18,6 +18,7 @@ from app.schemas import (
     BodyWeightOut,
     BodyWeightUpdate,
     ExerciseCreate,
+    ExerciseLastTime,
     ExerciseOut,
     ExerciseUpdate,
     LastWorkout,
@@ -29,6 +30,7 @@ from app.schemas import (
     WeightGoalUpdate,
     WorkoutSetCreate,
     WorkoutSetOut,
+    WorkoutSetUpdate,
 )
 from app.services.body_service import BodyService
 from app.services.strength_service import MUSCLES, StrengthService, set_out
@@ -58,6 +60,13 @@ def update_exercise(exercise_id: str, payload: ExerciseUpdate, db: Session = Dep
     return StrengthService(db).update_exercise(scope.gym_id, exercise_id, payload.model_dump(exclude_unset=True), scope.user)
 
 
+@router.get("/exercises/{exercise_id}/last", response_model=ExerciseLastTime)
+def exercise_last_time(exercise_id: str, member_id: str | None = None, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Last time's sets for one exercise and the best before today, for the log screen."""
+    member = resolve_member(db, scope, member_id)
+    return StrengthService(db).last_time(scope.gym, member, exercise_id)
+
+
 @router.delete("/exercises/{exercise_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_exercise(exercise_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*COACH_ROLES))):
     StrengthService(db).delete_exercise(scope.gym_id, exercise_id, scope.user)
@@ -83,6 +92,15 @@ def log_sets(payload: WorkoutSetCreate, db: Session = Depends(get_db), scope: Sc
     member = resolve_member(db, scope, payload.member_id)
     rows = StrengthService(db).log_sets(scope.gym, member, payload.exercise_id, payload.weight_kg, payload.reps, payload.performed_on, payload.sets, payload.reps_left)
     return [set_out(s) for s in rows]
+
+
+@router.patch("/sets/{set_id}", response_model=WorkoutSetOut)
+def update_set(set_id: str, payload: WorkoutSetUpdate, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
+    """Change a saved set's weight, reps or "how many more". Strength is worked out again."""
+    service = StrengthService(db)
+    s = service.get_set(scope.gym_id, set_id)
+    member = resolve_member(db, scope, s.member_id)
+    return set_out(service.update_set(s, member, payload.model_dump(exclude_unset=True)))
 
 
 @router.delete("/sets/{set_id}", status_code=status.HTTP_204_NO_CONTENT)
