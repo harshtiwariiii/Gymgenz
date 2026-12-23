@@ -687,6 +687,7 @@ class ExerciseUpdate(BaseModel):
 class ExerciseOut(ORMModel):
     id: str
     gym_id: str | None
+    member_id: str | None = None  # set = the member's own exercise
     name: str
     name_hi: str | None
     primary_muscle: str

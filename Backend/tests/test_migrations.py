@@ -157,3 +157,49 @@ def test_old_sets_are_rescored_with_the_new_formula(tmp_path, monkeypatch):
         assert {i: float(e) for i, e in c.execute(sa.text("SELECT id, e1rm_kg FROM workout_sets"))} == {"a": 116.67, "b": 112.00, "c": 100.00, "d": 90.00}
         assert "reps_left" not in {col["name"] for col in sa.inspect(c).get_columns("workout_sets")}
     engine.dispose()
+
+
+def test_private_exercises_and_their_downgrade(tmp_path, monkeypatch):
+    """Members' own exercises: one gym-wide name rule becomes two partial unique indexes
+    (the gym's list by gym, each member's own by member). The old rule can't hold two
+    members' "Landmine Press", so the downgrade first adds part of the id to private names."""
+    import sqlalchemy as sa
+
+    url = f"sqlite:///{(tmp_path / 'own.db').as_posix()}"
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND / "alembic"))
+    cfg.attributes["configure_logger"] = False
+    from app.core import config as app_config
+    monkeypatch.setattr(app_config.get_settings(), "database_url", url)
+    command.upgrade(cfg, "b7d2f4a9c6e1")
+    engine = sa.create_engine(url)
+    add = "INSERT INTO exercises (id, gym_id, member_id, name, primary_muscle, equipment) VALUES (:id, 'g', :member, :name, 'shoulders', 'barbell')"
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO gyms (id, name, owner_name, email, mobile, status) VALUES ('g', 'G', 'O', 'g@example.com', '1', 'active')"))
+        c.execute(sa.text("INSERT INTO members (id, gym_id, name, mobile_number, join_date, status, qr_token) VALUES "
+                          "('m1', 'g', 'A', '9', '2026-12-01', 'active', 'q1'), ('m2', 'g', 'B', '8', '2026-12-01', 'active', 'q2')"))
+        c.execute(sa.text("INSERT INTO exercises (id, gym_id, name, primary_muscle, equipment) VALUES ('gym-landmine', 'g', 'Landmine Press', 'shoulders', 'barbell')"))
+    command.upgrade(cfg, "head")
+    long_name = "L" * 120
+    with engine.begin() as c:
+        cols = {col["name"] for col in sa.inspect(c).get_columns("exercises")}
+        assert "member_id" in cols
+        assert "uq_exercises_gym_name" not in {u["name"] for u in sa.inspect(c).get_unique_constraints("exercises")}
+        for row in ({"id": "11111111-aaaa", "member": "m1", "name": "Landmine Press"}, {"id": "22222222-bbbb", "member": "m2", "name": "Landmine Press"},
+                    {"id": "33333333-cccc", "member": "m1", "name": long_name}):
+            c.execute(sa.text(add), row)  # the gym's name, and each other's: allowed
+    for row in ({"id": "dup-own", "member": "m1", "name": "Landmine Press"}, {"id": "dup-gym", "member": None, "name": "Landmine Press"}):
+        with pytest.raises(sa.exc.IntegrityError), engine.begin() as c:
+            c.execute(sa.text(add), row)
+
+    command.downgrade(cfg, "b7d2f4a9c6e1")
+    with engine.begin() as c:
+        names = dict(c.execute(sa.text("SELECT id, name FROM exercises")).all())
+        assert names == {"gym-landmine": "Landmine Press", "11111111-aaaa": "Landmine Press (11111111)", "22222222-bbbb": "Landmine Press (22222222)",
+                         "33333333-cccc": "L" * 109 + " (33333333)"}
+        assert all(len(n) <= 120 for n in names.values())
+        assert "member_id" not in {col["name"] for col in sa.inspect(c).get_columns("exercises")}
+        assert "uq_exercises_gym_name" in {u["name"] for u in sa.inspect(c).get_unique_constraints("exercises")}
+    with pytest.raises(sa.exc.IntegrityError), engine.begin() as c:
+        c.execute(sa.text("INSERT INTO exercises (id, gym_id, name, primary_muscle, equipment) VALUES ('again', 'g', 'Landmine Press', 'shoulders', 'barbell')"))
+    engine.dispose()

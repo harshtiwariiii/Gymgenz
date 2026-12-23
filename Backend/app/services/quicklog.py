@@ -104,12 +104,21 @@ def norm(text: str) -> str:
     return "".join(words)
 
 
+def _rank(ex) -> int:
+    """0 shared, 1 the gym's, 2 the member's own."""
+    if ex.gym_id is None:
+        return 0
+    return 2 if getattr(ex, "member_id", None) else 1
+
+
 class ExerciseMatcher:
-    """Finds an exercise by what someone typed. Gym exercises win over shared ones."""
+    """Finds an exercise by what someone typed. On the same name the member's own wins,
+    then the gym's, then the shared catalogue's."""
 
     def __init__(self, exercises: list):
         self.by_key: dict[str, object] = {}
-        for ex in sorted(exercises, key=lambda e: e.gym_id is not None):  # shared first, gym's own overwrite
+        ranked = sorted(exercises, key=_rank)  # shared first; the gym's, then the member's own, overwrite
+        for ex in ranked:
             self.by_key[norm(ex.name)] = ex
             if getattr(ex, "name_hi", None):
                 self.by_key.setdefault(norm(ex.name_hi), ex)
@@ -119,7 +128,7 @@ class ExerciseMatcher:
             if name in shared:
                 for w in words:
                     self.alias.setdefault(norm(w), shared[name])
-        self.names = {norm(ex.name): ex for ex in exercises}
+        self.names = {norm(ex.name): ex for ex in ranked}
 
     def find(self, typed: str) -> tuple[object | None, str | None]:
         key = norm(typed)
@@ -141,7 +150,7 @@ class ExerciseMatcher:
         if len(hits) > 1:
             options = sorted(ex.name for ex in hits.values())
             return None, f"“{typed}” could be {', '.join(options[:4])}. Type more of the name."
-        return None, f"No exercise called “{typed}”. Check the spelling, or add it to your gym's exercises."
+        return None, f"No exercise called “{typed}”. Check the spelling, or add it as a new exercise."
 
 
 def parse_day(text: str, today: date) -> date | None:

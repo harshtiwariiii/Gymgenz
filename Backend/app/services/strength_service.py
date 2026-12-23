@@ -31,7 +31,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import models
@@ -45,6 +45,7 @@ MUSCLES = ("chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads
 TWO_DP = Decimal("0.01")
 ONE_DP = Decimal("0.1")
 MAX_COUNTED_REPS = 12
+MAX_OWN_EXERCISES = 50  # per member
 HELPER_WEIGHT = Decimal("0.5")
 
 
@@ -201,23 +202,37 @@ class StrengthService:
     def __init__(self, db: Session):
         self.db = db
 
-    def exercises(self, gym_id: str, muscle: str | None) -> list[models.Exercise]:
-        stmt = select(models.Exercise).where(or_(models.Exercise.gym_id.is_(None), models.Exercise.gym_id == gym_id))
+    def exercises(self, gym_id: str, muscle: str | None, member: models.Member | None = None) -> list[models.Exercise]:
+        """The shared catalogue and the gym's list, plus the member's own when a member is given."""
+        visible = [models.Exercise.gym_id.is_(None), and_(models.Exercise.gym_id == gym_id, models.Exercise.member_id.is_(None))]
+        if member is not None:
+            visible.append(and_(models.Exercise.gym_id == gym_id, models.Exercise.member_id == member.id))
+        stmt = select(models.Exercise).where(or_(*visible))
         if muscle:
             stmt = stmt.where(models.Exercise.primary_muscle == muscle)
         return list(self.db.scalars(stmt.order_by(models.Exercise.primary_muscle, models.Exercise.name)))
 
-    def visible_exercise(self, gym_id: str, exercise_id: str) -> models.Exercise:
+    def visible_exercise(self, gym_id: str, exercise_id: str, member: models.Member | None) -> models.Exercise:
+        """Shared, the gym's, or this member's own. Anything else is a 404, so another
+        member's own exercise can't even be found."""
         ex = self.db.get(models.Exercise, exercise_id)
-        if not ex or ex.gym_id not in (None, gym_id):
+        if not ex or ex.gym_id not in (None, gym_id) or (ex.member_id is not None and (member is None or ex.member_id != member.id)):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found")
         return ex
 
-    def _name_taken(self, gym_id: str, name: str, except_id: str | None = None) -> None:
-        stmt = select(models.Exercise.id).where(models.Exercise.gym_id == gym_id, func.lower(models.Exercise.name) == name.lower())
-        if except_id:
-            stmt = stmt.where(models.Exercise.id != except_id)
-        if self.db.scalar(stmt):
+    def _name_taken(self, gym_id: str, name: str, member_id: str | None, except_id: str | None = None) -> None:
+        """Names are compared ignoring case. A gym exercise is checked against the gym's list;
+        a member's own against her own and the gym's list. Other members' own names are never
+        checked, so a refusal can't give them away."""
+        def clash(where) -> bool:
+            stmt = select(models.Exercise.id).where(where, func.lower(models.Exercise.name) == name.lower())
+            if except_id:
+                stmt = stmt.where(models.Exercise.id != except_id)
+            return self.db.scalar(stmt.limit(1)) is not None
+
+        if member_id and clash(models.Exercise.member_id == member_id):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="You already have an exercise with this name")
+        if clash(and_(models.Exercise.gym_id == gym_id, models.Exercise.member_id.is_(None))):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An exercise with this name already exists in your gym")
 
     @staticmethod
@@ -228,26 +243,37 @@ class StrengthService:
             data["secondary_muscles"] = ",".join(helpers)
         return data
 
-    def create_exercise(self, gym_id: str, data: dict, actor: models.User) -> models.Exercise:
-        self._name_taken(gym_id, data["name"])
-        ex = models.Exercise(**self._store(data), id=new_id(), gym_id=gym_id)
+    def create_exercise(self, gym_id: str, data: dict, actor: models.User, member: models.Member | None) -> models.Exercise:
+        """With a member: that member's own exercise. Without: one for the gym's list."""
+        if member is not None:
+            own = int(self.db.scalar(select(func.count()).select_from(models.Exercise).where(models.Exercise.member_id == member.id)) or 0)
+            if own >= MAX_OWN_EXERCISES:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                    detail=f"You can have up to {MAX_OWN_EXERCISES} of your own exercises. Delete one you no longer use first.")
+        self._name_taken(gym_id, data["name"], member.id if member else None)
+        ex = models.Exercise(**self._store(data), id=new_id(), gym_id=gym_id, member_id=member.id if member else None)
         self.db.add(ex)
         audit.record(self.db, gym_id, actor, "exercise.create", "exercise", ex.id, data["name"])
         self.db.commit()
         self.db.refresh(ex)
         return ex
 
-    def own_exercise(self, gym_id: str, exercise_id: str) -> models.Exercise:
-        ex = self.visible_exercise(gym_id, exercise_id)
+    def editable_exercise(self, gym_id: str, exercise_id: str, member: models.Member | None, coach: bool) -> models.Exercise:
+        """Own exercises: their member, and owner and trainers who opened that member.
+        The gym's list: owner and trainers. The shared catalogue: nobody."""
+        ex = self.visible_exercise(gym_id, exercise_id, member)
         if ex.gym_id is None:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Shared catalogue exercises can't be changed. Add your own version instead.")
+        if ex.member_id is None and not coach:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Only the gym's owner and trainers can change the gym's exercises. Add your own version instead.")
         return ex
 
-    def update_exercise(self, gym_id: str, exercise_id: str, data: dict, actor: models.User) -> models.Exercise:
+    def update_exercise(self, gym_id: str, exercise_id: str, data: dict, actor: models.User, member: models.Member | None, coach: bool) -> models.Exercise:
         """Past sets keep their saved e1RM; muscle grouping follows the new values."""
-        ex = self.own_exercise(gym_id, exercise_id)
+        ex = self.editable_exercise(gym_id, exercise_id, member, coach)
         if data.get("name"):
-            self._name_taken(gym_id, data["name"], ex.id)
+            self._name_taken(gym_id, data["name"], ex.member_id, ex.id)
         data = self._store({**data, "primary_muscle": data.get("primary_muscle") or ex.primary_muscle})
         for key, value in data.items():
             if value is not None or key == "name_hi":
@@ -257,8 +283,8 @@ class StrengthService:
         self.db.refresh(ex)
         return ex
 
-    def delete_exercise(self, gym_id: str, exercise_id: str, actor: models.User) -> None:
-        ex = self.own_exercise(gym_id, exercise_id)
+    def delete_exercise(self, gym_id: str, exercise_id: str, actor: models.User, member: models.Member | None, coach: bool) -> None:
+        ex = self.editable_exercise(gym_id, exercise_id, member, coach)
         used = int(self.db.scalar(select(func.count()).select_from(models.WorkoutSet).where(models.WorkoutSet.exercise_id == ex.id)) or 0)
         if used:
             raise HTTPException(
@@ -271,7 +297,7 @@ class StrengthService:
 
     def log_sets(self, gym: models.Gym, member: models.Member, exercise_id: str, weight_kg: Decimal, reps: int, performed_on: date | None, count: int,
                  reps_left: int | None = None) -> list[models.WorkoutSet]:
-        ex = self.visible_exercise(gym.id, exercise_id)
+        ex = self.visible_exercise(gym.id, exercise_id, member)
         day = performed_on or gym_today(gym.timezone)
         if day > gym_today(gym.timezone):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
@@ -363,7 +389,7 @@ class StrengthService:
             .where(*self._mine(member))
             .order_by(models.WorkoutSet.performed_on, models.WorkoutSet.created_at, models.WorkoutSet.id)
         ).all()
-        exercises = {e.id: e for e in self.exercises(gym.id, None)}
+        exercises = {e.id: e for e in self.exercises(gym.id, None, member)}
         timeline = BodyService(self.db).timeline(member)
         data = build_insights(rows, exercises, gym_today(gym.timezone), timeline.on, weeks, member.sex, member.training_days_per_week)
         today = gym_today(gym.timezone)
@@ -386,7 +412,7 @@ class StrengthService:
     def last_time(self, gym: models.Gym, member: models.Member, exercise_id: str) -> dict:
         """For the log screen: the sets of the last day before today, and the best e1RM
         before today (None the first time, so the first log is never a "record")."""
-        ex = self.visible_exercise(gym.id, exercise_id)
+        ex = self.visible_exercise(gym.id, exercise_id, member)
         today = gym_today(gym.timezone)
         last = self._last_session(member, ex.id, today)
         best = self.db.scalar(select(func.max(models.WorkoutSet.e1rm_kg)).where(
@@ -418,7 +444,7 @@ class StrengthService:
         start = performed_on or today
         if start > today:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
-        parsed = quicklog.parse(text, self.exercises(gym.id, None), start, today)
+        parsed = quicklog.parse(text, self.exercises(gym.id, None, member), start, today)
         body_service = BodyService(self.db)
         saved_weights = body_service.timeline(member)
         typed = {line.day: line.body["weight_kg"] for line in parsed if line.kind == "body" and "weight_kg" in line.body}

@@ -176,6 +176,8 @@ class MemberService:
                               lambda f: {"food": f.food.name}),
             "workout_sets": rows(M.WorkoutSet, M.WorkoutSet.performed_on, ("performed_on", "weight_kg", "load_kg", "reps", "reps_left", "e1rm_kg"),
                                  lambda w: {"exercise": w.exercise.name}),
+            "own_exercises": rows(M.Exercise, M.Exercise.name, ("name", "name_hi", "primary_muscle", "equipment"),
+                                  lambda e: {"secondary_muscles": e.secondary_list}),
             "body_logs": rows(M.BodyLog, M.BodyLog.logged_on, ("logged_on", "weight_kg", "waist_cm", "chest_cm", "arm_cm", "thigh_cm")),
             "notifications": rows(M.Notification, M.Notification.created_at, ("created_at", "channel", "title", "message", "status")),
         }
@@ -220,8 +222,8 @@ class MemberService:
             self.db.commit()
 
     def erase(self, gym_id: str, member_id: str, actor: models.User) -> models.Member:
-        """Right to erasure. Personal details, food and workout logs, reminders and the
-        login are removed. Invoices and payments keep only amounts and dates, because
+        """Right to erasure. Personal details, food and workout logs (with the member's own
+        exercises), reminders and the login are removed. Invoices and payments keep only amounts and dates, because
         tax law requires the gym to keep its accounts (books for 8 years under GST)."""
         member = self._get(gym_id, member_id)
         if member.erased_at:
@@ -229,6 +231,8 @@ class MemberService:
         now = datetime.now(UTC)
         for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification):
             self.db.execute(delete(model).where(model.gym_id == gym_id, model.member_id == member.id))
+        # Her own exercises go after her sets, which were the only ones using them.
+        self.db.execute(delete(models.Exercise).where(models.Exercise.gym_id == gym_id, models.Exercise.member_id == member.id))
         self.db.execute(update(models.Payment).where(models.Payment.member_id == member.id).values(note=None))
         photos.remove_photo(self.db, member, actor, commit=False)
         if member.staff_login:

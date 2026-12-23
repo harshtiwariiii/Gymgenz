@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, false, func, true
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, false, func, text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -351,12 +351,24 @@ class FoodLog(Base, TimestampMixin):
 # --- Strength tracker --------------------------------------------------------
 
 class Exercise(Base, TimestampMixin):
-    """gym_id NULL = shared catalogue."""
+    """Three kinds:
+    shared   gym_id NULL                     the catalogue every gym sees; nobody changes it
+    gym      gym_id set, member_id NULL      the gym's list; its owner and trainers change it
+    private  gym_id and member_id both set   one member's own; seen by the member, and by the
+                                             owner and trainers when they open that member
+    Names are unique (in the database exactly, in the app ignoring case) within the gym's
+    list and within each member's own; a private name may match the gym's or another member's.
+    """
 
     __tablename__ = "exercises"
-    __table_args__ = (UniqueConstraint("gym_id", "name", name="uq_exercises_gym_name"),)
+    __table_args__ = (
+        Index("ux_exercises_gym_name", "gym_id", "name", unique=True, sqlite_where=text("member_id IS NULL"), postgresql_where=text("member_id IS NULL")),
+        Index("ux_exercises_member_name", "member_id", "name", unique=True,
+              sqlite_where=text("member_id IS NOT NULL"), postgresql_where=text("member_id IS NOT NULL")),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     gym_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("gyms.id"), index=True)
+    member_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("members.id"), index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     name_hi: Mapped[str | None] = mapped_column(String(120))
     primary_muscle: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
