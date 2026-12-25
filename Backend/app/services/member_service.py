@@ -231,6 +231,7 @@ class MemberService:
         now = datetime.now(UTC)
         for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification):
             self.db.execute(delete(model).where(model.gym_id == gym_id, model.member_id == member.id))
+        self._clear_own_exercise_lines(gym_id, member)
         # Her own exercises go after her sets, which were the only ones using them.
         self.db.execute(delete(models.Exercise).where(models.Exercise.gym_id == gym_id, models.Exercise.member_id == member.id))
         self.db.execute(update(models.Payment).where(models.Payment.member_id == member.id).values(note=None))
@@ -275,6 +276,28 @@ class MemberService:
         self.db.commit()
         self.db.refresh(member)
         return member
+
+    def _clear_own_exercise_lines(self, gym_id: str, member: models.Member) -> None:
+        """Activity-log lines about her own exercises lose their text: older ones carry the
+        exercise's name. Ones she already deleted are found by the "exercise.create" line of her
+        own login, since only a member's own login (or a desk login training on its own record)
+        adds a private exercise; owner and trainers add to the gym's list, so their lines are
+        never followed. An id still in the gym's list is left alone."""
+        ids = set(self.db.scalars(select(models.Exercise.id).where(models.Exercise.gym_id == gym_id, models.Exercise.member_id == member.id)))
+        user = member.user
+        if user is not None and user.role.name not in ("gym_owner", "trainer"):
+            created = set(self.db.scalars(select(models.AuditLog.entity_id).where(
+                models.AuditLog.gym_id == gym_id, models.AuditLog.actor_user_id == user.id,
+                models.AuditLog.entity_type == "exercise", models.AuditLog.action == "exercise.create",
+            ))) - {None}
+            owner_of = dict(self.db.execute(select(models.Exercise.id, models.Exercise.member_id).where(models.Exercise.id.in_(created))).all())
+            ids |= {i for i in created if i not in owner_of or owner_of[i] == member.id}
+        if ids:
+            self.db.execute(
+                update(models.AuditLog)
+                .where(models.AuditLog.gym_id == gym_id, models.AuditLog.entity_type == "exercise", models.AuditLog.entity_id.in_(ids))
+                .values(detail=None)
+            )
 
     # My account --------------------------------------------------------------------
     def update_self(self, gym: models.Gym, member: models.Member, data: dict, actor: models.User) -> models.Member:

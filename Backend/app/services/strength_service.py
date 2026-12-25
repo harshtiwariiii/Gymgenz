@@ -253,7 +253,8 @@ class StrengthService:
         self._name_taken(gym_id, data["name"], member.id if member else None)
         ex = models.Exercise(**self._store(data), id=new_id(), gym_id=gym_id, member_id=member.id if member else None)
         self.db.add(ex)
-        audit.record(self.db, gym_id, actor, "exercise.create", "exercise", ex.id, data["name"])
+        # A member's own exercise is personal data: its name stays out of the activity log.
+        audit.record(self.db, gym_id, actor, "exercise.create", "exercise", ex.id, data["name"] if member is None else None)
         self.db.commit()
         self.db.refresh(ex)
         return ex
@@ -291,7 +292,7 @@ class StrengthService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"{used} logged set{'s' if used > 1 else ''} use this exercise, so it can't be deleted. Rename it instead.",
             )
-        audit.record(self.db, gym_id, actor, "exercise.delete", "exercise", ex.id, ex.name)
+        audit.record(self.db, gym_id, actor, "exercise.delete", "exercise", ex.id, ex.name if ex.member_id is None else None)
         self.db.delete(ex)
         self.db.commit()
 
