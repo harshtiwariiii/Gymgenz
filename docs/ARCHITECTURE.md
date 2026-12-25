@@ -84,7 +84,7 @@ erDiagram
 
 ## Strength tracker
 
-- Each logged set stores weight, reps, the **load** (`load_kg`) and an **estimated one-rep max** (Epley): `e1RM = load × (1 + reps ÷ 30)`, or the load itself for a single rep. Reps above 12 count as 12, because the formula overestimates high-rep sets; 12 is a safe lower bound.
+- Each logged set stores weight, reps, the **load** (`load_kg`), the optional answer to “how many more could you do?” (`reps_left`, 0 to 3) and an **estimated one-rep max**, the mean of Epley and Brzycki: `e1RM = load × ((1 + r ÷ 30) + 36 ÷ (37 − r)) ÷ 2` with `r = reps + reps_left`, or the load itself when `r` is 1. `r` above 12 counts as 12, because the formulas overestimate high-rep sets; 12 is a safe lower bound. The result is rounded once, to 0.01 kg, halves up.
 - For bodyweight exercises the load is the member's body weight at the time plus any added weight; for others it is the weight. Volume (load × reps) and top weight use the load, so pull-ups and dips count. Logging one without a saved body weight returns 422. Members save their own weight with `PUT /strength/body-weight`.
 - `GET /strength/progress?weeks=N` groups sets by ISO week (Monday start):
   - per exercise: best e1RM, top weight, volume (weight × reps) and sets for each trained week; change from the previous trained week in kg and %; **average weekly gain** = the slope of a least-squares line through all the weekly bests (`trend_per_week`), and the % is that slope over the line's starting value, so one unusually good or bad week doesn't swing it;
