@@ -288,10 +288,8 @@ class StrengthService:
         ex = self.editable_exercise(gym_id, exercise_id, member, coach)
         used = int(self.db.scalar(select(func.count()).select_from(models.WorkoutSet).where(models.WorkoutSet.exercise_id == ex.id)) or 0)
         if used:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"{used} logged set{'s' if used > 1 else ''} use this exercise, so it can't be deleted. Rename it instead.",
-            )
+            sets = f"{used} logged sets use" if used > 1 else "1 logged set uses"
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{sets} this exercise, so it can't be deleted. Rename it instead.")
         audit.record(self.db, gym_id, actor, "exercise.delete", "exercise", ex.id, ex.name if ex.member_id is None else None)
         self.db.delete(ex)
         self.db.commit()

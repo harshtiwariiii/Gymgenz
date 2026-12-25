@@ -86,7 +86,7 @@ export function LogTab({ memberId, staff, version, onChanged, onError }: Props) 
   );
 }
 
-type SetGroup = { key: string; day: string; name: string; muscle: string; weight: number; load: number; reps: number; e1rm: string; ids: string[] };
+type SetGroup = { key: string; day: string; exerciseId: string; name: string; muscle: string; weight: number; load: number; reps: number; e1rm: string; ids: string[] };
 
 /** The last 14 days, by day; identical sets in a row fold into one line ("3 × 60 kg × 8").
  * Identical means the e1RM too: sets with a different "how many more" answer stay apart. */
@@ -101,8 +101,8 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
       if (out.length === 0 || out[out.length - 1][0] !== s.performed_on) out.push([s.performed_on, []]);
       const groups = out[out.length - 1][1];
       const prev = groups[groups.length - 1];
-      if (prev && prev.name === s.exercise_name && prev.weight === num(s.weight_kg) && prev.reps === s.reps && num(prev.e1rm) === num(s.e1rm_kg)) prev.ids.push(s.id);
-      else groups.push({ key: s.id, day: s.performed_on, name: s.exercise_name, muscle: s.primary_muscle, weight: num(s.weight_kg), load: num(s.load_kg ?? s.weight_kg), reps: s.reps, e1rm: s.e1rm_kg, ids: [s.id] });
+      if (prev && prev.exerciseId === s.exercise_id && prev.weight === num(s.weight_kg) && prev.reps === s.reps && num(prev.e1rm) === num(s.e1rm_kg)) prev.ids.push(s.id);
+      else groups.push({ key: s.id, day: s.performed_on, exerciseId: s.exercise_id, name: s.exercise_name, muscle: s.primary_muscle, weight: num(s.weight_kg), load: num(s.load_kg ?? s.weight_kg), reps: s.reps, e1rm: s.e1rm_kg, ids: [s.id] });
     }
     return out;
   }, [sets]);

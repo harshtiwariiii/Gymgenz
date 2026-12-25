@@ -130,7 +130,11 @@ def test_who_changes_which_exercise(client, make_gym, auth):
     assert client.patch(own_url, headers=t.a, json={"name": "KNEELING landmine press"}).status_code == 200  # its own name in another case
 
     s = client.post(f"{API}/strength/sets", headers=t.a, json={"exercise_id": own["id"], "weight_kg": "20", "reps": 8}).json()[0]
-    assert client.delete(own_url, headers=t.a).status_code == 409  # a logged set uses it
+    refused = client.delete(own_url, headers=t.a)
+    assert refused.status_code == 409 and refused.json()["detail"].startswith("1 logged set uses this exercise, so it can't be deleted.")
+    s2 = client.post(f"{API}/strength/sets", headers=t.a, json={"exercise_id": own["id"], "weight_kg": "20", "reps": 8}).json()[0]
+    assert client.delete(own_url, headers=t.a).json()["detail"].startswith("2 logged sets use this exercise,")
+    client.delete(f"{API}/strength/sets/{s2['id']}", headers=t.a)
     client.delete(f"{API}/strength/sets/{s['id']}", headers=t.a)
     assert client.delete(own_url, headers=t.a).status_code == 204
     assert client.get(f"{own_url}/last", headers=t.a).status_code == 404
