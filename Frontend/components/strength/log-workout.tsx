@@ -614,10 +614,30 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
           exercises={exercises}
           currentId={exerciseId}
           coach={coach}
+          memberId={memberId}
           onPick={pick}
           onCreated={(created) => {
             setExercises((list) => [...(list ?? []), created]);
             pick(created);
+          }}
+          onUpdated={(changed) => {
+            setExercises((list) => (list ?? []).map((e) => (e.id === changed.id ? changed : e)));
+            onChanged(); // recent sets show the new name
+          }}
+          onDeleted={(gone) => {
+            setExercises((list) => (list ?? []).filter((e) => e.id !== gone));
+            if (gone === exerciseId) {
+              // Only possible with no sets logged; start again on another exercise.
+              ++ticket.current;
+              setExerciseId("");
+              setSets([]);
+              setLast(null);
+              setEditingId(null);
+              setRestUntil(null);
+              setTyping(null);
+              setError("");
+            }
+            onChanged();
           }}
           onClose={() => setSheetOpen(false)}
         />
