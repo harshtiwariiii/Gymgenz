@@ -137,7 +137,7 @@ Each gym runs in its own try/rollback: one gym's error is logged and the rest st
 - The member CSV export escapes cells that Excel would run as formulas (`=`, `+`, `-`, `@`). Plain phone numbers are left as they are.
 - The API refuses to start outside `dev`/`test` with the default or a short JWT secret, with `SEED_DEMO=true`, or with a `BOOTSTRAP_ADMIN_PASSWORD` under 12 characters. The first super admin comes from `BOOTSTRAP_ADMIN_EMAIL`/`PASSWORD` or `python -m app.cli create-admin`.
 - Members are archived, not hard-deleted, so payment and attendance history keeps its foreign keys.
-- **DPDP Act:** members and owners can download everything held about a member as JSON; members can ask for deletion; the owner's erase removes personal details, logs, the login and devices, scrubs the name from the audit log, and keeps invoices and payments with amounts and dates only. See [ADR 0007](adr/0007-dpdp-export-and-erasure.md).
+- **DPDP Act:** members and owners can download everything held about a member as JSON; members can ask for deletion; the owner's erase removes personal details, logs, the login and devices, empties the text of audit lines about the member, their memberships and their payments, and keeps invoices and payments with amounts and dates only. See [ADR 0007](adr/0007-dpdp-export-and-erasure.md).
 - QR codes can be replaced (`/members/{id}/qr/rotate`, `/me/qr/rotate`); the old code stops checking in.
 - PostgreSQL connections use `pool_pre_ping` and are recycled every 30 minutes. The `backup` service keeps 14 daily `pg_dump` files; `scripts/restore.sh` restores one.
 

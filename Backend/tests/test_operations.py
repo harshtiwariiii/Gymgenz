@@ -6,6 +6,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
+from sqlalchemy import select, update
+
 from app import models
 from app.core.database import SessionLocal
 from app.core.timeutils import gym_today
@@ -339,3 +341,71 @@ def test_member_export_and_erasure(client, make_gym):
     assert len(invoices) == 1 and invoices[0]["member_name"] == "Erased member"  # accounts stay, name gone
     log = " ".join(a["detail"] or "" for a in client.get(f"{API}/audit?limit=100", headers=h).json())
     assert "Private Priya" not in log
+
+
+def _paid_member(client, g, name: str, mobile: str, email: str) -> dict:
+    """A member with a membership, a payment for it and a login that asked to be erased."""
+    h = g["headers"]
+    m = _member(client, h, name, mobile)
+    ms = _membership(client, g, m)
+    pay = client.post(f"{API}/payments", headers=h, json={"member_id": m["id"], "membership_id": ms["id"], "amount": "999", "paid_amount": "999",
+                                                          "payment_date": str(today()), "payment_method": "cash"})
+    assert pay.status_code == 201, pay.text
+    assert client.post(f"{API}/members/{m['id']}/login", headers=h, json={"email": email, "password": "erase-pass-1"}).status_code == 201
+    mh = {"Authorization": "Bearer " + client.post(f"{API}/auth/login", json={"email": email, "password": "erase-pass-1"}).json()["access_token"]}
+    assert client.post(f"{API}/me/erasure-request", headers=mh).status_code == 202
+    return {**m, "membership": ms, "payment": pay.json()}
+
+
+def _gym_lines(gym_id: str) -> dict[str, tuple[str, str | None, str | None]]:
+    with SessionLocal() as db:
+        return {a.id: (a.entity_type, a.entity_id, a.detail) for a in db.scalars(select(models.AuditLog).where(models.AuditLog.gym_id == gym_id))}
+
+
+def _erasure_notices(gym_id: str) -> list[tuple[str | None, str]]:
+    with SessionLocal() as db:
+        stmt = select(models.Notification).where(models.Notification.gym_id == gym_id, models.Notification.notification_type == "erasure_request")
+        return sorted((n.dedupe_key, n.message) for n in db.scalars(stmt))
+
+
+def test_erasing_ra_leaves_ramesh_kumar_unchanged(client, make_gym):
+    g = make_gym()
+    h, gym_id = g["headers"], g["gym"]["id"]
+    ra = _paid_member(client, g, "Ra", "9444400031", "erase-ra@example.com")
+    ramesh = _paid_member(client, g, "Ramesh Kumar", "9444400032", "erase-ramesh@example.com")
+    with SessionLocal() as db:  # notices written before they had a key
+        db.execute(update(models.Notification).where(models.Notification.gym_id == gym_id).values(dedupe_key=None))
+        db.commit()
+    before, notices = _gym_lines(gym_id), _erasure_notices(gym_id)
+    assert any("Ramesh Kumar" in (d or "") for _, _, d in before.values())
+
+    assert client.post(f"{API}/members/{ra['id']}/erase", headers=h).status_code == 200
+    after = _gym_lines(gym_id)
+    hers = {ra["id"], ra["membership"]["id"], ra["payment"]["id"]}
+    assert [after[i] for i, line in before.items() if line[1] not in hers] == [line for line in before.values() if line[1] not in hers]
+    assert [after[i][2] for i, line in before.items() if line[1] in hers] == [None] * sum(line[1] in hers for line in before.values())
+    assert _erasure_notices(gym_id) == [n for n in notices if n[1].startswith("Ramesh Kumar ")]
+    assert client.get(f"{API}/members/{ramesh['id']}", headers=h).json()["name"] == "Ramesh Kumar"
+
+
+def test_erasing_a_renamed_member_leaves_no_name_reason_or_notice(client, make_gym):
+    g = make_gym()
+    h, gym_id = g["headers"], g["gym"]["id"]
+    m = _paid_member(client, g, "Sunita Rao", "9444400033", "erase-sunita@example.com")
+    assert _erasure_notices(gym_id) == [(f"erasure:{m['id']}", "Sunita Rao asked for their data to be deleted. Open Members, find them and choose Erase data.")]
+    assert client.patch(f"{API}/members/{m['id']}", headers=h, json={"name": "Sunita Verma"}).status_code == 200
+    voided = client.post(f"{API}/payments/{m['payment']['id']}/void", headers=h, json={"reason": "Paid twice by mistake", "refunded": True})
+    assert voided.status_code == 200, voided.text
+    cancelled = client.post(f"{API}/memberships/{m['membership']['id']}/cancel", headers=h, json={"reason": "Knee surgery, back in March"})
+    assert cancelled.status_code == 200, cancelled.text
+
+    assert client.post(f"{API}/members/{m['id']}/erase", headers=h).status_code == 200
+    with SessionLocal() as db:
+        ms = db.get(models.Membership, m["membership"]["id"])
+        pay = db.get(models.Payment, m["payment"]["id"])
+        assert ms.cancel_reason is None and ms.status == "cancelled"
+        assert pay.void_reason is None and pay.status == "void" and pay.refunded
+    texts = [d or "" for _, _, d in _gym_lines(gym_id).values()] + [n["message"] for n in client.get(f"{API}/notifications", headers=h).json()]
+    for word in ("Sunita", "Rao", "Verma", "Knee surgery", "Paid twice"):
+        assert not [t for t in texts if word in t], word
+    assert not any(n["notification_type"] == "erasure_request" for n in client.get(f"{API}/notifications", headers=h).json())

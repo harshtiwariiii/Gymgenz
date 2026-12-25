@@ -2,7 +2,7 @@ import base64
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import models
@@ -21,6 +21,10 @@ PROFILE_FIELDS = ("name", "mobile_number", "email", "address", "emergency_contac
 # status stay with the gym.
 SELF_FIELDS = ("mobile_number", "address", "emergency_contact", "whatsapp_consent", "height_cm", "birth_year", "sex", "experience", "training_days_per_week")
 STAFF_LOGIN = "This record belongs to a staff login (they train here too). They manage their own password and sign-in on their account page."
+
+
+def _erasure_notice(name: str) -> str:
+    return f"{name} asked for their data to be deleted. Open Members, find them and choose Erase data."
 
 
 def _plain(value):
@@ -215,27 +219,41 @@ class MemberService:
             member.erasure_requested_at = datetime.now(UTC)
             self.db.add(models.Notification(
                 gym_id=gym_id, member_id=None, channel="in_app", notification_type="erasure_request",
-                title="Data deletion request", status="pending",
-                message=f"{member.name} asked for their data to be deleted. Open Members, find them and choose Erase data.",
+                title="Data deletion request", status="pending", message=_erasure_notice(member.name), dedupe_key=f"erasure:{member.id}",
             ))
             audit.record(self.db, gym_id, member.user, "member.erasure_request", "member", member.id, None)
             self.db.commit()
 
     def erase(self, gym_id: str, member_id: str, actor: models.User) -> models.Member:
         """Right to erasure. Personal details, food and workout logs (with the member's own
-        exercises), reminders, the login and the text of her activity-log lines are removed.
-        Invoices and payments keep only amounts and dates, because tax law requires the gym to
-        keep its accounts (books for 8 years under GST)."""
+        exercises), reminders, the owner's notice of her request, the login, cancel and void
+        reasons, and the text of activity-log lines about her, her memberships and her payments
+        are removed. Invoices and payments keep only amounts and dates, because tax law requires
+        the gym to keep its accounts (books for 8 years under GST)."""
         member = self._get(gym_id, member_id)
         if member.erased_at:
             return member
         now = datetime.now(UTC)
         for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification):
             self.db.execute(delete(model).where(model.gym_id == gym_id, model.member_id == member.id))
+        # The owner's notice of her request names her. Older notices have no key; their text is exact.
+        N = models.Notification
+        self.db.execute(delete(N).where(N.gym_id == gym_id, N.notification_type == "erasure_request", or_(
+            N.dedupe_key == f"erasure:{member.id}", and_(N.dedupe_key.is_(None), N.message == _erasure_notice(member.name)))))
         self._clear_own_exercise_lines(gym_id, member)
         # Her own exercises go after her sets, which were the only ones using them.
         self.db.execute(delete(models.Exercise).where(models.Exercise.gym_id == gym_id, models.Exercise.member_id == member.id))
-        self.db.execute(update(models.Payment).where(models.Payment.member_id == member.id).values(note=None))
+        # Lines about her memberships and payments carry her name as it was then, and the
+        # reasons typed for a cancel or a void. Found by id, so a similar name stays untouched.
+        for entity_type, model in (("membership", models.Membership), ("payment", models.Payment)):
+            hers = select(model.id).where(model.gym_id == gym_id, model.member_id == member.id)
+            self.db.execute(
+                update(models.AuditLog)
+                .where(models.AuditLog.gym_id == gym_id, models.AuditLog.entity_type == entity_type, models.AuditLog.entity_id.in_(hers))
+                .values(detail=None)
+            )
+        self.db.execute(update(models.Membership).where(models.Membership.gym_id == gym_id, models.Membership.member_id == member.id).values(cancel_reason=None))
+        self.db.execute(update(models.Payment).where(models.Payment.gym_id == gym_id, models.Payment.member_id == member.id).values(note=None, void_reason=None))
         photos.remove_photo(self.db, member, actor, commit=False)
         if member.staff_login:
             member.user_id = None  # the staff login stays; only this member record is erased
@@ -252,13 +270,6 @@ class MemberService:
             user.name = ERASED_NAME
             user.email = f"erased-{user.id}@invalid.gymflow"
             user.password_hash = "!"
-        # Older activity-log lines mention the member by name; replace it there too.
-        if member.name:
-            self.db.execute(
-                update(models.AuditLog)
-                .where(models.AuditLog.gym_id == gym_id, models.AuditLog.detail.contains(member.name))
-                .values(detail=func.replace(models.AuditLog.detail, member.name, ERASED_NAME))
-            )
         member.name = ERASED_NAME
         member.mobile_number = "erased"
         member.email = None
