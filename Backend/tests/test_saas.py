@@ -5,6 +5,8 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.core.timeutils import gym_today
+
 API = "/api/v1"
 
 
@@ -67,7 +69,7 @@ def test_a_lapsed_plan_falls_back_to_starter_and_the_daily_job_records_it(client
     gym_id, h = starter["gym"]["id"], starter["owner"]
     with SessionLocal() as db:
         gym = db.get(models.Gym, gym_id)
-        gym.subscription_tier, gym.subscription_valid_until = "basic", date.today() - timedelta(days=2)
+        gym.subscription_tier, gym.subscription_valid_until = "basic", gym_today("Asia/Kolkata") - timedelta(days=2)
         db.commit()
     # Even before the job runs, the lapsed plan no longer unlocks paid features.
     assert client.get(f"{API}/payments/upi-link?member_id={starter['member']['id']}&amount=5", headers=h).status_code == 402

@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace as N
 
+from app.core.timeutils import gym_today
 from app.seed import EXERCISES
 from app.services.body_service import WeightTimeline, pace_verdict, rolling_average, weekly_rate
 from app.services.insights import build_insights, deload_weight, increment, next_hint
@@ -209,7 +210,7 @@ def test_quick_log_saves_nothing_when_a_line_is_wrong(client, make_gym):
 
 def test_bodyweight_sets_use_the_weight_of_their_day(client, make_gym):
     h, m = _fresh_member(client, make_gym, weight="80")  # the member form's weight is today's weigh-in
-    today = date.today()
+    today = gym_today("Asia/Kolkata")
     ten_days_ago = (today - timedelta(days=10)).isoformat()
     assert client.post(f"{API}/strength/body", headers=h, json={"member_id": m["id"], "logged_on": ten_days_ago, "weight_kg": "75"}).status_code == 200
     pullup = next(e for e in client.get(f"{API}/strength/exercises?muscle=back", headers=h).json() if e["name"] == "Pull-up")
@@ -227,7 +228,7 @@ def test_bodyweight_sets_use_the_weight_of_their_day(client, make_gym):
 def test_rescored_bodyweight_sets_keep_their_reps_left(client, make_gym):
     """A weigh-in correction re-scores old pull-ups with the reps the member could still do."""
     h, m = _fresh_member(client, make_gym, weight="80")
-    day = (date.today() - timedelta(days=3)).isoformat()
+    day = (gym_today("Asia/Kolkata") - timedelta(days=3)).isoformat()
     client.post(f"{API}/strength/body", headers=h, json={"member_id": m["id"], "logged_on": day, "weight_kg": "75"})
     pullup = next(e for e in client.get(f"{API}/strength/exercises?muscle=back", headers=h).json() if e["name"] == "Pull-up")
     s = client.post(f"{API}/strength/sets", headers=h, json={"member_id": m["id"], "exercise_id": pullup["id"], "weight_kg": "0", "reps": 5, "reps_left": 2,
@@ -239,7 +240,7 @@ def test_rescored_bodyweight_sets_keep_their_reps_left(client, make_gym):
 
 def test_body_log_merges_measurements_and_validates(client, make_gym):
     h, m = _fresh_member(client, make_gym)
-    day = (date.today() - timedelta(days=1)).isoformat()
+    day = (gym_today("Asia/Kolkata") - timedelta(days=1)).isoformat()
     first = client.post(f"{API}/strength/body", headers=h, json={"member_id": m["id"], "logged_on": day, "weight_kg": "68.4"}).json()
     second = client.post(f"{API}/strength/body", headers=h, json={"member_id": m["id"], "logged_on": day, "waist_cm": "80", "arm_cm": "33.5"}).json()
     assert first["id"] == second["id"] and second["weight_kg"] == "68.4" and second["waist_cm"] == "80.0"
@@ -280,7 +281,7 @@ def test_seeded_member_insights_and_all_time_progress(client, auth):
     assert any(n["muscle"] == "calves" for n in data["neglected"])
     assert data["target_sets"] == [10, 20] and data["monthly"]
     everything = client.get(f"{API}/strength/progress?weeks=520", headers=me).json()
-    assert date.fromisoformat(everything["from_week"]) >= date.today() - timedelta(weeks=7)  # starts at the first workout
+    assert date.fromisoformat(everything["from_week"]) >= gym_today("Asia/Kolkata") - timedelta(weeks=7)  # starts at the first workout
     assert client.get(f"{API}/strength/progress?weeks=521", headers=me).status_code == 422
 
 

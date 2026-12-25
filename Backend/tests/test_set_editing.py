@@ -1,8 +1,10 @@
 """Different weight and reps per set, editing a saved set, and "last time" for one exercise."""
 
 import itertools
-from datetime import date, timedelta
+from datetime import timedelta
 from types import SimpleNamespace
+
+from app.core.timeutils import gym_today
 
 API = "/api/v1"
 _gyms = itertools.count(1)
@@ -78,7 +80,7 @@ def test_edit_clears_reps_left_and_keeps_the_create_limits(client, make_gym, aut
 
 def test_edit_a_pullup_uses_the_body_weight_of_its_day(client, make_gym, auth):
     t = _gym(client, make_gym, auth, weight="80")  # the member form's weight is today's weigh-in
-    day = (date.today() - timedelta(days=10)).isoformat()
+    day = (gym_today("Asia/Kolkata") - timedelta(days=10)).isoformat()
     client.post(f"{API}/strength/body", headers=t.owner, json={"member_id": t.member["id"], "logged_on": day, "weight_kg": "75"})
     pullup = _exercise(client, t.me, "back", "Pull-up")
     s = _log(client, t.me, {"exercise_id": pullup["id"], "weight_kg": "0", "reps": 5, "performed_on": day})
@@ -128,7 +130,7 @@ def test_last_time_for_one_exercise(client, make_gym, auth, gym_b):
     assert empty.status_code == 200, empty.text
     assert empty.json() == {"performed_on": None, "sets": [], "best_e1rm_kg": None}  # first time: no record to beat
 
-    today = date.today()
+    today = gym_today("Asia/Kolkata")
     long_ago, last_week = (today - timedelta(days=20)).isoformat(), (today - timedelta(days=7)).isoformat()
     _log(client, t.me, {"exercise_id": bench["id"], "weight_kg": "100", "reps": 5, "performed_on": long_ago})  # 114.58, the best
     for weight, reps in (("60", 10), ("62.5", 8), ("65", 6)):

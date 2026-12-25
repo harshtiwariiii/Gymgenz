@@ -11,7 +11,7 @@ Food values are approximate per-100 g figures for common Indian home-style dishe
 Gyms can add their own foods or correct a value for their area.
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -21,7 +21,7 @@ from app import models
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.security import hash_password
-from app.core.timeutils import membership_expiry
+from app.core.timeutils import gym_today, membership_expiry
 from app.services.billing import issue_invoice
 from app.services.nutrition_service import nutrition_for
 from app.services.strength_service import estimate_1rm
@@ -136,7 +136,7 @@ def seed_reference(db: Session) -> dict[str, models.Role]:
 def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None:
     if db.scalar(select(models.User).where(models.User.email == "owner@gymflow.example.com")):
         return
-    today = date.today()
+    today = gym_today("Asia/Kolkata")
     gym = models.Gym(
         name="GymFlow Demo Fitness", owner_name="Aarav Sharma", email="demo@gymflow.example.com",
         mobile="+91 90000 00000", address="Civil Lines", city="Bareilly",

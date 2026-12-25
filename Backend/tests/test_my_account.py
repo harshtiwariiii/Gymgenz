@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.core.timeutils import gym_today
 from app.seed import EXERCISES
 from app.services.auth_service import describe_agent
 from app.services.insights import build_insights
@@ -365,7 +366,7 @@ def test_members_edit_their_own_details_but_not_their_name(client, gym):
     assert any(e["action"] == "member.self_update" and "WhatsApp reminders on" in (e["detail"] or "") for e in entries)
     assert client.patch(f"{API}/account", headers=h, json={"mobile_number": None}).status_code == 422
     assert client.patch(f"{API}/account", headers=h, json={"mobile_number": "   "}).status_code == 422
-    assert client.patch(f"{API}/account", headers=h, json={"birth_year": date.today().year - 5}).status_code == 422
+    assert client.patch(f"{API}/account", headers=h, json={"birth_year": gym_today("Asia/Kolkata").year - 5}).status_code == 422
     assert client.patch(f"{API}/account", headers=h, json={"sex": "other"}).status_code == 422
     assert client.patch(f"{API}/account", headers=h, json={"address": None}).json()["member"]["address"] is None
 
@@ -383,7 +384,7 @@ def test_training_profile_gives_calorie_and_protein_suggestions(client, gym):
     client.put(f"{API}/strength/body/goal", headers=h, json={"weight_goal": "gain", "target_weight_kg": "75"})
     partial = client.patch(f"{API}/account", headers=h, json={"sex": "male"}).json()["suggested"]
     assert partial["kcal"] is None and set(partial["missing"]) == {"height", "birth_year"} and partial["protein_g"] == 110
-    r = client.patch(f"{API}/account", headers=h, json={"height_cm": 175, "birth_year": date.today().year - 30, "training_days_per_week": 4, "experience": "intermediate"})
+    r = client.patch(f"{API}/account", headers=h, json={"height_cm": 175, "birth_year": gym_today("Asia/Kolkata").year - 30, "training_days_per_week": 4, "experience": "intermediate"})
     s = r.json()["suggested"]
     # 10x70 + 6.25x175 - 5x30 + 5 = 1648.75 resting; x1.55 for 3 to 5 days = 2555.6; +10% for a lean gain = 2811 -> 2800.
     assert (s["resting_kcal"], s["maintenance_kcal"], s["kcal"]) == (1650, 2550, 2800)
