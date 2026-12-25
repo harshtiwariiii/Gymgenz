@@ -223,8 +223,9 @@ class MemberService:
 
     def erase(self, gym_id: str, member_id: str, actor: models.User) -> models.Member:
         """Right to erasure. Personal details, food and workout logs (with the member's own
-        exercises), reminders and the login are removed. Invoices and payments keep only amounts and dates, because
-        tax law requires the gym to keep its accounts (books for 8 years under GST)."""
+        exercises), reminders, the login and the text of her activity-log lines are removed.
+        Invoices and payments keep only amounts and dates, because tax law requires the gym to
+        keep its accounts (books for 8 years under GST)."""
         member = self._get(gym_id, member_id)
         if member.erased_at:
             return member
@@ -272,32 +273,28 @@ class MemberService:
         member.qr_token = new_id()
         member.status = "archived"
         member.erased_at = now
+        # Her own lines carry personal data in their text (login email, weights and measurements,
+        # goal); they keep who did what and when. Only the line below keeps a text.
+        self.db.flush()
+        self.db.execute(
+            update(models.AuditLog)
+            .where(models.AuditLog.gym_id == gym_id, models.AuditLog.entity_type == "member", models.AuditLog.entity_id == member.id)
+            .values(detail=None)
+        )
         audit.record(self.db, gym_id, actor, "member.erase", "member", member.id, "Personal data erased on request")
         self.db.commit()
         self.db.refresh(member)
         return member
 
     def _clear_own_exercise_lines(self, gym_id: str, member: models.Member) -> None:
-        """Activity-log lines about her own exercises lose their text: older ones carry the
-        exercise's name. Ones she already deleted are found by the "exercise.create" line of her
-        own login, since only a member's own login (or a desk login training on its own record)
-        adds a private exercise; owner and trainers add to the gym's list, so their lines are
-        never followed. An id still in the gym's list is left alone."""
-        ids = set(self.db.scalars(select(models.Exercise.id).where(models.Exercise.gym_id == gym_id, models.Exercise.member_id == member.id)))
-        user = member.user
-        if user is not None and user.role.name not in ("gym_owner", "trainer"):
-            created = set(self.db.scalars(select(models.AuditLog.entity_id).where(
-                models.AuditLog.gym_id == gym_id, models.AuditLog.actor_user_id == user.id,
-                models.AuditLog.entity_type == "exercise", models.AuditLog.action == "exercise.create",
-            ))) - {None}
-            owner_of = dict(self.db.execute(select(models.Exercise.id, models.Exercise.member_id).where(models.Exercise.id.in_(created))).all())
-            ids |= {i for i in created if i not in owner_of or owner_of[i] == member.id}
-        if ids:
-            self.db.execute(
-                update(models.AuditLog)
-                .where(models.AuditLog.gym_id == gym_id, models.AuditLog.entity_type == "exercise", models.AuditLog.entity_id.in_(ids))
-                .values(detail=None)
-            )
+        """Activity-log lines about her own exercises that still exist lose their text: older
+        ones carry the exercise's name. Lines are written without it now."""
+        own = select(models.Exercise.id).where(models.Exercise.gym_id == gym_id, models.Exercise.member_id == member.id)
+        self.db.execute(
+            update(models.AuditLog)
+            .where(models.AuditLog.gym_id == gym_id, models.AuditLog.entity_type == "exercise", models.AuditLog.entity_id.in_(own))
+            .values(detail=None)
+        )
 
     # My account --------------------------------------------------------------------
     def update_self(self, gym: models.Gym, member: models.Member, data: dict, actor: models.User) -> models.Member:

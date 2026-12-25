@@ -152,6 +152,37 @@ def test_photo_is_in_the_data_export_and_erased_with_the_member(client, gym):
         assert db.query(models.ProfilePhoto).filter((models.ProfilePhoto.user_id == user_id) | (models.ProfilePhoto.member_id == gym.member["id"])).count() == 0
 
 
+def member_lines(member_id: str) -> list[tuple[str, str | None]]:
+    """(action, detail) of the activity-log lines about one member record, oldest first."""
+    from app import models
+    from app.core.database import SessionLocal
+    with SessionLocal() as db:
+        rows = db.query(models.AuditLog).filter(models.AuditLog.entity_type == "member", models.AuditLog.entity_id == member_id)
+        return [(r.action, r.detail) for r in rows.order_by(models.AuditLog.created_at)]
+
+
+def test_erase_empties_the_text_of_the_members_own_activity_lines(client, gym):
+    kiran = gym.member["id"]
+    assert client.post(f"{API}/strength/body", headers=gym.member_auth, json={"weight_kg": "72.5", "waist_cm": "81"}).status_code == 200
+    assert client.put(f"{API}/strength/body/goal", headers=gym.member_auth, json={"weight_goal": "lose", "target_weight_kg": "68"}).status_code == 200
+    other = client.post(f"{API}/members", headers=gym.owner, json={"name": "Other Person", "mobile_number": "9000054321", "join_date": "2026-11-01"}).json()
+    other_email = f"acct-other-{gym.i}@example.com"
+    assert client.post(f"{API}/members/{other['id']}/login", headers=gym.owner, json={"email": other_email, "password": "member-pass-1"}).status_code == 201
+    assert client.post(f"{API}/strength/body", headers=gym.owner, json={"member_id": other["id"], "weight_kg": "90"}).status_code == 200
+
+    before = dict(member_lines(kiran))
+    assert before["member.login.create"] == gym.member_email.lower() and "72.5" in before["member.body_log"] and "68" in before["member.weight_goal"]
+    others_before = member_lines(other["id"])
+    assert ("member.login.create", other_email) in others_before
+
+    assert client.post(f"{API}/members/{kiran}/erase", headers=gym.owner).status_code == 200
+    lines = member_lines(kiran)
+    assert {action for action, _ in lines} >= {"member.create", "member.login.create", "member.body_log", "member.weight_goal"}
+    assert all(detail is None for _, detail in lines[:-1]), lines  # email, weights, goal and name all gone
+    assert lines[-1] == ("member.erase", "Personal data erased on request")
+    assert member_lines(other["id"]) == others_before  # another member's lines don't change
+
+
 # Photos from the front desk -----------------------------------------------------------
 
 def put_member_photo(client, headers, member_id, raw: bytes, kind="image/jpeg"):

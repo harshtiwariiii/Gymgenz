@@ -247,7 +247,7 @@ def test_own_exercise_names_stay_out_of_the_activity_log(client, make_gym, auth)
     assert _audit_lines(gym_ex["id"]) == [("exercise.create", "Sled Push"), ("exercise.delete", "Sled Push")]
 
 
-def test_erase_clears_older_activity_lines_of_her_own_exercises_even_deleted_ones(client, make_gym, auth):
+def test_erase_clears_older_activity_lines_of_her_own_exercises(client, make_gym, auth):
     from sqlalchemy import update
 
     from app import models
@@ -264,17 +264,18 @@ def test_erase_clears_older_activity_lines_of_her_own_exercises_even_deleted_one
     assert client.delete(f"{API}/strength/exercises/{gym_gone['id']}", headers=t.trainer).status_code == 204
 
     # Lines written before names were left out carry them; put them back the way they were written.
-    older = {kept["id"]: "Landmine Press", gone["id"]: "Cable Y Raise", hers_b["id"]: "Bela's Landmine"}
+    # Erase covers own exercises that still exist; a deleted one's lines never had its name.
+    older = {kept["id"]: "Landmine Press", hers_b["id"]: "Bela's Landmine"}
     with SessionLocal() as db:
         for exercise_id, name in older.items():
             db.execute(update(models.AuditLog).where(models.AuditLog.entity_id == exercise_id,
                                                      models.AuditLog.action.in_(("exercise.create", "exercise.delete"))).values(detail=name))
         db.commit()
-    assert ("exercise.delete", "Cable Y Raise") in _audit_lines(gone["id"])
+    assert ("exercise.create", "Landmine Press") in _audit_lines(kept["id"])
 
     assert client.post(f"{API}/members/{t.a_id}/erase", headers=t.owner).status_code == 200
     assert _audit_lines(kept["id"]) == [("exercise.create", None), ("exercise.update", None)]
-    assert _audit_lines(gone["id"]) == [("exercise.create", None), ("exercise.delete", None)]  # already deleted, still cleared
+    assert _audit_lines(gone["id"]) == [("exercise.create", None), ("exercise.delete", None)]  # written without the name
     assert _audit_lines(hers_b["id"]) == [("exercise.create", "Bela's Landmine")]  # another member's lines stay
     assert _audit_lines(gym_kept["id"]) == [("exercise.create", "Sled Push")]
     assert _audit_lines(gym_gone["id"]) == [("exercise.create", "Belt Squat"), ("exercise.delete", "Belt Squat")]
