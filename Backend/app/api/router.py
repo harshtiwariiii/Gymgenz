@@ -1,10 +1,10 @@
 from fastapi import APIRouter
 
-from app.api.routes import attendance, auth, dashboard, gyms, members, memberships, notifications, payments, reports, users
-
+from app.api.routes import account, attendance, audit, auth, dashboard, gyms, me, members, memberships, notifications, nutrition, payments, public, reports, strength, users
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
+api_router.include_router(account.router, prefix="/account", tags=["my account"])
 api_router.include_router(gyms.router, prefix="/gyms", tags=["gyms"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(members.router, prefix="/members", tags=["members"])
@@ -16,3 +16,9 @@ api_router.include_router(payments.invoice_router, prefix="/invoices", tags=["in
 api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboard"])
 api_router.include_router(reports.router, prefix="/reports", tags=["reports"])
+api_router.include_router(me.router, prefix="/me", tags=["member self-service"])
+api_router.include_router(nutrition.router, prefix="/nutrition", tags=["nutrition"])
+api_router.include_router(strength.router, prefix="/strength", tags=["strength"])
+api_router.include_router(audit.router, prefix="/audit", tags=["audit"])
+api_router.include_router(public.router, prefix="/public", tags=["public website and apps"])
+api_router.include_router(public.leads_router, prefix="/leads", tags=["leads"])

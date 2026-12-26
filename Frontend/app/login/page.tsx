@@ -1,56 +1,90 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Activity } from "lucide-react";
-import { Button, Card, Input } from "@/components/ui";
-import { setToken } from "@/lib/api";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Loader2 } from "lucide-react";
+import { AuthCard } from "@/components/auth-card";
+import { PasswordInput } from "@/components/password-input";
+import { Button, ErrorBox, Field, Input } from "@/components/ui";
+import { api, login } from "@/lib/api";
+import { homeFor } from "@/lib/session";
+import { SITE } from "@/lib/site";
+import type { User } from "@/lib/types";
+
+const DEMO = process.env.NODE_ENV !== "production";
+const DEMO_LOGINS = [
+  ["Owner", "owner@gymflow.example.com"],
+  ["Front desk", "reception@gymflow.example.com"],
+  ["Trainer", "trainer@gymflow.example.com"],
+  ["Member", "member@gymflow.example.com"],
+  ["Admin", "admin@gymflow.example.com"],
+] as const;
 
 export default function LoginPage() {
-  const router = useRouter();
-          const [email, setEmail] = useState("owner@gymflow.example.com");
-  const [password, setPassword] = useState("password123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Already signed in (for example, opened from the home screen): go straight to the app.
+  useEffect(() => {
+    api<User>("/auth/me").then((me) => window.location.replace(homeFor(me.role.name))).catch(() => undefined);
+  }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1"}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password })
-      });
-      if (!response.ok) throw new Error("Invalid credentials or API unavailable");
-      const data = await response.json();
-      setToken(data.access_token);
-      router.push("/dashboard");
+      await login(email.trim(), password);
+      const me = await api<User>("/auth/me");
+      // Full navigation so the session provider loads the new user.
+      window.location.href = homeFor(me.role.name);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
-    } finally {
+      setError(err instanceof Error && err.message !== "Failed to fetch" ? err.message : "Can't reach GymFlow. Check your internet and try again.");
       setLoading(false);
     }
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-surface px-4">
-      <Card className="w-full max-w-md p-6">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-md bg-brand text-white"><Activity /></div>
-          <div>
-            <h1 className="text-2xl font-bold text-ink">GymFlow</h1>
-            <p className="text-sm text-muted">Sign in to your gym workspace</p>
+    <AuthCard title="Welcome back" sub="Sign in to your gym · अपने जिम में लॉग इन करें">
+      <ErrorBox message={error} />
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Email">
+          <Input type="email" inputMode="email" autoComplete="username" autoFocus required placeholder="you@yourgym.in" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12" />
+        </Field>
+        <Field label="Password">
+          <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-12" />
+        </Field>
+        <div className="flex justify-end text-sm">
+          <Link href="/forgot-password" className="font-medium text-brand hover:underline">Forgot password?</Link>
+        </div>
+        <Button className="h-12 w-full text-base" disabled={loading}>
+          {loading ? <><Loader2 size={18} className="animate-spin" />Signing in…</> : <>Sign in<ArrowRight size={18} /></>}
+        </Button>
+      </form>
+
+      {SITE.signupEnabled ? (
+        <div className="mt-8 rounded-xl border border-border bg-panel p-4 text-sm">
+          <div className="font-semibold text-ink">New to GymFlow?</div>
+          <p className="mt-0.5 text-muted">Gym owners can create their gym in two minutes{SITE.pricingEnabled ? "" : ", free during the pilot"}.</p>
+          <Link href="/signup" className="mt-2 inline-flex items-center gap-1 font-semibold text-brand hover:underline">Create your gym <ArrowRight size={15} /></Link>
+        </div>
+      ) : null}
+      <p className="mt-6 text-sm text-muted">Staff and members: your gym gives you your login. <Link href="/" className="text-zinc-300 underline hover:text-ink">GymFlow website</Link></p>
+
+      {DEMO ? (
+        <div className="mt-6 rounded-xl border border-dashed border-white/15 p-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Local demo logins · password123</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {DEMO_LOGINS.map(([label, demoEmail]) => (
+              <button key={demoEmail} type="button" className="rounded-full border border-border bg-raised px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-brand/50 hover:text-ink" onClick={() => { setEmail(demoEmail); setPassword("password123"); }}>
+                {label}
+              </button>
+            ))}
           </div>
         </div>
-        <form onSubmit={submit} className="space-y-4">
-          <label className="block text-sm font-semibold">Email<Input className="mt-1" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          <label className="block text-sm font-semibold">Password<Input className="mt-1" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-          {error ? <div className="rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</div> : null}
-          <Button className="w-full" disabled={loading}>{loading ? "Signing in..." : "Sign in"}</Button>
-        </form>
-      </Card>
-    </main>
+      ) : null}
+    </AuthCard>
   );
 }
