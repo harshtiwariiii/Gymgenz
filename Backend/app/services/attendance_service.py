@@ -33,7 +33,7 @@ class AttendanceService:
         if not member or member.status == "archived":
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="QR token not found")
         today = gym_today(gym.timezone)
-        membership = self.memberships.current_for_member(gym.id, member.id)
+        membership, paid_until = self.memberships.on_day(gym.id, member.id, today)
         membership_status = membership_state(membership, today)
         if gym.block_expired_checkin and membership_status != "active":
             reason = BLOCK_REASONS.get(membership_status, "has an expired membership")
@@ -58,7 +58,7 @@ class AttendanceService:
             "member_name": member.name,
             "member_photo_id": member.photo_id,
             "membership_status": membership_status,
-            "expiry_date": membership.expiry_date if membership else None,
+            "expiry_date": paid_until,
         }
 
     def check_out(self, gym_id: str, attendance_id: str) -> models.AttendanceRecord:

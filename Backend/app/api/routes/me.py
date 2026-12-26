@@ -15,7 +15,8 @@ from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.repositories.base import BaseRepository
 from app.repositories.domain import MembershipRepository
-from app.schemas import AttendanceOut, DeviceOut, DeviceRegister, MyNotification, MyProfile, PaymentOut
+from app.schemas import AttendanceOut, DeviceOut, DeviceRegister, MyHome, MyNotification, MyProfile, PaymentOut
+from app.services.home_service import HomeService
 from app.services.member_service import MemberService
 from app.services.qr import qr_svg
 
@@ -26,16 +27,23 @@ member_scope = scope_for("member")
 @router.get("/profile", response_model=MyProfile)
 def profile(db: Session = Depends(get_db), scope: Scope = Depends(member_scope)):
     member = resolve_member(db, scope, None)
-    ms = MembershipRepository(db).current_for_member(scope.gym_id, member.id)
     today = gym_today(scope.gym.timezone)
+    ms, paid_until = MembershipRepository(db).on_day(scope.gym_id, member.id, today)
     membership = None
     if ms:
         membership = {
             "id": ms.id, "gym_id": ms.gym_id, "member_id": ms.member_id, "plan_id": ms.plan_id,
-            "start_date": ms.start_date, "expiry_date": ms.expiry_date, "status": ms.status,
-            "member_name": member.name, "plan_name": ms.plan.name, "days_left": (ms.expiry_date - today).days,
+            "start_date": ms.start_date, "expiry_date": paid_until, "status": ms.status,
+            "member_name": member.name, "plan_name": ms.plan.name, "days_left": (paid_until - today).days,
+            "frozen_from": ms.frozen_from, "frozen_until": ms.frozen_until,
         }
     return {"member": member, "gym": scope.gym, "membership": membership}
+
+
+@router.get("/home", response_model=MyHome)
+def home(db: Session = Depends(get_db), scope: Scope = Depends(member_scope)):
+    """Everything the home screen shows about training: visits, streak, weight, strength, food."""
+    return HomeService(db).home(scope.gym, resolve_member(db, scope, None))
 
 
 @router.get("/qr.svg")
