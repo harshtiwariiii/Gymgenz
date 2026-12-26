@@ -10,7 +10,7 @@ How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Decisions: [
 
 ## Run it locally (no Docker)
 
-Needs Python 3.11+ and Node 20+.
+Needs Python 3.11+ and Node 24.
 
 **Backend**, Windows (PowerShell):
 
