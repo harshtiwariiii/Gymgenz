@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
 Money = Annotated[Decimal, Field(max_digits=10, decimal_places=2, ge=0)]
 Grams = Annotated[Decimal, Field(gt=0, le=5000, max_digits=7, decimal_places=1)]
@@ -11,7 +11,7 @@ Muscle = Literal["chest", "back", "shoulders", "biceps", "triceps", "forearms", 
 Meal = Literal["breakfast", "lunch", "dinner", "snack"]
 PaymentMethod = Literal["cash", "upi", "card", "bank"]
 MemberStatus = Literal["active", "inactive", "archived"]
-PlanName = Literal["Monthly", "Quarterly", "Half Yearly", "Annual"]
+PlanName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 Password = Annotated[str, Field(min_length=8, max_length=128)]
 # GSTIN: 2-digit state code, 10-character PAN, entity number, Z, check character.
 GSTIN_PATTERN = r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
@@ -314,6 +314,21 @@ class PlanCreate(BaseModel):
     is_active: bool = True
 
 
+class PlanUpdate(BaseModel):
+    """Fields left out stay as they are."""
+
+    name: PlanName | None = None
+    price: Money | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def not_null(self):
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
 class PlanOut(ORMModel, PlanCreate):
     id: str
     gym_id: str
@@ -326,6 +341,8 @@ class MembershipCreate(BaseModel):
     plan_id: str
     start_date: date | None = None
     expiry_date: date | None = None
+    # Rupees off the plan's price; only the owner can give one.
+    discount: Money | None = None
 
 
 class MembershipCancel(BaseModel):

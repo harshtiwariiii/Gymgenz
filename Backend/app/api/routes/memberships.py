@@ -7,12 +7,14 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, get_owned, scope_for
 from app.core.database import get_db
-from app.core.timeutils import gym_today, membership_expiry
+from app.core.timeutils import gym_today
 from app.models import new_id
 from app.repositories.base import BaseRepository
-from app.schemas import MembershipCancel, MembershipCreate, MembershipDetail, MembershipFreeze, MembershipOut, PlanCreate, PlanOut
+from app.schemas import MembershipCancel, MembershipCreate, MembershipDetail, MembershipFreeze, MembershipOut, PlanCreate, PlanOut, PlanUpdate
 from app.services import audit
-from app.services.billing import close_invoice, issue_invoice
+from app.services.billing import close_invoice
+from app.services.locks import lock_gym
+from app.services.membership_service import check_plan_name, live_memberships, sell
 
 router = APIRouter()
 membership_router = APIRouter()
@@ -27,9 +29,25 @@ def list_plans(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*
 
 @router.post("", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
 def create_plan(payload: PlanCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    lock_gym(db, scope.gym_id)  # two tabs adding the same name at once
+    check_plan_name(db, scope.gym_id, payload.name)
     plan_id = new_id()
     audit.record(db, scope.gym_id, scope.user, "plan.create", "membership_plan", plan_id, f"{payload.name} Rs {payload.price}")
     return BaseRepository(db, models.MembershipPlan).create({**payload.model_dump(), "id": plan_id, "gym_id": scope.gym_id})
+
+
+@router.patch("/{plan_id}", response_model=PlanOut)
+def update_plan(plan_id: str, payload: PlanUpdate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """New price, name, or switched off. Memberships already sold and their invoices stay as
+    they were. The length can't change: add a new plan for that."""
+    plan = get_owned(db, models.MembershipPlan, plan_id, scope.gym_id, "Plan")
+    data = payload.model_dump(exclude_unset=True)
+    if "name" in data:
+        lock_gym(db, scope.gym_id)
+        check_plan_name(db, scope.gym_id, data["name"], exclude_id=plan.id)
+    changes = ", ".join(f"{k} {getattr(plan, k)} to {v}" for k, v in data.items() if getattr(plan, k) != v)
+    audit.record(db, scope.gym_id, scope.user, "plan.update", "membership_plan", plan.id, f"{plan.name}: {changes or 'no change'}")
+    return BaseRepository(db, models.MembershipPlan).update(plan, data)
 
 
 def detail(ms: models.Membership, today) -> dict:
@@ -39,15 +57,6 @@ def detail(ms: models.Membership, today) -> dict:
         "plan_name": ms.plan.name,
         "days_left": (ms.expiry_date - today).days,
     }
-
-
-def _live(db: Session, gym_id: str, member_id: str, exclude_id: str | None = None) -> list[models.Membership]:
-    stmt = select(models.Membership).where(
-        models.Membership.gym_id == gym_id, models.Membership.member_id == member_id, models.Membership.status == "active"
-    )
-    if exclude_id:
-        stmt = stmt.where(models.Membership.id != exclude_id)
-    return list(db.scalars(stmt.order_by(models.Membership.expiry_date)))
 
 
 @membership_router.get("", response_model=list[MembershipDetail])
@@ -76,34 +85,15 @@ def list_memberships(
 def create_membership(payload: MembershipCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
     """New membership or renewal. Leave start_date empty to start the day after the
     current membership ends (or today if there is none). Two memberships of the same
-    member can't overlap; issues the invoice for the plan price."""
+    member can't overlap; issues the invoice for the plan price, less the owner's discount."""
     member = get_owned(db, models.Member, payload.member_id, scope.gym_id, "Member")
-    if member.status == "archived":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Archived members can't get a membership")
     plan = get_owned(db, models.MembershipPlan, payload.plan_id, scope.gym_id, "Plan")
-    today = gym_today(scope.gym.timezone)
-    live = _live(db, scope.gym_id, member.id)
-    running = [m for m in live if m.expiry_date >= today]
-    start = payload.start_date or (running[-1].expiry_date + timedelta(days=1) if running else today)
-    expiry = payload.expiry_date or membership_expiry(start, plan.duration_months)
-    if expiry < start:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="expiry_date is before start_date")
-    clash = next((m for m in live if m.start_date <= expiry and start <= m.expiry_date), None)
-    if clash:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"{member.name} already has {clash.plan.name} from {clash.start_date} to {clash.expiry_date}. "
-                f"Leave the start date empty to renew from {clash.expiry_date + timedelta(days=1)}."
-            ),
-        )
-    ms = models.Membership(id=new_id(), gym_id=scope.gym_id, member_id=member.id, plan_id=plan.id, start_date=start, expiry_date=expiry, status="active")
-    db.add(ms)
-    invoice = issue_invoice(db, scope.gym, member.id, ms.id, plan.price, today, f"{plan.name} membership, {start} to {expiry}")
-    audit.record(db, scope.gym_id, scope.user, "membership.create", "membership", ms.id, f"{plan.name} for {member.name}, invoice {invoice.invoice_number}")
+    if payload.discount and scope.role == "receptionist":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can give a discount")
+    ms, _ = sell(db, scope.gym, member, plan, scope.user, start_date=payload.start_date, expiry_date=payload.expiry_date, discount=payload.discount)
     db.commit()
     db.refresh(ms)
-    return detail(ms, today)
+    return detail(ms, gym_today(scope.gym.timezone))
 
 
 def _owned_active(db: Session, scope: Scope, membership_id: str) -> models.Membership:
@@ -139,7 +129,7 @@ def freeze_membership(membership_id: str, payload: MembershipFreeze, db: Session
     start = payload.start_date or today
     if start < today or start > ms.expiry_date:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"The freeze must start between today and {ms.expiry_date}")
-    if any(m.start_date > ms.expiry_date for m in _live(db, scope.gym_id, ms.member_id, exclude_id=ms.id)):
+    if any(m.start_date > ms.expiry_date for m in live_memberships(db, scope.gym_id, ms.member_id, exclude_id=ms.id)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A renewal already starts after this membership. Freeze that one instead, or cancel it first.")
     ms.frozen_from = start
     ms.frozen_until = start + timedelta(days=payload.days - 1)
