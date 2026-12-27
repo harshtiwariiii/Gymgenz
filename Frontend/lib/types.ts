@@ -378,6 +378,7 @@ export type Receipt = { message: string; whatsapp_link: string | null };
 export type TodayReason = { kind: "ended" | "ending" | "due" | "missing"; on: string | null; amount: Dec | null };
 export type TodayPerson = { member_id: string; name: string; mobile_number: string; photo_id: string | null; reasons: TodayReason[]; whatsapp_link: string | null };
 export type TodayBoard = { today: string; people: TodayPerson[]; people_total: number; join_requests: number; payment_claims: number; on_duty: { user_id: string; name: string; role: Role; since: string }[] };
+export type DayMoney = { day: string; today: string; total: Dec; by_method: Record<string, Dec>; payments: number; voided: number };
 export type MoneyReport = { months: { month: string; total: Dec; by_method: Record<string, Dec>; joined: number }[]; plans: { plan_id: string; name: string; active_members: number; sold_90_days: number }[] };
 
 export type ImportResult = {

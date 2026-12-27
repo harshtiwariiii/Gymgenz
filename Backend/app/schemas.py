@@ -915,6 +915,17 @@ class MoneyMonth(BaseModel):
     joined: int
 
 
+class DayMoney(BaseModel):
+    """One day's money, to count the cash box against."""
+
+    day: date
+    today: date
+    total: Decimal
+    by_method: dict[str, Decimal]
+    payments: int
+    voided: int  # entries for this day that were cancelled
+
+
 class PlanShare(BaseModel):
     plan_id: str
     name: str

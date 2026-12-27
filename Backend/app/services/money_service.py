@@ -1,6 +1,6 @@
 """The owner's money page: what came in each month, how it was paid, and which plans sell."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -13,6 +13,22 @@ from app.core.timeutils import add_months, gym_today
 class MoneyService:
     def __init__(self, db: Session):
         self.db = db
+
+    def day(self, gym: models.Gym, day: date | None) -> dict:
+        today = gym_today(gym.timezone)
+        day = day or today
+        pay = models.Payment
+        by_method, count, voided = {}, 0, 0
+        for state, method, amount, n in self.db.execute(
+            select(pay.status, pay.payment_method, func.sum(pay.paid_amount), func.count())
+            .where(pay.gym_id == gym.id, pay.payment_date == day).group_by(pay.status, pay.payment_method)
+        ):
+            if state == "ok":
+                by_method[method] = Decimal(str(amount)).quantize(Decimal("0.01"))
+                count += n
+            else:
+                voided += n
+        return {"day": day, "today": today, "total": sum(by_method.values(), Decimal("0.00")), "by_method": by_method, "payments": count, "voided": voided}
 
     def report(self, gym: models.Gym, months: int) -> dict:
         today = gym_today(gym.timezone)

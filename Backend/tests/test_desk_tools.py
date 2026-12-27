@@ -252,3 +252,41 @@ def test_payments_file_for_the_accountant(client, gym, gym_b, auth):
     assert len(client.get(f"{API}/reports/payments.csv?months=12", headers=h).text.splitlines()) == 3
     assert "Ravi" not in client.get(f"{API}/reports/payments.csv?months=12", headers=gym_b["headers"]).text
     assert client.get(f"{API}/reports/payments.csv", headers=auth("reception@gymflow.example.com")).status_code == 403
+
+
+def test_the_days_money_matches_the_cash_box(client, gym, gym_b, auth):
+    h = gym["headers"]
+    ravi = add(client, gym, "Ravi", "9800000401")
+
+    def pay(amount, method, day=TODAY):
+        r = client.post(f"{API}/payments", headers=h, json={
+            "member_id": ravi["id"], "amount": amount, "paid_amount": amount, "payment_method": method, "payment_date": day.isoformat()})
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    pay("100.50", "cash")
+    pay("200", "cash")
+    pay("300", "upi")
+    wrong = pay("999", "cash")
+    client.post(f"{API}/payments/{wrong}/void", headers=h, json={"reason": "typed twice"})
+    pay("50", "card", TODAY - timedelta(days=1))
+    day = client.get(f"{API}/payments/day", headers=h).json()
+    assert (day["day"], day["total"], day["by_method"], day["payments"], day["voided"]) == (TODAY.isoformat(), "600.50", {"cash": "300.50", "upi": "300.00"}, 3, 1)
+    before = client.get(f"{API}/payments/day?day={TODAY - timedelta(days=1)}", headers=h).json()
+    assert (before["total"], before["payments"]) == ("50.00", 1)
+    assert client.get(f"{API}/payments/day", headers=gym_b["headers"]).json()["payments"] == 0
+    assert client.get(f"{API}/payments/day", headers=auth("trainer@gymflow.example.com")).status_code == 403
+
+
+def test_a_mobile_number_is_found_however_it_was_typed(client, gym):
+    add(client, gym, "Spaced", "+91 98765-43210")
+    add(client, gym, "Plain", "9876500000")
+
+    def names(q):
+        return [m["name"] for m in client.get(f"{API}/members", headers=gym["headers"], params={"q": q}).json()]
+
+    for q in ("9876543210", "98765 43210", "+919876543210", "09876543210", "43210"):
+        assert names(q) == ["Spaced"], q
+    assert names("98765") == ["Plain", "Spaced"]
+    assert names("+91 98765 00000") == ["Plain"]
+    assert names("lane 5") == []  # digits inside words are not a phone number

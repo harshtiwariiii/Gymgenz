@@ -83,8 +83,8 @@ The front desk (owner or receptionist) can also add a member's photo from Member
 - **Dashboard:** who to talk to today and why (plan ended or ending, money due, stopped coming), joining forms and UPI payments that wait, and who is on duty.
 - **Joining forms:** the owner switches the form on and prints its QR poster. A new person fills it in on their own phone, and can choose their own email and password. The desk accepts it, picks the plan and takes the money in one step.
 - **Attendance:** scan with the phone's camera, a USB scanner, or find the person by name. The camera needs `https` (or `localhost`).
-- **Members → a name:** plan, bills, payments, visits, details, photo, app login and QR card on one page. **Bring from Excel** adds many members at once and shows every row before it saves.
-- **Payments:** unpaid bills, a UPI QR for the exact amount, receipts ready for WhatsApp, and the payments members sent from their app. Look for the reference in the gym's bank or UPI app before you confirm one.
+- **Members → a name:** plan, bills, payments, visits, details, photo, app login and QR card on one page. A mobile number is found however it was typed, and a number already in use gets a warning. **Bring from Excel** adds many members at once and shows every row before it saves.
+- **Payments:** the day's money by cash, UPI, card and bank to count the cash box against, unpaid bills, a UPI QR for the exact amount, receipts ready for WhatsApp, and the payments members sent from their app. Look for the reference in the gym's bank or UPI app before you confirm one.
 - **Staff attendance:** receptionists and trainers clock in and out; the owner sees days and hours for each month and can correct them.
 - **Memberships:** the owner adds plans, changes names and prices, and switches plans off. **Reports:** money by month and by payment method, and which plans sell. **Payments (Excel)** is the file for the accountant; **Members (Excel)** can be read back in by Bring from Excel.
 - **Without internet:** a member who has opened the app once still gets their QR card at the door.

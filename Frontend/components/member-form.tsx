@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import { patch, post } from "@/lib/api";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { api, patch, post } from "@/lib/api";
 import { useWords } from "@/lib/i18n";
 import type { Member } from "@/lib/types";
 import { num } from "@/lib/types";
 import { Button, ErrorBox, Field, Input, errorText } from "@/components/ui";
 
 const words = {
-  en: { name: "Full name", mobile: "Mobile number", email: "Email (optional)", address: "Address (optional)", emergency: "Emergency contact (optional)", joined: "Joining date", weight: "Body weight, kg (optional)", whatsapp: "They agree to get reminders on WhatsApp", save: "Save", add: "Add member", cancel: "Cancel" },
-  hi: { name: "पूरा नाम", mobile: "मोबाइल नंबर", email: "ईमेल (ज़रूरी नहीं)", address: "पता (ज़रूरी नहीं)", emergency: "इमरजेंसी नंबर (ज़रूरी नहीं)", joined: "जॉइन करने की तारीख", weight: "वज़न, kg (ज़रूरी नहीं)", whatsapp: "वे WhatsApp पर रिमाइंडर के लिए राज़ी हैं", save: "सेव करें", add: "सदस्य जोड़ें", cancel: "रद्द करें" },
+  en: { same: "This mobile number already belongs to {name}.", openSame: "Open their profile", name: "Full name", mobile: "Mobile number", email: "Email (optional)", address: "Address (optional)", emergency: "Emergency contact (optional)", joined: "Joining date", weight: "Body weight, kg (optional)", whatsapp: "They agree to get reminders on WhatsApp", save: "Save", add: "Add member", cancel: "Cancel" },
+  hi: { same: "यह मोबाइल नंबर पहले से {name} का है।", openSame: "उनकी प्रोफ़ाइल खोलें", name: "पूरा नाम", mobile: "मोबाइल नंबर", email: "ईमेल (ज़रूरी नहीं)", address: "पता (ज़रूरी नहीं)", emergency: "इमरजेंसी नंबर (ज़रूरी नहीं)", joined: "जॉइन करने की तारीख", weight: "वज़न, kg (ज़रूरी नहीं)", whatsapp: "वे WhatsApp पर रिमाइंडर के लिए राज़ी हैं", save: "सेव करें", add: "सदस्य जोड़ें", cancel: "रद्द करें" },
 };
 
 /** Add a member, or correct their details. */
@@ -36,12 +37,29 @@ export function MemberForm({ member, onSaved, onCancel }: { member?: Member; onS
     }
   }
 
+  // The same number may belong to a family member, so this warns and does not refuse.
+  const digits = form.mobile_number.replace(/\D/g, "").slice(-10);
+  const [same, setSame] = useState<{ digits: string; member: Member } | null>(null);
+  useEffect(() => {
+    if (digits.length < 10) return;
+    let latest = true;
+    const timer = setTimeout(() => {
+      api<Member[]>(`/members?limit=5&q=${digits}`)
+        .then((rows) => { const other = rows.find((r) => r.id !== member?.id); if (latest) setSame(other ? { digits, member: other } : null); })
+        .catch(() => undefined); // only a hint
+    }, 300);
+    return () => { latest = false; clearTimeout(timer); };
+  }, [digits, member?.id]);
+
   return (
     <form onSubmit={save}>
       <ErrorBox message={error} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={w("name")}><Input required maxLength={140} autoComplete="off" value={form.name} onChange={set("name")} /></Field>
         <Field label={w("mobile")}><Input required type="tel" inputMode="tel" maxLength={30} autoComplete="off" placeholder="98765 43210" value={form.mobile_number} onChange={set("mobile_number")} /></Field>
+        {same && same.digits === digits ? (
+          <p role="status" className="border-l-4 border-record pl-3 text-[15px] font-semibold leading-5 sm:col-span-2">{w("same", { name: same.member.name })} <Link href={`/members/${same.member.id}`} className="underline underline-offset-4">{w("openSame")}</Link></p>
+        ) : null}
         <Field label={w("email")}><Input type="email" autoComplete="off" value={form.email} onChange={set("email")} /></Field>
         <Field label={w("emergency")}><Input maxLength={80} autoComplete="off" value={form.emergency_contact} onChange={set("emergency_contact")} /></Field>
         <Field label={w("address")} className="sm:col-span-2"><Input autoComplete="off" value={form.address} onChange={set("address")} /></Field>

@@ -10,9 +10,10 @@ from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, get_owned, scop
 from app.core.database import get_db
 from app.core.saas import has_feature
 from app.repositories.base import BaseRepository
-from app.schemas import InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, Receipt, UpiLink
+from app.schemas import DayMoney, InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, Receipt, UpiLink
 from app.services.billing import SAC_FITNESS, record_payment, settle, void_payment
 from app.services.messaging import receipt_text, upi_uri, whatsapp_link
+from app.services.money_service import MoneyService
 from app.services.qr import qr_svg
 
 router = APIRouter()
@@ -88,6 +89,12 @@ def void(payment_id: str, payload: PaymentVoid, db: Session = Depends(get_db), s
     It stays in the history but no longer counts; what it paid is due again."""
     payment = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
     return void_payment(db, scope.gym_id, payment, payload.reason, payload.refunded, scope.user)
+
+
+@router.get("/day", response_model=DayMoney)
+def day_money(day: date | None = None, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """What came in on one day and how, to count the cash box against. Today if no day is given."""
+    return MoneyService(db).day(scope.gym, day)
 
 
 @router.get("/{payment_id}/receipt", response_model=Receipt)
