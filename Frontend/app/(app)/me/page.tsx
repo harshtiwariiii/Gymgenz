@@ -193,7 +193,7 @@ export default function MePage() {
 
         <div className="mx-auto mt-2.5 flex w-full max-w-[480px] flex-col gap-2.5 lg:mx-0 lg:mt-[62px] lg:max-w-[560px] lg:flex-1">
           <PlanCard from={profile} needsPhoto={!!user && !user.photo_id} />
-          <MessagesCard from={notes} onRead={markRead} />
+          <MessagesCard from={notes} timeZone={zone} onRead={markRead} />
           <VisitsCard from={visits} timeZone={zone} />
           <PaymentsCard from={payments} />
         </div>

@@ -66,7 +66,7 @@ export function PlanCard({ from, needsPhoto }: { from: Loaded<MyProfile>; needsP
   );
 }
 
-export function MessagesCard({ from, onRead }: { from: Loaded<MyNotification[]>; onRead: (note: MyNotification) => Promise<void> }) {
+export function MessagesCard({ from, timeZone, onRead }: { from: Loaded<MyNotification[]>; timeZone?: string; onRead: (note: MyNotification) => Promise<void> }) {
   const { t, lang } = useI18n();
   const [error, setError] = useState("");
   const unread = from.data?.filter((n) => !n.read_at).length ?? 0;
@@ -81,7 +81,7 @@ export function MessagesCard({ from, onRead }: { from: Loaded<MyNotification[]>;
                   key={n.id}
                   title={n.title}
                   quiet={!!n.read_at}
-                  sub={[n.message, n.created_at ? `${dayOf(n.created_at, lang)}, ${clock(n.created_at, lang)}` : ""].filter(Boolean).join("\u2002·\u2002")}
+                  sub={[n.message, n.created_at ? `${dayOf(n.created_at, lang, timeZone)}, ${clock(n.created_at, lang, timeZone)}` : ""].filter(Boolean).join("\u2002·\u2002")}
                   side={n.read_at ? null : (
                     <button
                       type="button"
