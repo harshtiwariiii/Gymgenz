@@ -1,5 +1,6 @@
 """Daily job: expire lapsed memberships, queue renewal reminders, move gyms whose
-paid plan ran out back to Starter, close visits nobody checked out of, and clear
+paid plan ran out back to Starter, close visits nobody checked out of and shifts
+nobody clocked out of, and clear
 old failed-login rows, refresh sessions and reset links.
 
 Each gym runs in its own try block: an error in one gym is logged and rolled
@@ -28,6 +29,7 @@ from app.core.timeutils import gym_day_bounds_utc, gym_today
 from app.repositories.domain import AttendanceRepository, MembershipRepository
 from app.services import audit
 from app.services.messaging import RENEWAL_TEMPLATES
+from app.services.staff_attendance_service import StaffAttendanceService
 
 REMINDER_DAYS = (7, 3, 1)
 logger = logging.getLogger("gymflow.jobs")
@@ -51,6 +53,7 @@ def run_for_gym(db: Session, gym: models.Gym) -> dict:
     repo = MembershipRepository(db)
     expired = repo.expire_old(gym.id, today)
     closed = AttendanceRepository(db).close_stale(gym.id, gym_day_bounds_utc(gym.timezone, today)[0])
+    StaffAttendanceService(db).close_forgotten(gym.id)
     db.commit()
     created = 0
     template = RENEWAL_TEMPLATES.get(gym.language, RENEWAL_TEMPLATES["en"])

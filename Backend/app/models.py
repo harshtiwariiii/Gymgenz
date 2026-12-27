@@ -195,6 +195,29 @@ class AttendanceRecord(Base, TimestampMixin):
     member = relationship("Member")
 
 
+class StaffShift(Base, TimestampMixin):
+    """One stretch of work by a receptionist or trainer. A day can hold several (morning and
+    evening batches); it belongs to the gym's calendar day it started on."""
+
+    __tablename__ = "staff_shifts"
+    __table_args__ = (
+        # A person can be on duty only once, whatever two taps at the same moment do.
+        Index("ux_staff_shifts_one_open", "user_id", unique=True, sqlite_where=text("ended_at IS NULL"), postgresql_where=text("ended_at IS NULL")),
+        Index("ix_staff_shifts_gym_started", "gym_id", "started_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # None while open, and when nobody clocked out (missed_out): the hours are unknown, not zero.
+    minutes: Mapped[int | None] = mapped_column(Integer)
+    missed_out: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # self = tapped by the person; owner = typed or corrected by the owner.
+    source: Mapped[str] = mapped_column(String(10), default="self", server_default="self", nullable=False)
+    user = relationship("User")
+
+
 # --- Money -------------------------------------------------------------------
 
 class Invoice(Base, TimestampMixin):

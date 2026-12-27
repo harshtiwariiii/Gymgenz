@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -402,6 +402,63 @@ class CheckInResult(AttendanceOut):
     member_name: str
     membership_status: str
     expiry_date: date | None
+
+
+class StaffShiftOut(ORMModel):
+    id: str
+    user_id: str
+    day: date  # the gym's calendar day it started on
+    started_at: datetime
+    ended_at: datetime | None
+    minutes: int | None
+    missed_out: bool
+    source: str
+
+
+class StaffShiftCreate(BaseModel):
+    """The owner adds a shift somebody forgot to clock. Times are on the gym's clock; an end
+    earlier than the start means the shift ran past midnight."""
+
+    user_id: str
+    day: date
+    start: time
+    end: time
+
+
+class StaffShiftUpdate(BaseModel):
+    day: date | None = None
+    start: time | None = None
+    end: time | None = None
+
+
+class StaffMonth(BaseModel):
+    user_id: str
+    name: str
+    role: str
+    photo_id: str | None = None
+    is_active: bool
+    days: int
+    minutes: int
+    shifts: int
+    missed_outs: int
+    open_shift: StaffShiftOut | None = None
+
+
+class StaffBoard(BaseModel):
+    month: str  # YYYY-MM
+    today: date
+    staff: list[StaffMonth]
+
+
+class MyShifts(BaseModel):
+    month: str
+    today: date
+    open_shift: StaffShiftOut | None
+    minutes_today: int
+    days: int
+    minutes: int
+    missed_outs: int
+    shifts: list[StaffShiftOut]
 
 
 # --- Payments ----------------------------------------------------------------
