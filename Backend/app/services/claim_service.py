@@ -107,7 +107,7 @@ class ClaimService:
         if waiting >= MAX_WAITING:
             raise _bad("The desk still has to check your earlier payments. Please ask there.", status.HTTP_429_TOO_MANY_REQUESTS)
         reference = data["reference"]
-        used = self.db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym.id, models.Payment.reference == reference))
+        used = self.db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym.id, models.Payment.reference == reference, models.Payment.status == "ok"))
         if used:
             raise _bad(USED, status.HTTP_409_CONFLICT)
         claim = Claim(

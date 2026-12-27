@@ -170,3 +170,9 @@ def test_a_zero_byte_in_a_public_form_is_refused_not_a_crash(client, gym):
     assert r.status_code == (422 if engine.dialect.name == "postgresql" else 201), r.text
     r = client.get(f"{API}/public/join/ab%00cd")
     assert r.status_code == (422 if engine.dialect.name == "postgresql" else 404), r.text
+
+
+def test_a_blank_name_keeps_the_one_on_the_form(client, gym):
+    fill(client, gym)
+    r = client.post(f"{J}/{only(client, gym)['id']}/approve", headers=gym["headers"], json={"name": "   "})
+    assert r.status_code == 200 and r.json()["member"]["name"] == "Imran Ali", r.text

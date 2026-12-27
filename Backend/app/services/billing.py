@@ -100,7 +100,8 @@ def apply_to_invoice(invoice: models.Invoice | None, paid: Decimal) -> None:
 
 
 def check_reference(db: Session, gym_id: str, reference: str | None) -> None:
-    if reference and db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym_id, models.Payment.reference == reference)):
+    """A voided payment frees its reference: money saved on the wrong person can be saved again."""
+    if reference and db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym_id, models.Payment.reference == reference, models.Payment.status == "ok")):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A payment with this reference is already recorded")
 
 

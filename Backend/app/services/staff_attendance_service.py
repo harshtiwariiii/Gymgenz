@@ -19,6 +19,7 @@ from app.services import audit
 
 STAFF = ("receptionist", "trainer")
 LONGEST_SHIFT = timedelta(hours=16)
+YEARS = range(2000, 2101)
 Shift = models.StaffShift
 
 
@@ -30,9 +31,12 @@ def parse_month(value: str | None, today: date) -> date:
     if not value:
         return today.replace(day=1)
     try:
-        return datetime.strptime(value, "%Y-%m").date()
+        first = datetime.strptime(value, "%Y-%m").date()
+        if first.year in YEARS:
+            return first
     except ValueError:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="month must look like 2026-12") from None
+        pass
+    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="month must look like 2026-12")
 
 
 class StaffAttendanceService:
@@ -157,9 +161,12 @@ class StaffAttendanceService:
 
     # The owner's corrections --------------------------------------------------------
     def _times(self, gym: models.Gym, day: date, start: time, end: time) -> tuple[datetime, datetime]:
+        if day.year not in YEARS:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Check the date of this shift")
         zone = gym_zone(gym.timezone)
-        begin = datetime.combine(day, start.replace(tzinfo=None), tzinfo=zone).astimezone(UTC)
-        finish = datetime.combine(day + timedelta(days=1 if end <= start else 0), end.replace(tzinfo=None), tzinfo=zone).astimezone(UTC)
+        start, end = start.replace(tzinfo=None), end.replace(tzinfo=None)  # always the gym's clock
+        begin = datetime.combine(day, start, tzinfo=zone).astimezone(UTC)
+        finish = datetime.combine(day + timedelta(days=1 if end <= start else 0), end, tzinfo=zone).astimezone(UTC)
         if finish - begin > LONGEST_SHIFT:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A shift can be at most 16 hours. Check the two times.")
         if finish > utcnow():

@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
 Money = Annotated[Decimal, Field(max_digits=10, decimal_places=2, ge=0)]
 Grams = Annotated[Decimal, Field(gt=0, le=5000, max_digits=7, decimal_places=1)]
@@ -13,6 +13,17 @@ PaymentMethod = Literal["cash", "upi", "card", "bank"]
 MemberStatus = Literal["active", "inactive", "archived"]
 PlanName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 Password = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+def _reference(value: str | None) -> str | None:
+    """The same bank number typed as "7123 4567 8901" or "712345678901" is one reference,
+    so a payment can't be saved twice by spacing. Blank means none."""
+    parts = (value or "").split()
+    return ("" if all(p.isdigit() for p in parts) else " ").join(parts) or None
+
+
+Reference = Annotated[str | None, Field(max_length=120), AfterValidator(_reference)]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=255)]
 # GSTIN: 2-digit state code, 10-character PAN, entity number, Z, check character.
 GSTIN_PATTERN = r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
 
@@ -219,7 +230,7 @@ class SubscriptionPaymentCreate(BaseModel):
     months: int = Field(ge=1, le=24)
     amount: Money
     paid_on: date
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Reference = None
 
 
 class SubscriptionPaymentOut(ORMModel):
@@ -240,8 +251,8 @@ class MemberBase(BaseModel):
     name: str = Field(min_length=1, max_length=140)
     mobile_number: str = Field(min_length=6, max_length=30)
     email: EmailStr | None = None
-    address: str | None = None
-    emergency_contact: str | None = None
+    address: str | None = Field(default=None, max_length=1000)
+    emergency_contact: str | None = Field(default=None, max_length=80)
     join_date: date
     status: MemberStatus = "active"
     whatsapp_consent: bool = False
@@ -263,8 +274,8 @@ class MemberUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=140)
     mobile_number: str | None = Field(default=None, min_length=6, max_length=30)
     email: EmailStr | None = None
-    address: str | None = None
-    emergency_contact: str | None = None
+    address: str | None = Field(default=None, max_length=1000)
+    emergency_contact: str | None = Field(default=None, max_length=80)
     join_date: date | None = None
     status: MemberStatus | None = None
     whatsapp_consent: bool | None = None
@@ -421,7 +432,7 @@ class JoinApprove(BaseModel):
     create_login: bool = True
     paid_amount: Money | None = None
     payment_method: PaymentMethod = "cash"
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Reference = None
 
     @model_validator(mode="after")
     def paid_needs_plan(self):
@@ -625,7 +636,7 @@ class PaymentCreate(BaseModel):
     paid_amount: Money
     payment_date: date
     payment_method: PaymentMethod
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Reference = None
     note: str | None = None
 
     @model_validator(mode="after")
@@ -638,7 +649,7 @@ class PaymentCreate(BaseModel):
 class PaymentVoid(BaseModel):
     """refunded=true when the money was given back; false when it was entered by mistake."""
 
-    reason: str = Field(min_length=2, max_length=255)
+    reason: Reason
     refunded: bool = False
 
 
@@ -648,7 +659,7 @@ class PaymentSettle(BaseModel):
     paid_amount: Money = Field(gt=0)
     payment_date: date
     payment_method: PaymentMethod
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Reference = None
     note: str | None = None
 
 
@@ -816,7 +827,7 @@ class ClaimCreate(PayTarget):
 
 
 class ClaimReject(BaseModel):
-    reason: str = Field(min_length=2, max_length=255)
+    reason: Reason
 
 
 class ClaimConfirmed(BaseModel):

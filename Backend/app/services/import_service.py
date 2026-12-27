@@ -34,6 +34,7 @@ COLUMNS = {
     "join_date": ("joindate", "joiningdate", "dateofjoining", "doj", "joined", "joinedon", "admissiondate"),
     "plan": ("plan", "planname", "package", "membership", "membershipplan", "membershiptype", "प्लान"),
     "expiry": ("expiry", "expirydate", "expireson", "enddate", "endson", "ends", "validtill", "validupto", "planexpiry"),
+    "status": ("status", "memberstatus"),
     "due": ("due", "dues", "dueamount", "balance", "balanceamount", "pending", "pendingamount", "बाकी"),
 }
 # Day first, as dates are written in India; 2026-12-31 is read too.
@@ -163,6 +164,8 @@ class ImportService:
 
     @staticmethod
     def _row(cell: dict, by_name: dict, default: models.MembershipPlan | None, today: date) -> dict:
+        if cell.get("status", "").lower() == "archived":
+            raise RowError("This person was archived in the old list, so they are left out")
         name = " ".join(cell["name"].split())
         if not name:
             raise RowError("The name is empty")

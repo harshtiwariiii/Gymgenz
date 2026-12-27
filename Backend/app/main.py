@@ -7,6 +7,7 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from app import models  # noqa: F401  (registers tables on Base.metadata)
 from app.api.router import api_router
@@ -69,6 +70,13 @@ async def zero_byte(_: Request, error: ValueError):
     if "NUL (0x00)" in str(error):
         return JSONResponse(status_code=422, content={"detail": "The text has a character that can't be saved"})
     raise error
+
+
+@app.exception_handler(DataError)
+async def does_not_fit(_: Request, error: DataError):
+    """A value PostgreSQL can't store (too long, out of range) that a schema let through."""
+    logger.warning("value refused by the database: %s", type(error.orig).__name__)
+    return JSONResponse(status_code=422, content={"detail": "One of the values is too long or out of range"})
 
 
 app.include_router(api_router, prefix=settings.api_prefix)

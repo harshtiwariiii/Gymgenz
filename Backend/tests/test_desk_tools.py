@@ -290,3 +290,34 @@ def test_a_mobile_number_is_found_however_it_was_typed(client, gym):
     assert names("98765") == ["Plain", "Spaced"]
     assert names("+91 98765 00000") == ["Plain"]
     assert names("lane 5") == []  # digits inside words are not a phone number
+
+
+def test_a_voided_payment_frees_its_upi_reference(client, gym):
+    """Saved on the wrong person: undo it, then save the same bank reference on the right one."""
+    h = gym["headers"]
+    ravi, sita = add(client, gym, "Ravi", "9800000501"), add(client, gym, "Sita", "9800000502")
+
+    def pay(member, reference):
+        return client.post(f"{API}/payments", headers=h, json={
+            "member_id": member["id"], "amount": "500", "paid_amount": "500", "payment_method": "upi", "reference": reference, "payment_date": TODAY.isoformat()})
+
+    wrong = pay(ravi, "712300000501")
+    assert pay(sita, "7123 0000 0501").status_code == 409  # the same number typed with spaces
+    client.post(f"{API}/payments/{wrong.json()['id']}/void", headers=h, json={"reason": "wrong person"})
+    right = pay(sita, " 7123 0000 0501 ")
+    assert right.status_code == 201 and right.json()["reference"] == "712300000501", right.text
+    assert pay(ravi, "712300000501").status_code == 409
+    assert [pay(ravi, "  ").json()["reference"] for _ in range(2)] == [None, None]  # blank is no reference
+
+
+def test_people_the_old_list_archived_do_not_come_back(client, gym):
+    r = bring(client, gym, "name,mobile,status\nOld,9800000601,archived\nNow,9800000602,active", dry_run=False).json()
+    assert (r["ok"], r["errors"]) == (1, 1) and "archived" in r["rows"][0]["message"]
+
+
+def test_a_value_too_long_is_refused_not_a_crash(client, gym):
+    body = {"name": "Long", "mobile_number": "9800000701", "join_date": TODAY.isoformat()}
+    assert client.post(f"{API}/members", headers=gym["headers"], json={**body, "emergency_contact": "x" * 81}).status_code == 422
+    long_mail = "a" * 60 + "@" + ".".join(["b" * 60] * 3) + ".com"  # a valid address longer than the column
+    r = client.post(f"{API}/members", headers=gym["headers"], json={**body, "email": long_mail})
+    assert r.status_code == (422 if engine.dialect.name == "postgresql" else 201), r.text

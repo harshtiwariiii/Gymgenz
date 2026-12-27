@@ -142,3 +142,21 @@ def test_two_taps_at_once_make_one_shift(client, crew):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert len(seen) == 4 and len(set(seen)) == 1
+
+
+def test_dates_far_outside_the_calendar_are_refused_not_a_crash(client, auth):
+    h = auth("owner@gymflow.example.com")
+    for month in ("0001-01", "9999-12"):
+        assert client.get(f"{API}/staff-attendance?month={month}", headers=h).status_code == 422
+    user = client.get(f"{API}/staff-attendance", headers=h).json()["staff"][0]["user_id"]
+    for day in ("0001-01-01", "9999-12-31"):
+        r = client.post(f"{API}/staff-attendance/shifts", headers=h, json={"user_id": user, "day": day, "start": "22:00", "end": "02:00"})
+        assert r.status_code == 422, r.text
+
+
+def test_a_time_with_an_offset_is_read_on_the_gyms_clock(client, auth):
+    h = auth("owner@gymflow.example.com")
+    user = client.get(f"{API}/staff-attendance", headers=h).json()["staff"][0]["user_id"]
+    day = (gym_today("Asia/Kolkata") - timedelta(days=40)).isoformat()
+    r = client.post(f"{API}/staff-attendance/shifts", headers=h, json={"user_id": user, "day": day, "start": "09:00", "end": "17:00:00+05:30"})
+    assert r.status_code == 201 and r.json()["minutes"] == 480, r.text

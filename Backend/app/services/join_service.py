@@ -119,7 +119,7 @@ class JoinService:
         service = MemberService(self.db)
         try:
             member = service.add(gym, {
-                "name": (choice.get("name") or r.name).strip(), "mobile_number": r.mobile_number, "email": r.email, "address": r.address,
+                "name": (choice.get("name") or "").strip() or r.name, "mobile_number": r.mobile_number, "email": r.email, "address": r.address,
                 "emergency_contact": r.emergency_contact, "join_date": gym_today(gym.timezone), "status": "active",
                 "whatsapp_consent": r.whatsapp_consent, "weight_goal": r.weight_goal,
             }, actor)

@@ -63,7 +63,7 @@ RECEIPT_WORDS = {
     "en": {"title": "Receipt from {gym}", "paid": "{name} paid Rs {paid} on {date} ({method}).", "ref": "Reference: {reference}", "bill": "Bill: {invoice}, {what}",
            "left": "Still due: Rs {due}", "clear": "Nothing is due on this bill.", "cash": "cash", "upi": "UPI", "card": "card", "bank": "bank transfer"},
     "hi": {"title": "{gym} की रसीद", "paid": "{name} ने {date} को ₹{paid} दिए ({method})।", "ref": "रेफरेंस: {reference}", "bill": "बिल: {invoice}, {what}",
-           "left": "अभी बाकी: Rs {due}", "clear": "इस बिल पर कुछ बाकी नहीं है।", "cash": "कैश", "upi": "UPI", "card": "कार्ड", "bank": "बैंक ट्रांसफर"},
+           "left": "अभी बाकी: ₹{due}", "clear": "इस बिल पर कुछ बाकी नहीं है।", "cash": "कैश", "upi": "UPI", "card": "कार्ड", "bank": "बैंक ट्रांसफर"},
 }
 
 

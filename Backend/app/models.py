@@ -591,7 +591,9 @@ Index("ix_payments_member_date", Payment.member_id, Payment.payment_date)
 Index("ix_notifications_gym_member", Notification.gym_id, Notification.member_id)
 Index("ix_food_logs_gym_member_date", FoodLog.gym_id, FoodLog.member_id, FoodLog.log_date)
 Index("ix_login_failures_key_time", LoginFailure.key, LoginFailure.failed_at)
-Index("ix_payments_gym_reference", Payment.gym_id, Payment.reference, unique=True)
+# A bank reference counts once per gym; a voided payment frees it.
+Index("ux_payments_gym_reference", Payment.gym_id, Payment.reference, unique=True,
+      sqlite_where=text("status <> 'void'"), postgresql_where=text("status <> 'void'"))
 Index("ix_invoices_gym_number", Invoice.gym_id, Invoice.invoice_number, unique=True)
 Index("ix_payments_gym_status", Payment.gym_id, Payment.status)
 Index("ix_workout_sets_gym_member_date", WorkoutSet.gym_id, WorkoutSet.member_id, WorkoutSet.performed_on)

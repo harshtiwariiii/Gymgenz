@@ -114,6 +114,8 @@ const SENTENCES: [string, string][] = [
   ["This payment was voided, so it has no receipt", "यह पेमेंट रद्द है, इसलिए रसीद नहीं है"],
   ["Enter the amount paid", "कितने पैसे दिए, वह डालें"],
   // Excel
+  ["This person was archived in the old list, so they are left out", "पुरानी लिस्ट में यह सदस्य बंद था, इसलिए छोड़ दिया"],
+  ["Check the date of this shift", "शिफ्ट की तारीख जाँचें"],
   ["The name is empty", "नाम खाली है"],
   ["The name is too long", "नाम बहुत लंबा है"],
   ["The mobile number needs 10 digits", "मोबाइल नंबर में 10 अंक चाहिए"],
