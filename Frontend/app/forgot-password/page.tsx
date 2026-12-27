@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
       )}
       <div className="mt-6 space-y-3 text-sm text-muted">
         <p>Staff and members without email access: ask your gym owner to set a new password for you. Gym owners can also ask GymFlow support.</p>
-        <Link href="/login" className="inline-block font-semibold text-brand hover:underline">← Back to sign in</Link>
+        <Link href="/login" className="inline-block font-semibold text-ember-text hover:underline">← Back to sign in</Link>
       </div>
     </AuthCard>
   );

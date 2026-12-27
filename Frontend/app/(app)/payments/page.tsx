@@ -103,7 +103,7 @@ export default function PaymentsPage() {
           <Field label="UPI / receipt reference"><Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Optional, stops duplicates" /></Field>
           <Field label={t("date")}><Input type="date" value={form.payment_date} onChange={(e) => setForm({ ...form, payment_date: e.target.value })} /></Field>
           {form.invoice_id ? (
-            <div className="text-xs font-semibold text-brand">For invoice {invoice?.invoice_number} ({inr(invoice?.due_amount)} due) <button type="button" className="ml-1 underline" onClick={() => setForm({ ...form, invoice_id: "" })}>remove</button></div>
+            <div className="text-xs font-semibold text-ember-text">For invoice {invoice?.invoice_number} ({inr(invoice?.due_amount)} due) <button type="button" className="ml-1 underline" onClick={() => setForm({ ...form, invoice_id: "" })}>remove</button></div>
           ) : null}
           <div className="text-sm font-semibold">{(invoice || form.paid_amount) && due > 0 ? <span className="text-red-400">Due after this: {inr(due)}</span> : <span className="text-muted">No due</span>}</div>
           <div className="flex gap-2">
@@ -115,8 +115,8 @@ export default function PaymentsPage() {
           <div className="mt-4 rounded-md border border-border bg-white/[0.03] p-3 text-sm">
             <div className="break-all font-mono text-xs">{upi.uri}</div>
             <div className="mt-2 flex flex-wrap gap-2">
-              <a className="font-semibold text-brand underline" href={upi.uri}>Open in UPI app</a>
-              <a className="font-semibold text-brand underline" href={waLink(form.member_id, upi.text)} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+              <a className="font-semibold text-ember-text underline" href={upi.uri}>Open in UPI app</a>
+              <a className="font-semibold text-ember-text underline" href={waLink(form.member_id, upi.text)} target="_blank" rel="noreferrer">Send on WhatsApp</a>
             </div>
           </div>
         ) : null}
@@ -165,10 +165,10 @@ export default function PaymentsPage() {
                 <td className="p-3">
                   <Badge>{p.payment_method.toUpperCase()}</Badge>
                   {isVoid ? <span className="ml-1 no-underline"><Badge tone="bad">{p.refunded ? "Refunded" : "Voided"}</Badge></span> : null}
-                  {p.invoice_id ? <Link href={`/invoices/${p.invoice_id}`} className="ml-1 text-xs text-brand underline">invoice</Link> : null}
+                  {p.invoice_id ? <Link href={`/invoices/${p.invoice_id}`} className="ml-1 text-xs text-ember-text underline">invoice</Link> : null}
                 </td>
                 <td className="p-3">{inr(p.amount)}</td>
-                <td className="p-3 text-brand">{inr(p.paid_amount)}</td>
+                <td className="p-3 text-ember-text">{inr(p.paid_amount)}</td>
                 <td className="p-3 font-semibold text-red-400">{num(p.due_amount) > 0 ? inr(p.due_amount) : "—"}</td>
                 <td className="p-3 text-right">
                   <div className="flex justify-end gap-1">

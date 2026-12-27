@@ -36,6 +36,7 @@ export type Gym = GymBrief & {
   gst_rate: Dec;
   prices_include_gst: boolean;
   block_expired_checkin: boolean;
+  join_enabled: boolean;
 };
 export type StaffUser = User;
 export type GymStats = Gym & { member_count: number; active_memberships: number; created_at: string | null };
@@ -63,9 +64,10 @@ export type DashboardSummary = {
   total_members: number;
   active_members: number;
   expiring_memberships: number;
-  revenue: Dec;
-  revenue_this_month: Dec;
-  dues_outstanding: Dec;
+  /** null for trainers. */
+  revenue: Dec | null;
+  revenue_this_month: Dec | null;
+  dues_outstanding: Dec | null;
   todays_attendance: number;
   inactive_members: number;
 };
@@ -342,3 +344,42 @@ export type SuggestedTargets = {
 };
 export type Account = { user: User; member: AccountMember | null; can_train_here: boolean; suggested: SuggestedTargets | null };
 export type DeviceSession = { id: string; device: string; last_active: string; expires_at: string; current: boolean };
+
+// Staff attendance -----------------------------------------------------------------
+export type StaffShift = { id: string; user_id: string; day: string; started_at: string; ended_at: string | null; minutes: number | null; missed_out: boolean; source: "self" | "owner" };
+export type StaffMonth = { user_id: string; name: string; role: Role; photo_id: string | null; is_active: boolean; days: number; minutes: number; shifts: number; missed_outs: number; open_shift: StaffShift | null };
+export type StaffBoard = { month: string; today: string; staff: StaffMonth[] };
+export type MyShifts = { month: string; today: string; open_shift: StaffShift | null; minutes_today: number; days: number; minutes: number; missed_outs: number; shifts: StaffShift[] };
+
+// Joining form ---------------------------------------------------------------------
+export type JoinForm = { gym_name: string; city: string | null; language: "en" | "hi"; plans: { id: string; name: string; duration_months: number; price: Dec }[] };
+export type JoinRequest = {
+  id: string; name: string; mobile_number: string; address: string | null; emergency_contact: string | null; weight_goal: "gain" | "lose" | "maintain" | null;
+  plan_id: string | null; whatsapp_consent: boolean; email: string | null; created_at: string;
+  existing_member_id: string | null; existing_member_name: string | null; email_taken: boolean;
+};
+export type JoinSettings = { enabled: boolean; code: string | null; url: string | null; pending: number };
+export type JoinApproved = { member: Member; login_created: boolean; invoice_id: string | null; due_amount: Dec | null };
+
+// Paying from the member app -------------------------------------------------------
+export type Claim = { id: string; invoice_id: string | null; plan_id: string | null; what: string; amount: Dec; reference: string; paid_on: string; status: "pending" | "confirmed" | "rejected"; reject_reason: string | null; created_at: string | null };
+export type DeskClaim = Claim & { member_id: string; member_name: string; mobile_number: string };
+export type MyBilling = {
+  can_pay: boolean; due: Dec;
+  invoices: { id: string; invoice_number: string; issued_on: string | null; description: string | null; amount: Dec; due_amount: Dec }[];
+  plans: { id: string; name: string; duration_months: number; amount: Dec; starts_on: string }[];
+  claims: Claim[];
+};
+export type PayLink = { upi_uri: string; qr_svg: string; amount: Dec; payee: string; upi_id: string };
+export type Receipt = { message: string; whatsapp_link: string | null };
+
+// Today and money --------------------------------------------------------------------
+export type TodayReason = { kind: "ended" | "ending" | "due" | "missing"; on: string | null; amount: Dec | null };
+export type TodayPerson = { member_id: string; name: string; mobile_number: string; photo_id: string | null; reasons: TodayReason[]; whatsapp_link: string | null };
+export type TodayBoard = { today: string; people: TodayPerson[]; people_total: number; join_requests: number; payment_claims: number; on_duty: { user_id: string; name: string; role: Role; since: string }[] };
+export type MoneyReport = { months: { month: string; total: Dec; by_method: Record<string, Dec>; joined: number }[]; plans: { plan_id: string; name: string; active_members: number; sold_90_days: number }[] };
+
+export type ImportResult = {
+  columns: string[]; ignored_columns: string[]; ok: number; duplicates: number; errors: number; saved: boolean;
+  rows: { line: number; name: string; mobile_number: string; plan: string | null; expiry_date: string | null; due: Dec | null; status: "ok" | "duplicate" | "error"; message: string | null }[];
+};

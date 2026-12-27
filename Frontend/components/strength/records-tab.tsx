@@ -32,7 +32,7 @@ function ProfileLine({ profile, own }: { profile: TrainingProfile | null; own: b
   return (
     <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-300">
       {parts.length ? parts.map((x, i) => <span key={i} className="rounded-full bg-white/5 px-2.5 py-0.5 ring-1 ring-inset ring-white/10">{x}</span>) : <span className="text-muted">Add your height, age and sex for calorie targets and strength levels.</span>}
-      {own ? <Link href="/account" className="font-medium text-brand hover:underline">{parts.length ? "Edit" : "Add them in My account"}</Link> : null}
+      {own ? <Link href="/account" className="font-medium text-ember-text hover:underline">{parts.length ? "Edit" : "Add them in My account"}</Link> : null}
     </p>
   );
 }
@@ -62,7 +62,7 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
   if (data && data.records.length === 0) {
     return (
       <Card>
-        <EmptyState icon={Dumbbell} title="No records yet" text="Log a few workouts and your best lifts, streaks and coach's notes show up here." action={<button className="text-sm font-semibold text-brand" onClick={onStart}>Type your first workout</button>} />
+        <EmptyState icon={Dumbbell} title="No records yet" text="Log a few workouts and your best lifts, streaks and coach's notes show up here." action={<button className="text-sm font-semibold text-ember-text" onClick={onStart}>Type your first workout</button>} />
       </Card>
     );
   }

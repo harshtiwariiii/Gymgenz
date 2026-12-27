@@ -12,7 +12,10 @@ router = APIRouter()
 
 @router.get("/summary", response_model=DashboardSummary)
 def summary(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
-    return DashboardService(db).summary(scope.gym)
+    result = DashboardService(db).summary(scope.gym)
+    if scope.role == "trainer":
+        result.revenue = result.revenue_this_month = result.dues_outstanding = None
+    return result
 
 
 @router.get("/today", response_model=TodayBoard)

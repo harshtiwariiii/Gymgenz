@@ -1,6 +1,6 @@
 """Draws GymFlow's app icons as PNGs (no image libraries needed).
 
-The same shape as Frontend/public/icon.svg: a volt-lime rounded square with a near-black pulse line.
+The same shape as Frontend/public/icon.svg: a dark red rounded square with a white pulse line.
 Run from the repo root:  python scripts/make_icons.py
 """
 
@@ -9,8 +9,8 @@ import struct
 import zlib
 from pathlib import Path
 
-TILE = (196, 240, 77)  # tile colour (volt lime, brand)
-INK = (11, 13, 6)  # line colour (near-black, brand ink)
+TILE = (176, 0, 0)  # tile colour (dark red, brand)
+INK = (255, 255, 255)  # line colour
 # The pulse line in the SVG's 64x64 box, stroke width 5.5.
 LINE = [(12, 34), (21, 34), (26, 21), (36, 45), (41, 34), (52, 34)]
 OUT = Path(__file__).resolve().parent.parent / "Frontend" / "public" / "icons"

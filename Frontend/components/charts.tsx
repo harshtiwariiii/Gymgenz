@@ -9,7 +9,7 @@
  * series colour; a crosshair tooltip that keyboard arrows drive too; and every chart
  * sits beside a table or list with the same numbers, so hover is never the only way
  * to read a value. Colours were checked with the data-viz validator on the card
- * colour #0e1013: the blue/orange pair (categorical) and the lime ramp (ordinal) pass.
+ * colour #18181C: the blue/orange pair (categorical) and the ember ramp (ordinal) pass.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,17 +17,17 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, CircleArrowU
 import { cn } from "@/components/ui";
 
 export const VIZ = {
-  surface: "#0e1013",
-  grid: "#1f2329",
-  axis: "#2f353d",
-  ink: "#f3f4f6",
-  muted: "#9ca3af",
-  accent: "#c4f04d",
-  context: "#71717a",
+  surface: "#18181C",
+  grid: "#2A2A31",
+  axis: "#3B3B44",
+  ink: "#ffffff",
+  muted: "#ABAEB8",
+  accent: "#FF4A26",
+  context: "#7E7E89",
   series1: "#338ced",
   series2: "#e76624",
-  ramp: ["#3d4c1a", "#5f7a22", "#8fb535", "#c4f04d"],
-  empty: "#1b1f25",
+  ramp: ["#8a2a18", "#b83a20", "#ea4a29", "#ff8a70"],
+  empty: "#26262C",
   good: "#0aac23",
   warning: "#fbb315",
   upGood: "#53c556",
@@ -153,7 +153,7 @@ export function TrendChart({
       <svg
         width={width}
         height={height}
-        className="block touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+        className="block touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ember/60"
         role="img"
         aria-label={ariaLabel}
         tabIndex={0}
@@ -204,7 +204,7 @@ export function TrendChart({
         ) : null}
       </svg>
       {a ? (
-        <div className="pointer-events-none absolute z-10 w-[180px] rounded-lg border border-border bg-raised px-3 py-2 text-xs shadow-soft" style={{ left: tipLeft, top: dotName || reference ? 28 : 0 }} aria-live="polite">
+        <div className="pointer-events-none absolute z-10 w-[180px] rounded-lg border border-border bg-raised px-3 py-2 text-xs" style={{ left: tipLeft, top: dotName || reference ? 28 : 0 }} aria-live="polite">
           <div className="text-muted">{a.title ?? a.label}</div>
           {a.line != null ? <TipRow value={`${fmt(a.line)} ${unit}`} name={lineName} kind="line" /> : null}
           {dotName && a.dot != null ? <TipRow value={`${fmt(a.dot)} ${unit}`} name={dotName} kind="dot" /> : null}
@@ -289,7 +289,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
         width={Math.min(svgW, width)}
         height={svgH}
         viewBox={`0 0 ${svgW} ${svgH}`}
-        className="block outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+        className="block outline-none focus-visible:ring-2 focus-visible:ring-ember/60"
         role="img"
         aria-label={ariaLabel}
         tabIndex={0}
@@ -325,7 +325,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
       </svg>
       {a && activeDate ? (
         <div
-          className="pointer-events-none absolute z-10 rounded-lg border border-border bg-raised px-3 py-2 text-xs shadow-soft"
+          className="pointer-events-none absolute z-10 rounded-lg border border-border bg-raised px-3 py-2 text-xs"
           style={{ left: Math.min(Math.max(labelW + a.col * step - 60, 0), Math.max(0, Math.min(svgW, width) - 130)), top: top + a.row * step + cell + 6 }}
           aria-live="polite"
         >
@@ -373,7 +373,7 @@ export function MeterList({ rows, target, unit }: { rows: MeterRow[]; target: [n
                 <div className="text-xs text-muted">{r.secondary}</div>
               </div>
               <div className="relative col-span-3 row-start-2 h-2 rounded-full bg-white/[0.06] sm:col-span-1 sm:row-start-auto" aria-hidden>
-                <div className="absolute inset-y-[-4px] border-x-[1.5px] border-dashed border-zinc-400/70 bg-brand/[0.07]" style={{ left: pct(target[0]), width: pct(target[1] - target[0]) }} />
+                <div className="absolute inset-y-[-4px] border-x-[1.5px] border-dashed border-zinc-400/70 bg-ember/[0.07]" style={{ left: pct(target[0]), width: pct(target[1] - target[0]) }} />
                 {r.value > 0 ? <div className="absolute inset-y-0 left-0 rounded-r-[4px]" style={{ width: pct(r.value), background: VIZ.accent }} /> : null}
               </div>
               <div className="text-right text-sm font-semibold text-ink" style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(r.value)}</div>
@@ -434,7 +434,7 @@ export function StatTile({ label, value, delta, sub }: { label: string; value: s
 export function TableToggle({ children, label = "Show the numbers" }: { children: React.ReactNode; label?: string }) {
   return (
     <details className="group mt-3">
-      <summary className="cursor-pointer select-none text-xs font-semibold text-brand hover:text-brand-hover">{label}</summary>
+      <summary className="cursor-pointer select-none text-xs font-semibold text-ember-text hover:text-ember">{label}</summary>
       <div className="mt-2">{children}</div>
     </details>
   );

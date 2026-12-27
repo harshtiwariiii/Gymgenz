@@ -29,7 +29,7 @@ export function SiteHeader() {
             <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border text-ink [&::-webkit-details-marker]:hidden" aria-label="Menu">
               <Menu size={18} />
             </summary>
-            <nav aria-label="Mobile" className="absolute right-0 top-11 w-56 rounded-xl border border-border bg-panel p-2 shadow-soft">
+            <nav aria-label="Mobile" className="absolute right-0 top-11 w-56 rounded-xl border border-border bg-panel p-2">
               {LINKS.map((l) => <Link key={l.href} href={l.href} className="block rounded-lg px-3 py-2 text-sm font-medium text-zinc-300 hover:bg-white/5 hover:text-ink">{l.label}</Link>)}
               <Link href={START_HREF} className="mt-1 block rounded-lg bg-brand px-3 py-2 text-center text-sm font-semibold text-brand-ink">Start free</Link>
             </nav>
@@ -73,7 +73,7 @@ export function SiteFooter() {
 /** Shared frame for the legal pages. */
 export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <article className="mx-auto max-w-3xl px-4 py-14 text-zinc-300 [&_a]:text-brand [&_h2]:mb-2 [&_h2]:mt-10 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-ink [&_li]:mt-1.5 [&_p]:mt-3 [&_p]:leading-7 [&_strong]:text-ink [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:marker:text-zinc-600">
+    <article className="mx-auto max-w-3xl px-4 py-14 text-zinc-300 [&_a]:text-ember-text [&_h2]:mb-2 [&_h2]:mt-10 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-ink [&_li]:mt-1.5 [&_p]:mt-3 [&_p]:leading-7 [&_strong]:text-ink [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:marker:text-zinc-600">
       <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">{title}</h1>
       <div className="mt-2 text-sm text-muted">Last updated {SITE.legalUpdated}</div>
       {children}
@@ -82,6 +82,6 @@ export function LegalPage({ title, children }: { title: string; children: React.
 }
 
 export function contactLine() {
-  if (SITE.supportEmail) return <a className="font-semibold text-brand underline" href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>;
-  return <Link className="font-semibold text-brand underline" href="/contact">our contact page</Link>;
+  if (SITE.supportEmail) return <a className="font-semibold text-ember-text underline" href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>;
+  return <Link className="font-semibold text-ember-text underline" href="/contact">our contact page</Link>;
 }

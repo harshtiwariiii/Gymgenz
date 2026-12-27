@@ -14,8 +14,8 @@ html {
 
 body {
   margin: 0;
-  color: #f3f4f6;
-  background: #060708;
+  color: #fff;
+  background: #07070a;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -24,32 +24,37 @@ input, select, textarea, button {
   font: inherit;
 }
 
+/* Headings use the wide cut of Anek Devanagari. */
+h1, h2, h3 {
+  font-stretch: 112%;
+}
+
 input[type="checkbox"], input[type="radio"] {
-  accent-color: #c4f04d;
+  accent-color: #ff4a26;
 }
 
 ::selection {
-  background: rgba(196, 240, 77, 0.3);
+  background: rgba(255, 74, 38, 0.4);
   color: #fff;
 }
 
 .focus-ring {
-  @apply focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand/70;
+  @apply focus:outline-none focus:ring-2 focus:ring-white/25 focus:border-white/50;
 }
 
 /* Keyboard focus is always visible on dark backgrounds. */
 a:focus-visible, button:focus-visible, summary:focus-visible {
-  outline: 2px solid #c4f04d;
+  outline: 2px solid #fff;
   outline-offset: 2px;
   border-radius: 6px;
 }
 
-/* Soft lime and emerald light behind heroes and the sign-in screens. */
+/* Red light from one side, like the gym after hours, behind heroes and the sign-in screens. */
 .bg-glow {
   background:
-    radial-gradient(60rem 30rem at 15% -10%, rgba(196, 240, 77, 0.13), transparent 60%),
-    radial-gradient(50rem 30rem at 95% 10%, rgba(52, 211, 153, 0.10), transparent 60%),
-    #060708;
+    radial-gradient(60rem 30rem at 15% -10%, rgba(176, 0, 0, 0.30), transparent 60%),
+    radial-gradient(50rem 30rem at 95% 10%, rgba(255, 74, 38, 0.10), transparent 60%),
+    #07070a;
 }
 
 /* Faint grid that fades out towards the edges. */
@@ -63,10 +68,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
 }
 
 .text-gradient {
-  background: linear-gradient(90deg, #c4f04d, #34d399);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #ff4a26;
 }
 
 @media (prefers-reduced-motion: reduce) {

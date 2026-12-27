@@ -34,7 +34,7 @@ export function passwordScore(pw: string): number {
 }
 
 const LABELS = ["", "Too short", "Okay", "Good", "Strong"];
-const COLORS = ["bg-white/10", "bg-red-400", "bg-amber-300", "bg-brand", "bg-accent"];
+const COLORS = ["bg-white/10", "bg-red-400", "bg-amber-300", "bg-good/60", "bg-good"];
 
 export function PasswordMeter({ password }: { password: string }) {
   const score = passwordScore(password);

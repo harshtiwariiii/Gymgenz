@@ -180,6 +180,7 @@ class GymOut(ORMModel):
     gst_rate: Decimal = Decimal("18.00")
     prices_include_gst: bool = True
     block_expired_checkin: bool = False
+    join_enabled: bool = False
 
 
 class GymStats(GymOut):
@@ -866,9 +867,10 @@ class DashboardSummary(BaseModel):
     total_members: int
     active_members: int
     expiring_memberships: int
-    revenue: Decimal
-    revenue_this_month: Decimal
-    dues_outstanding: Decimal
+    # Empty for trainers: the gym's money is the owner's and the front desk's business.
+    revenue: Decimal | None
+    revenue_this_month: Decimal | None
+    dues_outstanding: Decimal | None
     todays_attendance: int
     inactive_members: int
 

@@ -4,7 +4,7 @@
  * - When a page can't load because the network is down, shows /offline.html.
  * Bump VERSION to drop old caches.
  */
-const VERSION = "gymflow-v2"; // v2: black and lime theme, new icons
+const VERSION = "gymflow-v3"; // v3: Night gym look, new icons
 const PRECACHE = ["/offline.html", "/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

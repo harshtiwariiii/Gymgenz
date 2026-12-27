@@ -39,7 +39,7 @@ export function DemoForm() {
   if (sent) {
     return (
       <div className="rounded-lg border border-border bg-panel p-6" role="status">
-        <CheckCircle2 className="text-brand" size={32} aria-hidden />
+        <CheckCircle2 className="text-ember-text" size={32} aria-hidden />
         <h2 className="mt-3 text-xl font-bold text-ink">Thank you, we&apos;ll call you soon</h2>
         <p className="mt-2 text-muted">We&apos;ll ring {form.phone} to set up a time. Keep your plan names and prices handy.</p>
       </div>

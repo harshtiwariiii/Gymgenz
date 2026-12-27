@@ -163,7 +163,7 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
           <button
             key={f.id}
             onClick={() => choose(f)}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold ${food?.id === f.id ? "border-brand bg-brand/10 text-brand" : "border-border text-zinc-400 hover:bg-white/5"}`}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${food?.id === f.id ? "border-ember bg-ember/10 text-ember-text" : "border-border text-zinc-400 hover:bg-white/5"}`}
           >
             {foodName(f.name, f.name_hi)}
           </button>
@@ -325,9 +325,9 @@ function DayTotals({ data, memberId, onSaved, onError }: { data: NutritionDay; m
       {target ? (
         <>
           <div className="mt-3 h-2 rounded-full bg-white/5" role="meter" aria-valuemin={0} aria-valuemax={target} aria-valuenow={eaten} aria-label={t("target")}>
-            <div className={`h-2 rounded-full ${over ? "bg-red-500" : "bg-brand"}`} style={{ width: `${pct}%` }} />
+            <div className={`h-2 rounded-full ${over ? "bg-record" : "bg-ember"}`} style={{ width: `${pct}%` }} />
           </div>
-          <div className={`mt-2 text-sm font-semibold ${over ? "text-red-400" : "text-brand"}`}>
+          <div className={`mt-2 text-sm font-semibold ${over ? "text-red-400" : "text-ember-text"}`}>
             {over ? `${fmt(eaten - target)} ${t("kcal")} ${t("over")}` : `${fmt(target - eaten)} ${t("kcal")} ${t("left")}`}
           </div>
         </>
@@ -389,7 +389,7 @@ function GymFoods({ onError }: { onError: (m: string) => void }) {
   return (
     <Card className="p-4">
       <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Your gym&apos;s foods <span className="text-xs font-semibold text-brand">{open ? "Hide" : "Add or correct local foods"}</span>
+        Your gym&apos;s foods <span className="text-xs font-semibold text-ember-text">{open ? "Hide" : "Add or correct local foods"}</span>
       </button>
       {open ? (
         <>

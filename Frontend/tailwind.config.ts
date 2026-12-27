@@ -1,30 +1,29 @@
 import type { Config } from "tailwindcss";
 
 /**
- * GymFlow's dark theme. Near-black canvas, cards one step lighter, one volt-lime
- * accent for actions and highlights. Text on the accent is always near-black.
- * Contrast on the canvas: ink 18:1, muted 7.9:1, brand 15:1; small grey text is zinc-400
- * (7.8:1). WCAG AA needs 4.5:1.
+ * GymFlow's look, "Night gym": night background, smoke cards, key-grey controls, and one
+ * dark red for the main button (white text, 7.7:1). Ember is for headlines, graphs and
+ * highlights; ember.text is the readable step of it for small text (6.6:1 on smoke).
+ * Green only ever means "fine", record yellow means "look at this", and red text means
+ * something is wrong. Secondary text is soft or muted; WCAG AA needs 4.5:1.
  *
- * "Night gym" (Log workout and the member home screen, for now): night background, smoke
- * cards, key buttons, dark red main buttons with white text (7.7:1), ember for the
- * headline's second line, graphs and the rest timer, ember text for "Now" on smoke, the
- * record yellow for the record stamp and plan warnings, soft secondary text.
+ * Don't give a shadow and a colour the same name: `shadow-x` would then also set the
+ * shadow's colour, which once put a white glow around every card.
  */
 const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        canvas: "#060708",
-        surface: "#060708",
-        panel: "#0e1013",
-        raised: "#16191e",
-        border: "#252a31",
-        ink: "#f3f4f6",
-        muted: "#9ca3af",
-        brand: { DEFAULT: "#c4f04d", hover: "#d6f87f", ink: "#0b0d06" },
-        accent: "#34d399",
+        canvas: "#07070A",
+        surface: "#07070A",
+        panel: "#18181C",
+        raised: "#26262C",
+        border: "#2F2F36",
+        ink: "#FFFFFF",
+        muted: "#ABAEB8",
+        brand: { DEFAULT: "#B00000", hover: "#C81010", ink: "#FFFFFF" },
+        good: { DEFAULT: "#2BC573", ink: "#07070A" },
         night: "#07070A",
         smoke: "#18181C",
         key: "#26262C",
@@ -37,8 +36,7 @@ const config: Config = {
         sans: ["ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Noto Sans", "Noto Sans Devanagari", "Helvetica Neue", "Arial", "sans-serif"]
       },
       boxShadow: {
-        soft: "0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 32px rgba(0,0,0,0.45)",
-        glow: "0 0 0 1px rgba(196,240,77,0.35), 0 8px 30px rgba(196,240,77,0.18)"
+        lift: "0 12px 32px rgba(0,0,0,0.5)"
       },
       keyframes: {
         "fade-up": { "0%": { opacity: "0", transform: "translateY(8px)" }, "100%": { opacity: "1", transform: "translateY(0)" } },

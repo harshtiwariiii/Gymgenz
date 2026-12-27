@@ -114,7 +114,7 @@ export default function SettingsPage() {
       ) : null}
       <div className="grid gap-3 md:grid-cols-3">
         {tiers.map((tier) => (
-          <Card key={tier.code} className={`p-4 ${tier.code === gym.subscription_tier ? "border-brand" : ""}`}>
+          <Card key={tier.code} className={`p-4 ${tier.code === gym.subscription_tier ? "border-ember" : ""}`}>
             <div className="flex items-center justify-between"><div className="font-bold">{tier.name}</div>{tier.code === gym.subscription_tier ? <Badge tone="good">Current</Badge> : null}</div>
             <div className="mt-2 text-2xl font-bold">{tier.price_inr_per_month ? `₹${tier.price_inr_per_month}/mo` : "Free"}</div>
             <div className="text-sm text-muted">
@@ -156,16 +156,16 @@ export default function SettingsPage() {
 /** During the pilot: no plans or prices, just what is included and how big the gym is. */
 function PilotPlan({ sub }: { sub: Subscription }) {
   return (
-    <Card className="mt-6 overflow-hidden border-brand/30">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-brand/[0.06] px-4 py-3">
-        <Sparkles size={18} className="text-brand" aria-hidden />
+    <Card className="mt-6 overflow-hidden border-ember/30">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-ember/[0.06] px-4 py-3">
+        <Sparkles size={18} className="text-ember-text" aria-hidden />
         <div className="font-bold text-ink">Pilot gym: everything included, free</div>
         <Badge tone="good">No limits</Badge>
       </div>
       <div className="p-4">
         <div className="text-sm text-muted">{sub.member_count} members · {sub.staff_count} staff logins. Thank you for testing GymFlow with us; tell us anything that should work better.</div>
         <ul className="mt-3 grid gap-1.5 text-sm text-zinc-300 sm:grid-cols-2 lg:grid-cols-4">
-          {sub.features.map((f) => <li key={f} className="flex items-center gap-2"><Check size={15} className="text-brand" aria-hidden />{FEATURE_LABELS[f] ?? f}</li>)}
+          {sub.features.map((f) => <li key={f} className="flex items-center gap-2"><Check size={15} className="text-ember-text" aria-hidden />{FEATURE_LABELS[f] ?? f}</li>)}
         </ul>
       </div>
     </Card>

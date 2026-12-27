@@ -173,7 +173,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
               <div className="text-xs text-muted">{num(data.protein_g_per_day)} g a day on average, {data.protein_days} logged day{data.protein_days === 1 ? "" : "s"} of the last 7</div>
               {data.protein_advice ? <div className="mt-3"><Note tone={num(data.protein_g_per_kg) >= 1.6 ? "good" : "warn"}>{data.protein_advice}</Note></div> : null}
             </>
-          ) : <p className="mt-2 text-sm text-muted">Log your food in <Link className="font-semibold text-brand" href="/nutrition">Food</Link> to see protein per kg of body weight. 1.6 to 2.2 g per kg helps muscle grow.</p>}
+          ) : <p className="mt-2 text-sm text-muted">Log your food in <Link className="font-semibold text-ember-text" href="/nutrition">Food</Link> to see protein per kg of body weight. 1.6 to 2.2 g per kg helps muscle grow.</p>}
         </Card>
       </div>
 

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.api.deps import STAFF_ROLES, Scope, check_feature, scope_for
+from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, scope_for
 from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.schemas import MoneyReport
@@ -31,7 +31,7 @@ def csv_safe(value: str) -> str:
 
 
 @router.get("/business-overview")
-def business_overview(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*STAFF_ROLES))):
+def business_overview(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
     summary = DashboardService(db).summary(scope.gym)
     recommendations = []
     if summary.expiring_memberships:

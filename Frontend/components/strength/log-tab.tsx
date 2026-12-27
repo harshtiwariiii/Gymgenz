@@ -275,7 +275,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
     <Card className="p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Sparkles size={18} className="text-brand" aria-hidden />Type your workout</h2>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Sparkles size={18} className="text-ember-text" aria-hidden />Type your workout</h2>
           <p className="mt-0.5 text-sm text-muted">One exercise per line. It works out the sets, your strength and any new record as you type.</p>
         </div>
         <Button variant="ghost" onClick={repeatLast}><Repeat size={15} />Repeat last workout</Button>
@@ -306,7 +306,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
           />
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {EXAMPLES.map((ex) => (
-              <button key={ex} type="button" onClick={() => insert(ex)} className="rounded-full border border-border px-2.5 py-1 font-mono text-xs text-zinc-300 hover:border-brand/50 hover:text-brand">
+              <button key={ex} type="button" onClick={() => insert(ex)} className="rounded-full border border-border px-2.5 py-1 font-mono text-xs text-zinc-300 hover:border-ember/50 hover:text-ember-text">
                 {ex}
               </button>
             ))}
@@ -364,7 +364,7 @@ function PreviewLine({ line }: { line: QuickLine }) {
     const [key, value] = Object.entries(line.body ?? {})[0] ?? ["", ""];
     return (
       <li className="flex gap-2 text-sm">
-        <Scale size={16} className="mt-0.5 shrink-0 text-brand" aria-hidden />
+        <Scale size={16} className="mt-0.5 shrink-0 text-ember-text" aria-hidden />
         <div><span className="font-semibold text-ink">{BODY_NAMES[key] ?? key}</span> <span className="text-zinc-300">{num(value)} {key === "weight_kg" ? "kg" : "cm"}</span>
           <span className="text-muted"> · {dayLabel(line.performed_on)}</span>{line.note ? <div className="text-xs text-muted">{line.note}</div> : null}</div>
       </li>
@@ -373,7 +373,7 @@ function PreviewLine({ line }: { line: QuickLine }) {
   const best = Math.max(...line.sets.map((s) => num(s.e1rm_kg)));
   return (
     <li className="flex gap-2 text-sm">
-      <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-brand" aria-hidden />
+      <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ember-text" aria-hidden />
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="font-semibold text-ink">{line.exercise_name}</span>
@@ -424,7 +424,7 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
   return (
     <Card className="p-4">
       <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Your gym&apos;s exercises <span className="text-xs font-semibold text-brand">{open ? "Hide" : "Add machines and moves your gym has"}</span>
+        Your gym&apos;s exercises <span className="text-xs font-semibold text-ember-text">{open ? "Hide" : "Add machines and moves your gym has"}</span>
       </button>
       {open ? (
         <>
@@ -444,7 +444,7 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
               <legend className="text-sm font-semibold text-ink">Helper muscles (count at half weight, up to 4)</legend>
               <div className="mt-1 flex flex-wrap gap-2">
                 {MUSCLES.filter((m) => m !== form.primary_muscle).map((m) => (
-                  <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${form.secondary_muscles.includes(m) ? "border-brand bg-brand/10 text-brand" : "border-border text-zinc-400"}`}>
+                  <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${form.secondary_muscles.includes(m) ? "border-ember bg-ember/10 text-ember-text" : "border-border text-zinc-400"}`}>
                     <input type="checkbox" className="sr-only" checked={form.secondary_muscles.includes(m)} onChange={() => toggleHelper(m)} />
                     {muscleName(m)}
                   </label>

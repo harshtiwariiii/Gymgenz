@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { I18nProvider } from "@/lib/i18n";
+import { anek } from "@/lib/fonts";
 import { SITE } from "@/lib/site";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 
@@ -19,12 +20,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: "GymFlow", description },
 };
 
-export const viewport: Viewport = { themeColor: "#060708", colorScheme: "dark", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#07070A", colorScheme: "dark", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="bg-canvas">
-      <body className="bg-canvas font-sans text-ink">
+      <body className={`${anek.className} bg-canvas text-ink`}>
         <I18nProvider>
           {children}
         </I18nProvider>

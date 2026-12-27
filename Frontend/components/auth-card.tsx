@@ -27,14 +27,14 @@ export function AuthCard({ title, sub, children, wide = false }: { title: string
           <ul className="mt-8 space-y-4">
             {POINTS.map((p) => (
               <li key={p.text} className="flex items-center gap-3 text-zinc-300">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand ring-1 ring-brand/20"><p.icon size={18} aria-hidden /></span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ember/10 text-ember-text ring-1 ring-ember/20"><p.icon size={18} aria-hidden /></span>
                 {p.text}
               </li>
             ))}
           </ul>
         </div>
         <div className="relative flex items-center gap-2 text-sm text-zinc-400">
-          <Check size={16} className="text-brand" aria-hidden />Each gym sees only its own data. Daily backups.
+          <Check size={16} className="text-ember-text" aria-hidden />Each gym sees only its own data. Daily backups.
         </div>
       </aside>
       <div className="relative flex items-center justify-center px-4 py-10 sm:px-8">

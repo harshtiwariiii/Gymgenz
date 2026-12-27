@@ -5,6 +5,14 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 export type Lang = "en" | "hi";
 
 const en = {
+  "nav.joining": "Joining forms",
+  "nav.staff": "Staff attendance",
+  "nav.pay": "Pay",
+  "role.super_admin": "Platform admin",
+  "role.gym_owner": "Owner",
+  "role.receptionist": "Front desk",
+  "role.trainer": "Trainer",
+  "role.member": "Member",
   "nav.dashboard": "Dashboard",
   "nav.members": "Members",
   "nav.memberships": "Memberships",
@@ -266,6 +274,14 @@ const en = {
 type Key = keyof typeof en;
 
 const hi: Record<Key, string> = {
+  "nav.joining": "जॉइनिंग फॉर्म",
+  "nav.staff": "स्टाफ की हाज़िरी",
+  "nav.pay": "पेमेंट",
+  "role.super_admin": "प्लेटफ़ॉर्म एडमिन",
+  "role.gym_owner": "मालिक",
+  "role.receptionist": "रिसेप्शन",
+  "role.trainer": "ट्रेनर",
+  "role.member": "मेंबर",
   "nav.dashboard": "डैशबोर्ड",
   "nav.members": "सदस्य",
   "nav.memberships": "सदस्यता",
@@ -565,3 +581,10 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
 export const useI18n = () => useContext(I18nContext);
 export const hasSavedLanguage = () => typeof window !== "undefined" && !!window.localStorage.getItem("gymflow_lang");
+
+/** A page's own words, in both languages. Typing the Hindi against the English means a
+ * missing translation is a build error. Words used on many pages live in the lists above. */
+export function useWords<K extends string>(words: { en: Record<K, string>; hi: Record<NoInfer<K>, string> }) {
+  const { lang } = useI18n();
+  return useCallback((key: K, values?: Record<string, string | number>) => (values ? fill(words[lang][key], values) : words[lang][key]), [lang, words]);
+}

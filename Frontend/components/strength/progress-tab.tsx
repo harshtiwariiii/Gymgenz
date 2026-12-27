@@ -214,7 +214,7 @@ function ExerciseCard({ ex, muscleName, bodyWeight }: { ex: ExerciseProgress; mu
               <td className="p-2 font-semibold">{kg(w.best_e1rm_kg)}</td>
               <td className="p-2">{kg(w.top_weight_kg)}</td>
               <td className="p-2">{kg(w.volume_kg, 0)}</td>
-              <td className={`p-2 ${w.change_kg === null ? "text-muted" : num(w.change_kg) >= 0 ? "text-brand" : "text-red-400"}`}>
+              <td className={`p-2 ${w.change_kg === null ? "text-muted" : num(w.change_kg) >= 0 ? "text-ember-text" : "text-red-400"}`}>
                 {w.change_kg === null ? "—" : `${signed(num(w.change_kg), " kg")} (${signed(num(w.change_pct), "%")})`}
               </td>
             </tr>

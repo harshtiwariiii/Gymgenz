@@ -29,7 +29,7 @@ function Section({ icon: Icon, title, children, className, action }: { icon: typ
   return (
     <Card className={cn("p-4 sm:p-5", className)}>
       <div className="mb-3 flex items-center gap-2">
-        <Icon size={18} className="text-brand" aria-hidden />
+        <Icon size={18} className="text-ember-text" aria-hidden />
         <h2 className="font-bold text-ink">{title}</h2>
         {action ? <div className="ml-auto">{action}</div> : null}
       </div>
@@ -125,7 +125,7 @@ function ProfileCard({ account, run }: { account: Account | null; run: Run }) {
     <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
       <div className="relative self-start sm:self-auto">
         <Avatar name={user.name} photoId={user.photo_id} size={96} alt={user.photo_id ? `Photo of ${user.name}` : ""} />
-        {busy ? <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60"><Loader2 className="animate-spin text-brand" size={26} aria-label="Uploading" /></span> : null}
+        {busy ? <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60"><Loader2 className="animate-spin text-ember-text" size={26} aria-label="Uploading" /></span> : null}
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-lg font-bold text-ink">{user.name}</div>
@@ -241,7 +241,7 @@ function DetailsCard({ member, run }: { member: AccountMember; run: Run }) {
         </div>
         <Field label="Address"><Input autoComplete="street-address" maxLength={300} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-raised p-3 text-sm">
-          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#c4f04d]" checked={form.whatsapp_consent} onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })} />
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#FF4A26]" checked={form.whatsapp_consent} onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })} />
           <span><span className="font-semibold text-ink">WhatsApp reminders</span><span className="block text-muted">Renewal and payment reminders from your gym. You can turn this off any time.</span></span>
         </label>
         <p className="text-xs text-muted">Your name and join date are kept by the gym; ask the front desk to change them.</p>

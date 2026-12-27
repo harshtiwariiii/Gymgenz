@@ -145,3 +145,11 @@ def test_money_by_month_method_and_plan(client, gym, auth):
     monthly = next(p for p in r["plans"] if p["name"] == "Monthly")
     assert (monthly["active_members"], monthly["sold_90_days"]) == (1, 1)
     assert client.get(f"{API}/reports/money", headers=auth("reception@gymflow.example.com")).status_code == 403
+
+
+def test_trainers_do_not_see_the_gyms_money(client, auth):
+    trainer = client.get(f"{API}/dashboard/summary", headers=auth("trainer@gymflow.example.com")).json()
+    assert trainer["total_members"] >= 1
+    assert (trainer["revenue"], trainer["revenue_this_month"], trainer["dues_outstanding"]) == (None, None, None)
+    assert client.get(f"{API}/dashboard/summary", headers=auth("reception@gymflow.example.com")).json()["revenue"] is not None
+    assert client.get(f"{API}/reports/business-overview", headers=auth("trainer@gymflow.example.com")).status_code == 403

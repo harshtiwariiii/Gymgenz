@@ -57,7 +57,7 @@ export default function LoginPage() {
           <PasswordInput autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-12" />
         </Field>
         <div className="flex justify-end text-sm">
-          <Link href="/forgot-password" className="font-medium text-brand hover:underline">Forgot password?</Link>
+          <Link href="/forgot-password" className="font-medium text-ember-text hover:underline">Forgot password?</Link>
         </div>
         <Button className="h-12 w-full text-base" disabled={loading}>
           {loading ? <><Loader2 size={18} className="animate-spin" />Signing in…</> : <>Sign in<ArrowRight size={18} /></>}
@@ -68,7 +68,7 @@ export default function LoginPage() {
         <div className="mt-8 rounded-xl border border-border bg-panel p-4 text-sm">
           <div className="font-semibold text-ink">New to GymFlow?</div>
           <p className="mt-0.5 text-muted">Gym owners can create their gym in two minutes{SITE.pricingEnabled ? "" : ", free during the pilot"}.</p>
-          <Link href="/signup" className="mt-2 inline-flex items-center gap-1 font-semibold text-brand hover:underline">Create your gym <ArrowRight size={15} /></Link>
+          <Link href="/signup" className="mt-2 inline-flex items-center gap-1 font-semibold text-ember-text hover:underline">Create your gym <ArrowRight size={15} /></Link>
         </div>
       ) : null}
       <p className="mt-6 text-sm text-muted">Staff and members: your gym gives you your login. <Link href="/" className="text-zinc-300 underline hover:text-ink">GymFlow website</Link></p>
@@ -78,7 +78,7 @@ export default function LoginPage() {
           <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Local demo logins · password123</div>
           <div className="mt-2 flex flex-wrap gap-2">
             {DEMO_LOGINS.map(([label, demoEmail]) => (
-              <button key={demoEmail} type="button" className="rounded-full border border-border bg-raised px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-brand/50 hover:text-ink" onClick={() => { setEmail(demoEmail); setPassword("password123"); }}>
+              <button key={demoEmail} type="button" className="rounded-full border border-border bg-raised px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-ember/50 hover:text-ink" onClick={() => { setEmail(demoEmail); setPassword("password123"); }}>
                 {label}
               </button>
             ))}

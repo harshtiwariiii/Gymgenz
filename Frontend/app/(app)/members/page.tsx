@@ -314,7 +314,7 @@ function PhotoPanel({ member, onSaved, onClose, onError }: {
     <Card className="mb-4 flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
       <div className="relative self-start sm:self-auto">
         <Avatar name={member.name} photoId={member.photo_id} memberId={member.id} size={96} alt={member.photo_id ? `Photo of ${member.name}` : ""} />
-        {busy ? <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60"><Loader2 className="animate-spin text-brand" size={26} aria-label="Saving" /></span> : null}
+        {busy ? <span className="absolute inset-0 grid place-items-center rounded-full bg-black/60"><Loader2 className="animate-spin text-ember-text" size={26} aria-label="Saving" /></span> : null}
       </div>
       <div className="min-w-0 flex-1">
         <div className="font-bold">Photo of {member.name}</div>
