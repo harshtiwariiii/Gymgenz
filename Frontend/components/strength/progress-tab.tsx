@@ -10,6 +10,7 @@ import { memberQuery } from "@/components/member-picker";
 import { MeterList, SplitBar, StatTile, TableToggle, VIZ } from "@/components/charts";
 import { LineChart } from "@/components/line-chart";
 import { GainBadge, Note, SectionTitle, dayLabel, dayNumber, kg, monthLabel, signed, useMuscleName } from "@/components/strength/common";
+import { useTr } from "@/lib/hindi";
 
 export const RANGES = [
   { weeks: 4, label: "Last month" },
@@ -23,6 +24,7 @@ export const RANGES = [
 type Props = { memberId: string; version: number; onError: (m: string) => void };
 
 export function ProgressTab({ memberId, version, onError }: Props) {
+  const tr = useTr();
   const { t } = useI18n();
   const muscleName = useMuscleName();
   const [weeks, setWeeks] = useState(13);
@@ -58,24 +60,24 @@ export function ProgressTab({ memberId, version, onError }: Props) {
   return (
     <div className={loading && progress ? "opacity-60 transition-opacity" : "transition-opacity"}>
       <div className="flex flex-wrap items-center gap-2">
-        <Select className="w-44" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} aria-label="Time range">
-          {RANGES.map((r) => <option key={r.weeks} value={r.weeks}>{r.label}</option>)}
+        <Select className="w-44" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} aria-label={tr("Time range")}>
+          {RANGES.map((r) => <option key={r.weeks} value={r.weeks}>{tr(r.label)}</option>)}
         </Select>
         {progress ? <span className="text-sm text-muted">From the week of {dayLabel(progress.from_week)}</span> : null}
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Training streak" value={`${insights?.streak_weeks ?? 0} wk`}
-          sub={insights?.days_target && insights.days_target > 1 ? `weeks in a row with ${insights.days_target}+ days` : "weeks in a row with training"} />
-        <StatTile label="This week"
-          value={insights?.days_target ? `${insights.days_this_week} of ${insights.days_target}` : `${insights?.days_this_week ?? 0} day${insights?.days_this_week === 1 ? "" : "s"}`}
-          sub={`${insights?.days_target ? "training days, " : ""}about ${num(insights?.avg_days_per_week).toLocaleString("en-IN")} a week lately`} />
-        <StatTile label="New records" value={String(monthIsNow ? thisMonth?.prs ?? 0 : 0)} sub="this month" />
+        <StatTile label={tr("Training streak")} value={tr("{n} wk", { n: insights?.streak_weeks ?? 0 })}
+          sub={insights?.days_target && insights.days_target > 1 ? tr("weeks in a row with {n}+ days", { n: insights.days_target }) : tr("weeks in a row with training")} />
+        <StatTile label={tr("This week")}
+          value={insights?.days_target ? tr("{n} of {target}", { n: insights.days_this_week, target: insights.days_target }) : tr(insights?.days_this_week === 1 ? "1 day" : "{n} days", { n: insights?.days_this_week ?? 0 })}
+          sub={tr("about {n} days a week lately", { n: num(insights?.avg_days_per_week).toLocaleString("en-IN") })} />
+        <StatTile label={tr("New records")} value={String(monthIsNow ? thisMonth?.prs ?? 0 : 0)} sub={tr("this month")} />
         <StatTile
-          label="Strength gain"
+          label={tr("Strength gain")}
           value={avgGain === null ? "—" : signed(avgGain, "%", 1)}
           sub="a week, average of your exercises"
-          delta={avgGain === null ? null : { text: avgGain > 0 ? "getting stronger" : avgGain < 0 ? "slipping" : "holding", tone: avgGain > 0 ? "good" : avgGain < 0 ? "bad" : "neutral", dir: avgGain > 0 ? "up" : avgGain < 0 ? "down" : "flat" }}
+          delta={avgGain === null ? null : { text: avgGain > 0 ? tr("getting stronger") : avgGain < 0 ? tr("slipping") : tr("holding"), tone: avgGain > 0 ? "good" : avgGain < 0 ? "bad" : "neutral", dir: avgGain > 0 ? "up" : avgGain < 0 ? "down" : "flat" }}
         />
       </div>
 
@@ -84,7 +86,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
           <div className="flex rounded-xl border border-border p-0.5 text-sm font-semibold" role="group" aria-label="Sets basis">
             {(["avg", "week"] as const).map((b) => (
               <button key={b} onClick={() => setBasis(b)} aria-pressed={basis === b} className={`rounded-xl px-2.5 py-1 ${basis === b ? "bg-white/10 text-ink" : "text-muted hover:text-ink"}`}>
-                {b === "avg" ? "4-week average" : "This week"}
+                {b === "avg" ? tr("4-week average") : tr("This week")}
               </button>
             ))}
           </div>
@@ -100,21 +102,21 @@ export function ProgressTab({ memberId, version, onError }: Props) {
             rows={insights.muscle_sets.map((m) => {
               const value = basis === "avg" ? num(m.avg_4w) : num(m.this_week);
               const status = value < insights.target_sets[0] ? "low" : value > insights.target_sets[1] ? "high" : "good";
-              return { key: m.muscle, name: muscleName(m.muscle), value, secondary: basis === "avg" ? `this week ${num(m.this_week)}` : `4-wk avg ${num(m.avg_4w)}`, status };
+              return { key: m.muscle, name: muscleName(m.muscle), value, secondary: basis === "avg" ? tr("this week {n}", { n: num(m.this_week) }) : tr("4-wk avg {n}", { n: num(m.avg_4w) }), status };
             })}
           />
         ) : <p className="text-[15px] text-muted">{t("noData")}</p>}
-        <p className="mt-3 text-sm text-muted">A set counts 1 for its main muscle and ½ for each helper (bench press: chest 1, triceps and shoulders ½). 10 to 20 hard sets a week per muscle is where most people grow best.</p>
+        <p className="mt-3 text-sm text-muted">{tr("A set counts 1 for its main muscle and ½ for each helper (bench press: chest 1, triceps and shoulders ½). 10 to 20 hard sets a week per muscle is where most people grow best.")}</p>
       </Card>
 
       {insights && insights.balance.length ? (
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           {insights.balance.map((b) => (
             <Card key={b.name} className="p-4">
-              <div className="mb-2 text-[15px] font-bold text-ink">{b.name === "push_pull" ? "Push vs pull" : "Quads vs hamstrings"} <span className="font-normal text-muted">· sets, last 4 weeks</span></div>
+              <div className="mb-2 text-[15px] font-bold text-ink">{b.name === "push_pull" ? tr("Push vs pull") : tr("Quads vs hamstrings")} <span className="font-normal text-muted">{tr("sets, last 4 weeks")}</span></div>
               <SplitBar parts={b.name === "push_pull"
-                ? [{ name: "Push", value: b.a, color: VIZ.series1 }, { name: "Pull", value: b.b, color: VIZ.series2 }]
-                : [{ name: "Quads", value: b.a, color: VIZ.series1 }, { name: "Hamstrings", value: b.b, color: VIZ.series2 }]}
+                ? [{ name: tr("Push"), value: b.a, color: VIZ.series1 }, { name: tr("Pull"), value: b.b, color: VIZ.series2 }]
+                : [{ name: tr("Quads"), value: b.a, color: VIZ.series1 }, { name: tr("Hamstrings"), value: b.b, color: VIZ.series2 }]}
               />
               <div className="mt-3"><Note tone={b.tone}>{b.text}</Note></div>
             </Card>
@@ -153,9 +155,9 @@ export function ProgressTab({ memberId, version, onError }: Props) {
 
       {insights && insights.monthly.length ? (
         <>
-          <SectionTitle>Month by month</SectionTitle>
+          <SectionTitle>{tr("Month by month")}</SectionTitle>
           <Card className="overflow-hidden">
-            <Table head={["Month", "Training days", "Sets", "Volume", "New records"]} minWidth={480}>
+            <Table head={[tr("Month"), tr("Training days"), tr("Sets"), tr("Volume"), tr("New records")]} minWidth={480}>
               {[...insights.monthly].reverse().map((m) => (
                 <tr key={m.month} className="border-t border-border" style={{ fontVariantNumeric: "tabular-nums" }}>
                   <td className="p-3 font-semibold">{monthLabel(m.month)}</td>
@@ -174,6 +176,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
 }
 
 function ExerciseCard({ ex, muscleName, bodyWeight }: { ex: ExerciseProgress; muscleName: (m: string) => string; bodyWeight: number }) {
+  const tr = useTr();
   const latest = num(ex.latest_e1rm_kg);
   const recent = ex.weeks.slice(-8).reverse();
   return (
@@ -206,8 +209,8 @@ function ExerciseCard({ ex, muscleName, bodyWeight }: { ex: ExerciseProgress; mu
           }))}
         />
       </div>
-      <TableToggle label={ex.weeks.length > 8 ? `Show the numbers (last 8 of ${ex.weeks.length} weeks)` : "Show the numbers"}>
-        <Table head={["Week", "e1RM", "Top", "Volume", "Change"]} minWidth={0}>
+      <TableToggle label={ex.weeks.length > 8 ? `Show the numbers (last 8 of ${ex.weeks.length} weeks)` : tr("Show the numbers")}>
+        <Table head={[tr("Week"), "e1RM", tr("Top"), tr("Volume"), tr("Change")]} minWidth={0}>
           {recent.map((w) => (
             <tr key={w.week_start} className="border-t border-border" style={{ fontVariantNumeric: "tabular-nums" }}>
               <td className="p-2">{dayLabel(w.week_start)}</td>

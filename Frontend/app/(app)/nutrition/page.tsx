@@ -10,6 +10,7 @@ import { num } from "@/lib/types";
 import { Button, Card, ErrorBox, Field, Input, PageHeader, Select, Table, errorText } from "@/components/ui";
 import { MemberPicker, memberQuery, useMemberChoice } from "@/components/member-picker";
 import { LineChart } from "@/components/line-chart";
+import { useTr } from "@/lib/hindi";
 
 const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -117,6 +118,7 @@ export default function NutritionPage() {
 }
 
 function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: string; day: string; onAdded: () => void; onError: (m: string) => void; foodName: (n: string, hi: string | null) => string }) {
+  const tr = useTr();
   const { t } = useI18n();
   const [q, setQ] = useState("");
   const [foods, setFoods] = useState<Food[]>([]);
@@ -184,13 +186,13 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
               </Button>
             ))}
           </div>
-          <Field label="Extra oil / ghee">
-            <Select value={oil} onChange={(e) => setOil(e.target.value)} aria-label="Extra oil in teaspoons">
-              {OIL_STEPS.map((o) => <option key={o} value={o}>{o === "0" ? "None" : `${o} tsp (+${fmt(num(o) * OIL_KCAL)} kcal)`}</option>)}
+          <Field label={tr("Extra oil / ghee")}>
+            <Select value={oil} onChange={(e) => setOil(e.target.value)} aria-label={tr("Extra oil in teaspoons")}>
+              {OIL_STEPS.map((o) => <option key={o} value={o}>{o === "0" ? tr("None") : `${o} tsp (+${fmt(num(o) * OIL_KCAL)} kcal)`}</option>)}
             </Select>
           </Field>
           <Field label="">
-            <Select value={meal} onChange={(e) => setMeal(e.target.value as Meal)} aria-label="Meal">
+            <Select value={meal} onChange={(e) => setMeal(e.target.value as Meal)} aria-label={tr("Meal")}>
               {MEALS.map((m) => <option key={m} value={m}>{t(`meal.${m}`)}</option>)}
             </Select>
           </Field>
@@ -202,6 +204,7 @@ function AddFood({ memberId, day, onAdded, onError, foodName }: { memberId: stri
 }
 
 function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label: string; onChanged: () => void; onError: (m: string) => void }) {
+  const tr = useTr();
   const { t } = useI18n();
   const [grams, setGrams] = useState(String(num(entry.grams)));
   useEffect(() => setGrams(String(num(entry.grams))), [entry.grams]);
@@ -237,7 +240,7 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
         </div>
       </div>
       <div className="flex items-center gap-1">
-        <Button variant="ghost" className="size-11 px-0" onClick={() => nudge(-step)} aria-label="Less"><Minus size={14} /></Button>
+        <Button variant="ghost" className="size-11 px-0" onClick={() => nudge(-step)} aria-label={tr("Less")}><Minus size={14} /></Button>
         <Input
           type="number"
           className="h-11 w-[76px] text-right"
@@ -252,9 +255,9 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
           }}
         />
         <span className="text-sm text-muted">g</span>
-        <Button variant="ghost" className="size-11 px-0" onClick={() => nudge(step)} aria-label="More"><Plus size={14} /></Button>
+        <Button variant="ghost" className="size-11 px-0" onClick={() => nudge(step)} aria-label={tr("More")}><Plus size={14} /></Button>
       </div>
-      <label className="flex items-center gap-1 text-sm text-muted" title="Extra oil or ghee, in teaspoons">
+      <label className="flex items-center gap-1 text-sm text-muted" title={tr("Extra oil or ghee, in teaspoons")}>
         <Droplet size={14} aria-hidden />
         <Select
           className="h-9 w-20 px-2"
@@ -275,7 +278,7 @@ function EntryRow({ entry, label, onChanged, onError }: { entry: FoodLog; label:
       <div className="ml-auto w-20 text-right font-bold text-ink">{fmt(live)} <span className="text-sm font-medium text-muted">{t("kcal")}</span></div>
       <button
         className="rounded-xl p-2 text-muted hover:bg-red-500/10 hover:text-red-300"
-        aria-label="Delete"
+        aria-label={tr("Delete")}
         onClick={async () => {
           try {
             await del(`/nutrition/logs/${entry.id}`);
@@ -356,6 +359,7 @@ const blankFood = { name: "", name_hi: "", kcal_per_100g: "", protein_per_100g: 
 
 /** Coaches add foods local to their area, correct them, and delete unused ones. The shared catalogue stays read-only. */
 function GymFoods({ onError }: { onError: (m: string) => void }) {
+  const tr = useTr();
   const [open, setOpen] = useState(false);
   const [foods, setFoods] = useState<Food[]>([]);
   const [form, setForm] = useState(blankFood);
@@ -390,22 +394,22 @@ function GymFoods({ onError }: { onError: (m: string) => void }) {
   return (
     <Card className="p-4">
       <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Your gym&apos;s foods <span className="text-sm font-semibold text-ember-text">{open ? "Hide" : "Add or correct local foods"}</span>
+        Your gym&apos;s foods <span className="text-sm font-semibold text-ember-text">{open ? tr("Hide") : "Add or correct local foods"}</span>
       </button>
       {open ? (
         <>
           <form onSubmit={save} className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5 lg:items-end">
-            <Field label="Name"><Input required minLength={2} value={form.name} onChange={set("name")} /></Field>
-            <Field label="Hindi name"><Input value={form.name_hi} onChange={set("name_hi")} /></Field>
+            <Field label={tr("Name")}><Input required minLength={2} value={form.name} onChange={set("name")} /></Field>
+            <Field label={tr("Hindi name")}><Input value={form.name_hi} onChange={set("name_hi")} /></Field>
             <Field label="kcal per 100 g"><Input required type="number" min={0} max={950} step="0.1" value={form.kcal_per_100g} onChange={set("kcal_per_100g")} /></Field>
-            <Field label="Protein g / 100 g"><Input type="number" min={0} max={100} step="0.1" value={form.protein_per_100g} onChange={set("protein_per_100g")} /></Field>
-            <Field label="Carbs g / 100 g"><Input type="number" min={0} max={100} step="0.1" value={form.carbs_per_100g} onChange={set("carbs_per_100g")} /></Field>
-            <Field label="Fat g / 100 g"><Input type="number" min={0} max={100} step="0.1" value={form.fat_per_100g} onChange={set("fat_per_100g")} /></Field>
-            <Field label="Serving"><Input required value={form.serving_name} onChange={set("serving_name")} placeholder="katori, piece, plate" /></Field>
-            <Field label="Grams per serving"><Input required type="number" min={1} max={5000} value={form.serving_grams} onChange={set("serving_grams")} /></Field>
+            <Field label={tr("Protein g / 100 g")}><Input type="number" min={0} max={100} step="0.1" value={form.protein_per_100g} onChange={set("protein_per_100g")} /></Field>
+            <Field label={tr("Carbs g / 100 g")}><Input type="number" min={0} max={100} step="0.1" value={form.carbs_per_100g} onChange={set("carbs_per_100g")} /></Field>
+            <Field label={tr("Fat g / 100 g")}><Input type="number" min={0} max={100} step="0.1" value={form.fat_per_100g} onChange={set("fat_per_100g")} /></Field>
+            <Field label={tr("Serving")}><Input required value={form.serving_name} onChange={set("serving_name")} placeholder="katori, piece, plate" /></Field>
+            <Field label={tr("Grams per serving")}><Input required type="number" min={1} max={5000} value={form.serving_grams} onChange={set("serving_grams")} /></Field>
             <div className="flex gap-2">
-              <Button type="submit">{editing ? "Save changes" : <><Plus size={16} />Add food</>}</Button>
-              {editing ? <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(blankFood); }}>Cancel</Button> : null}
+              <Button type="submit">{editing ? tr("Save changes") : <><Plus size={16} />{tr("Add food")}</>}</Button>
+              {editing ? <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(blankFood); }}>{tr("Cancel")}</Button> : null}
             </div>
           </form>
           <p className="mt-2 text-sm text-muted">Changing a food doesn&apos;t change meals already logged. A food that has been logged can&apos;t be deleted; rename it instead.</p>
@@ -431,7 +435,7 @@ function GymFoods({ onError }: { onError: (m: string) => void }) {
                 </button>
               </li>
             ))}
-            {foods.length === 0 ? <li className="py-2 text-[15px] text-muted">No local foods yet.</li> : null}
+            {foods.length === 0 ? <li className="py-2 text-[15px] text-muted">{tr("No local foods yet.")}</li> : null}
           </ul>
         </>
       ) : null}

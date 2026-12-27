@@ -11,6 +11,7 @@ import { Badge, Button, Card, Field, Input, Notice, Select, Textarea, errorText 
 import { memberQuery } from "@/components/member-picker";
 import { dayLabel, kg, today, useMuscleName } from "@/components/strength/common";
 import { LogWorkout } from "@/components/strength/log-workout";
+import { useTr } from "@/lib/hindi";
 const EXAMPLES = ["bench 60x8x3", "squat 100 5x5", "pullup +10x8", "ohp 40x8,8,6", "bw 72.5"];
 const BODY_NAMES: Record<string, string> = { weight_kg: "Body weight", waist_cm: "Waist", chest_cm: "Chest", arm_cm: "Arm", thigh_cm: "Thigh" };
 
@@ -91,6 +92,7 @@ type SetGroup = { key: string; day: string; exerciseId: string; name: string; mu
 /** The last 14 days, by day; identical sets in a row fold into one line ("3 × 60 kg × 8").
  * Identical means the e1RM too: sets with a different "how many more" answer stay apart. */
 function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet[]; muscleName: (m: string) => string; onChanged: () => void; onError: (m: string) => void }) {
+  const tr = useTr();
   const { t } = useI18n();
   const [editing, setEditing] = useState<string | null>(null);
   const [weight, setWeight] = useState("");
@@ -107,7 +109,7 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
     return out;
   }, [sets]);
 
-  if (sets.length === 0) return <Card><p className="p-4 text-[15px] text-muted">No sets in the last 14 days yet. Type your first workout above.</p></Card>;
+  if (sets.length === 0) return <Card><p className="p-4 text-[15px] text-muted">{tr("No sets in the last 14 days yet. Type your first workout above.")}</p></Card>;
   return (
     <Card className="divide-y divide-border">
       {days.map(([day, groups]) => (
@@ -164,7 +166,7 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
                 <button
                   className="grid size-11 flex-none place-items-center rounded-xl text-muted hover:bg-red-500/10 hover:text-red-300"
                   aria-label={`Delete one ${g.name} set`}
-                  title="Delete one set"
+                  title={tr("Delete one set")}
                   onClick={async () => {
                     try {
                       await del(`/strength/sets/${g.ids[0]}`);
@@ -203,6 +205,7 @@ function summarize(sets: QuickLine["sets"]) {
 }
 
 function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: () => void; onError: (m: string) => void }) {
+  const tr = useTr();
   const [text, setText] = useState("");
   const [day, setDay] = useState(today());
   const [preview, setPreview] = useState<QuickLogResult | null>(null);
@@ -255,7 +258,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
     try {
       const last = await api<{ performed_on: string | null; text: string }>(`/strength/quick-log/last${memberQuery(memberId)}`);
       if (!last.text) {
-        onError("No workout saved yet, so there is nothing to repeat.");
+        onError(tr("No workout saved yet, so there is nothing to repeat."));
         return;
       }
       setText(`# Last workout, ${dayLabel(last.performed_on as string)}. Change any number, then save.\n${last.text}`);
@@ -275,10 +278,10 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
     <Card className="p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Sparkles size={18} className="text-ember-text" aria-hidden />Type your workout</h2>
-          <p className="mt-0.5 text-[15px] text-muted">One exercise per line. It works out the sets, your strength and any new record as you type.</p>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Sparkles size={18} className="text-ember-text" aria-hidden />{tr("Type your workout")}</h2>
+          <p className="mt-0.5 text-[15px] text-muted">{tr("One exercise per line. It works out the sets, your strength and any new record as you type.")}</p>
         </div>
-        <Button variant="ghost" onClick={repeatLast}><Repeat size={15} />Repeat last workout</Button>
+        <Button variant="ghost" onClick={repeatLast}><Repeat size={15} />{tr("Repeat last workout")}</Button>
       </div>
       <Notice message={done} />
       <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_1fr]">
@@ -300,7 +303,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
             spellCheck={false}
             autoCapitalize="none"
             autoCorrect="off"
-            aria-label="Workout, one exercise per line"
+            aria-label={tr("Workout, one exercise per line")}
             placeholder={"bench 60x8x3\nsquat 100 5x5\npullup +10x8,8,6\nbw 72.5"}
             className="min-h-40 font-mono text-[15px] leading-6"
           />
@@ -312,7 +315,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
             ))}
           </div>
           <div className="mt-3 flex flex-wrap items-end gap-2">
-            <Field label="Day" className="w-full sm:w-44">
+            <Field label={tr("Day")} className="w-full sm:w-44">
               <Input type="date" max={today()} value={day} onChange={(e) => setDay(e.target.value)} />
             </Field>
             <Button onClick={save} disabled={!canSave} className="w-full sm:w-auto">
@@ -322,7 +325,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
           </div>
           {preview && preview.errors > 0 ? <p className="mt-2 text-sm text-red-300">Fix the line{preview.errors > 1 ? "s" : ""} marked in red to save. Nothing is saved until every line reads right.</p> : null}
           <details className="mt-3 text-sm text-muted">
-            <summary className="cursor-pointer font-semibold text-soft">How to type it</summary>
+            <summary className="cursor-pointer font-semibold text-soft">{tr("How to type it")}</summary>
             <ul className="mt-2 space-y-1 font-mono">
               <li>bench 60x8 <span className="font-sans">· one set, 60 kg × 8</span></li>
               <li>bench 60x8x3 <span className="font-sans">· 3 sets of 60 × 8</span></li>
@@ -337,7 +340,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
           </details>
         </div>
         <div aria-live="polite" className="min-h-24 rounded-xl border border-dashed border-border p-3">
-          {lines.length === 0 ? <p className="text-[15px] text-muted">Your sets show up here as you type, with what you lifted last time and what to try next.</p> : null}
+          {lines.length === 0 ? <p className="text-[15px] text-muted">{tr("Your sets show up here as you type, with what you lifted last time and what to try next.")}</p> : null}
           <ul className="space-y-2">
             {lines.map((l) => <PreviewLine key={`${l.line_no}${l.text}`} line={l} />)}
           </ul>
@@ -348,6 +351,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
 }
 
 function PreviewLine({ line }: { line: QuickLine }) {
+  const tr = useTr();
   const muscleName = useMuscleName();
   if (line.kind === "date") {
     return <li className="flex items-center gap-2 text-sm font-semibold  text-muted"><CalendarDays size={14} aria-hidden />{dayLabel(line.performed_on)}</li>;
@@ -365,7 +369,7 @@ function PreviewLine({ line }: { line: QuickLine }) {
     return (
       <li className="flex gap-2 text-[15px]">
         <Scale size={16} className="mt-0.5 shrink-0 text-ember-text" aria-hidden />
-        <div><span className="font-semibold text-ink">{BODY_NAMES[key] ?? key}</span> <span className="text-soft">{num(value)} {key === "weight_kg" ? "kg" : "cm"}</span>
+        <div><span className="font-semibold text-ink">{tr(BODY_NAMES[key] ?? key)}</span> <span className="text-soft">{num(value)} {key === "weight_kg" ? "kg" : "cm"}</span>
           <span className="text-muted">, {dayLabel(line.performed_on)}</span>{line.note ? <div className="text-sm text-muted">{line.note}</div> : null}</div>
       </li>
     );
@@ -378,7 +382,7 @@ function PreviewLine({ line }: { line: QuickLine }) {
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="font-semibold text-ink">{line.exercise_name}</span>
           <span className="text-sm text-muted">{muscleName(line.primary_muscle ?? "")}</span>
-          {line.new_pr ? <Badge tone="good"><Trophy size={11} className="mr-1" aria-hidden />New record</Badge> : null}
+          {line.new_pr ? <Badge tone="good"><Trophy size={11} className="mr-1" aria-hidden />{tr("New record")}</Badge> : null}
         </div>
         <div className="text-soft">{summarize(line.sets)} <span className="text-muted">· strength {kg(best)}</span></div>
         {line.note ? <div className="text-sm text-muted">{line.note}</div> : null}
@@ -392,6 +396,7 @@ const blankExercise = { name: "", primary_muscle: "chest", secondary_muscles: []
 
 /** Coaches add exercises their gym uses, with the muscles they help, and edit or delete unused ones. */
 function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: string) => string; onChanged: () => void; onError: (m: string) => void }) {
+  const tr = useTr();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Exercise[]>([]);
   const [form, setForm] = useState(blankExercise);
@@ -424,19 +429,19 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
   return (
     <Card className="p-4">
       <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Your gym&apos;s exercises <span className="text-sm font-semibold text-ember-text">{open ? "Hide" : "Add machines and moves your gym has"}</span>
+        Your gym&apos;s exercises <span className="text-sm font-semibold text-ember-text">{open ? tr("Hide") : tr("Add machines and moves your gym has")}</span>
       </button>
       {open ? (
         <>
           <form onSubmit={save} className="mt-3 space-y-3">
             <div className="grid gap-2 sm:grid-cols-3">
-              <Field label="Name"><Input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-              <Field label="Main muscle">
+              <Field label={tr("Name")}><Input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+              <Field label={tr("Main muscle")}>
                 <Select value={form.primary_muscle} onChange={(e) => setForm({ ...form, primary_muscle: e.target.value, secondary_muscles: form.secondary_muscles.filter((m) => m !== e.target.value) })}>
                   {MUSCLES.map((m) => <option key={m} value={m}>{muscleName(m)}</option>)}
                 </Select>
               </Field>
-              <Field label="Equipment">
+              <Field label={tr("Equipment")}>
                 <Select value={form.equipment} onChange={(e) => setForm({ ...form, equipment: e.target.value })}>{EQUIPMENT.map((q) => <option key={q} value={q}>{q}</option>)}</Select>
               </Field>
             </div>
@@ -452,8 +457,8 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
               </div>
             </fieldset>
             <div className="flex gap-2">
-              <Button type="submit">{editing ? "Save changes" : <><Plus size={16} />Add exercise</>}</Button>
-              {editing ? <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(blankExercise); }}>Cancel</Button> : null}
+              <Button type="submit">{editing ? tr("Save changes") : <><Plus size={16} />{tr("Add exercise")}</>}</Button>
+              {editing ? <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(blankExercise); }}>{tr("Cancel")}</Button> : null}
             </div>
           </form>
           <ul className="mt-3 divide-y divide-border">
