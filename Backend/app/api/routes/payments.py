@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, get_owned, scope_for
 from app.core.database import get_db
+from app.core.saas import has_feature
 from app.repositories.base import BaseRepository
-from app.schemas import InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, UpiLink
+from app.schemas import InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, Receipt, UpiLink
 from app.services.billing import SAC_FITNESS, record_payment, settle, void_payment
-from app.services.messaging import upi_uri
+from app.services.messaging import receipt_text, upi_uri, whatsapp_link
 
 router = APIRouter()
 invoice_router = APIRouter()
@@ -79,6 +80,17 @@ def void(payment_id: str, payload: PaymentVoid, db: Session = Depends(get_db), s
     It stays in the history but no longer counts; what it paid is due again."""
     payment = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
     return void_payment(db, scope.gym_id, payment, payload.reason, payload.refunded, scope.user)
+
+
+@router.get("/{payment_id}/receipt", response_model=Receipt)
+def receipt(payment_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """A short receipt in the gym's language, with a WhatsApp link that has it typed in."""
+    payment = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
+    if payment.status != "ok":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This payment was voided, so it has no receipt")
+    message = receipt_text(payment, scope.gym)
+    allowed = payment.member.whatsapp_consent and has_feature(scope.gym, "whatsapp_reminders")
+    return Receipt(message=message, whatsapp_link=whatsapp_link(payment.member.mobile_number, message) if allowed else None)
 
 
 @router.get("/upi-link", response_model=UpiLink)

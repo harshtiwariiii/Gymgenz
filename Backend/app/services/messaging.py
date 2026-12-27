@@ -43,3 +43,47 @@ RENEWAL_TEMPLATES = {
     "en": "Hi {name}, your {plan} membership at {gym} ends on {date} ({days} day{s} left). Renew at the desk or pay by UPI to keep training.",
     "hi": "नमस्ते {name}, {gym} में आपकी {plan} सदस्यता {date} को समाप्त हो रही है ({days} दिन बाकी)। ट्रेनिंग जारी रखने के लिए डेस्क पर या UPI से रिन्यू करें।",
 }
+
+DUES_TEMPLATES = {
+    "en": "Hi {name}, Rs {due} is still due at {gym} for {what}. You can pay at the desk or by UPI. If you already paid, please tell us.",
+    "hi": "नमस्ते {name}, {gym} में {what} के ₹{due} बाकी हैं। डेस्क पर या UPI से दे सकते हैं। अगर दे चुके हैं तो हमें बता दें।",
+}
+
+MISSING_TEMPLATES = {
+    "en": "Hi {name}, we haven't seen you at {gym} since {date}. Is everything okay? Come in this week and we'll help you start again.",
+    "hi": "नमस्ते {name}, {date} के बाद आप {gym} नहीं आए। सब ठीक है? इस हफ्ते आ जाइए, हम फिर से शुरू कराने में मदद करेंगे।",
+}
+
+RECEIPT_WORDS = {
+    "en": {"title": "Receipt from {gym}", "paid": "{name} paid Rs {paid} on {date} ({method}).", "ref": "Reference: {reference}", "bill": "Bill: {invoice}, {what}",
+           "left": "Still due: Rs {due}", "clear": "Nothing is due on this bill.", "cash": "cash", "upi": "UPI", "card": "card", "bank": "bank transfer"},
+    "hi": {"title": "{gym} की रसीद", "paid": "{name} ने {date} को ₹{paid} दिए ({method})।", "ref": "रेफरेंस: {reference}", "bill": "बिल: {invoice}, {what}",
+           "left": "अभी बाकी: Rs {due}", "clear": "इस बिल पर कुछ बाकी नहीं है।", "cash": "कैश", "upi": "UPI", "card": "कार्ड", "bank": "बैंक ट्रांसफर"},
+}
+
+
+def rupees(amount) -> str:
+    """1499.00 reads as 1,499; paise show only when there are some."""
+    value = Decimal(amount)
+    return f"{value:,.0f}" if value == value.to_integral_value() else f"{value:,.2f}"
+
+
+def receipt_text(payment, gym) -> str:
+    """The receipt for one payment, ready to send on WhatsApp."""
+    words = RECEIPT_WORDS.get(gym.language, RECEIPT_WORDS["en"])
+    invoice = payment.invoice
+    due = Decimal(invoice.due_amount if invoice else payment.due_amount)
+    lines = [
+        words["title"].format(gym=gym.name),
+        words["paid"].format(name=payment.member.name, paid=rupees(payment.paid_amount), date=payment.payment_date.strftime("%d %b %Y"),
+                             method=words.get(payment.payment_method, payment.payment_method)),
+    ]
+    if payment.reference:
+        lines.append(words["ref"].format(reference=payment.reference))
+    if invoice:
+        lines.append(words["bill"].format(invoice=invoice.invoice_number, what=invoice.description or "membership"))
+    if due > 0:
+        lines.append(words["left"].format(due=rupees(due)))
+    elif invoice:
+        lines.append(words["clear"])
+    return "\n".join(lines)

@@ -676,6 +676,13 @@ class PaymentOut(ORMModel):
     voided_at: datetime | None = None
 
 
+class Receipt(BaseModel):
+    """whatsapp_link is empty without the member's consent; the message can still be copied."""
+
+    message: str
+    whatsapp_link: str | None
+
+
 class UpiLink(BaseModel):
     upi_uri: str
     amount: Decimal
