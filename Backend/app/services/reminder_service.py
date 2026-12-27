@@ -73,9 +73,9 @@ class ReminderService:
                 "message": self._text(DUES_TEMPLATES, name=inv.member.name, due=rupees(inv.due_amount), what=inv.description or inv.invoice_number),
             }
 
-    def _missing(self):
+    def missing(self) -> list[tuple[models.Member, date]]:
         """Members with a running plan who used to come. Someone never scanned in is left out:
-        the gym may not use check-in, and then everyone would look missing."""
+        the gym may not use check-in, and then everyone would look missing. With the last visit's day."""
         visit, member = models.AttendanceRecord, models.Member
         last = (
             select(visit.member_id, func.max(visit.check_in_time).label("at"))
@@ -87,10 +87,10 @@ class ReminderService:
             select(member, last.c.at).join(last, last.c.member_id == member.id)
             .where(member.gym_id == self.gym.id, member.status == "active", last.c.at < newest, last.c.at >= oldest)
         ).all()
-        for m, at in rows:
-            if not self._training_now(m.id):
-                continue
-            day = _local_date(at, self.gym.timezone)
+        return [(m, _local_date(at, self.gym.timezone)) for m, at in rows if self._training_now(m.id)]
+
+    def _missing(self):
+        for m, day in self.missing():
             yield {
                 "key": f"missing:{m.id}:{day}", "member": m, "kind": "missing_member", "title": f"No visit since {day.strftime('%d %b')}",
                 "message": self._text(MISSING_TEMPLATES, name=m.name, date=day.strftime("%d %b")),

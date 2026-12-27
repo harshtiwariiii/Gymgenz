@@ -2,7 +2,7 @@ import csv
 import io
 import re
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,7 +11,9 @@ from app import models
 from app.api.deps import STAFF_ROLES, Scope, check_feature, scope_for
 from app.core.database import get_db
 from app.core.timeutils import gym_today
+from app.schemas import MoneyReport
 from app.services.dashboard_service import DashboardService
+from app.services.money_service import MoneyService
 
 router = APIRouter()
 
@@ -41,6 +43,12 @@ def business_overview(db: Session = Depends(get_db), scope: Scope = Depends(scop
     if not recommendations:
         recommendations.append("No renewals, dues or inactive members need action today.")
     return {"summary": summary.model_dump(mode="json"), "recommendations": recommendations}
+
+
+@router.get("/money", response_model=MoneyReport)
+def money_report(months: int = Query(6, ge=1, le=24), db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """Money received per month and by method, people who joined, and which plans sell."""
+    return MoneyService(db).report(scope.gym, months)
 
 
 @router.get("/members.csv")

@@ -305,6 +305,38 @@ class MemberOut(ORMModel, MemberBase):
     erased_at: datetime | None = None
 
 
+# --- Bringing members over from Excel --------------------------------------------
+
+class ImportRequest(BaseModel):
+    """text: a CSV file, or cells copied from Excel. dry_run only checks it."""
+
+    text: str = Field(min_length=1, max_length=500_000)
+    dry_run: bool = True
+    default_plan_id: str | None = None
+    whatsapp_consent: bool = False
+
+
+class ImportRow(BaseModel):
+    line: int
+    name: str
+    mobile_number: str
+    plan: str | None
+    expiry_date: date | None
+    due: Decimal | None
+    status: Literal["ok", "duplicate", "error"]
+    message: str | None
+
+
+class ImportResult(BaseModel):
+    columns: list[str]
+    ignored_columns: list[str]
+    rows: list[ImportRow]
+    ok: int
+    duplicates: int
+    errors: int
+    saved: bool
+
+
 # --- Joining form --------------------------------------------------------------
 
 class JoinPlan(ORMModel):
@@ -487,8 +519,17 @@ class MembershipDetail(MembershipOut):
 # --- Attendance --------------------------------------------------------------
 
 class AttendanceCheckIn(BaseModel):
-    qr_token: str
+    """The scanned card, or the member picked by name when the phone was left at home."""
+
+    qr_token: str | None = Field(default=None, min_length=1, max_length=80)
+    member_id: str | None = None
     source_type: Literal["qr_code", "manual", "kiosk"] = "qr_code"
+
+    @model_validator(mode="after")
+    def one_of(self):
+        if (self.qr_token is None) == (self.member_id is None):
+            raise ValueError("Give qr_token or member_id")
+        return self
 
 
 class AttendanceCheckOut(BaseModel):
@@ -830,6 +871,56 @@ class DashboardSummary(BaseModel):
     dues_outstanding: Decimal
     todays_attendance: int
     inactive_members: int
+
+
+class TodayReason(BaseModel):
+    kind: Literal["ended", "ending", "due", "missing"]
+    on: date | None = None  # ended, ending: the plan's last day; missing: the last visit
+    amount: Decimal | None = None
+
+
+class TodayPerson(BaseModel):
+    member_id: str
+    name: str
+    mobile_number: str
+    photo_id: str | None
+    reasons: list[TodayReason]
+    whatsapp_link: str | None
+
+
+class OnDuty(BaseModel):
+    user_id: str
+    name: str
+    role: str
+    since: datetime
+
+
+class TodayBoard(BaseModel):
+    today: date
+    people: list[TodayPerson]
+    people_total: int
+    join_requests: int
+    payment_claims: int
+    on_duty: list[OnDuty]
+
+
+class MoneyMonth(BaseModel):
+    month: str  # YYYY-MM
+    total: Decimal
+    by_method: dict[str, Decimal]
+    joined: int
+
+
+class PlanShare(BaseModel):
+    plan_id: str
+    name: str
+    active_members: int
+    sold_90_days: int
+
+
+class MoneyReport(BaseModel):
+    months: list[MoneyMonth]
+    plans: list[PlanShare]
 
 
 # --- Member self-service (B12) -------------------------------------------------

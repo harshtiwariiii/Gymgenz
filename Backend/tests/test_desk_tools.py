@@ -1,0 +1,147 @@
+"""Check-in by name, members brought over from Excel, today's list and the money page."""
+
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+
+from app import models
+from app.core.database import SessionLocal
+from app.core.timeutils import gym_today
+
+API = "/api/v1"
+TODAY = gym_today("Asia/Kolkata")
+
+
+@pytest.fixture
+def gym(make_gym):
+    return make_gym()
+
+
+def add(client, gym, name, mobile, **more):
+    r = client.post(f"{API}/members", headers=gym["headers"], json={"name": name, "mobile_number": mobile, "join_date": "2026-01-01", **more})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def bring(client, gym, text, **more):
+    return client.post(f"{API}/members/import", headers=gym["headers"], json={"text": text, **more})
+
+
+def dmy(day):
+    return day.strftime("%d/%m/%Y")
+
+
+def test_check_in_by_name(client, gym, gym_b):
+    m = add(client, gym, "No Phone", "9800000001")
+    r = client.post(f"{API}/attendance/check-in", headers=gym["headers"], json={"member_id": m["id"]})
+    assert r.status_code == 201 and (r.json()["source_type"], r.json()["member_name"]) == ("manual", "No Phone")
+    assert client.post(f"{API}/attendance/check-in", headers=gym["headers"], json={"qr_token": m["qr_token"]}).json()["id"] == r.json()["id"]
+    assert client.post(f"{API}/attendance/check-in", headers=gym_b["headers"], json={"member_id": m["id"]}).status_code == 404
+    assert client.post(f"{API}/attendance/check-in", headers=gym["headers"], json={}).status_code == 422
+
+
+def test_import_checks_first_then_saves_the_good_rows(client, gym):
+    add(client, gym, "Already Here", "+91 98000 00009")
+    end, gone = TODAY + timedelta(days=20), TODAY - timedelta(days=5)
+    sheet = "\n".join([
+        "Full Name\tMobile No.\tE-mail\tPackage\tValid Till\tBalance\tLocker",
+        f"Ravi  Kumar\t+91 98000 00001\travi@example.com\tmonthly\t{dmy(end)}\tRs. 1,500/-\t7",
+        f"Seema\t9800000002.0\t\tAnnual\t{dmy(gone)}\t\t",
+        "Only Name\t9800000003\t\t\t\t\t",
+        "Already Here\t98000 00009\t\t\t\t\t",
+        "Twice In Sheet\t9800000001\t\t\t\t\t",
+        "Short\t98\t\t\t\t\t",
+        "Excel Ate It\t9.8E+09\t\t\t\t\t",
+        f"Odd Plan\t9800000004\t\tGold\t{dmy(end)}\t\t",
+        "Odd Date\t9800000005\t\tMonthly\t31/02/2027\t\t",
+        "",
+    ])
+    r = bring(client, gym, sheet)
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert (b["ok"], b["duplicates"], b["errors"], b["saved"], b["ignored_columns"]) == (3, 2, 4, False, ["Locker"])
+    assert [x["status"] for x in b["rows"]] == ["ok", "ok", "ok", "duplicate", "duplicate", "error", "error", "error", "error"]
+    assert len(client.get(f"{API}/members", headers=gym["headers"]).json()) == 1  # only checked
+    assert bring(client, gym, sheet, dry_run=False).json()["saved"] is True
+    members = {m["name"]: m for m in client.get(f"{API}/members", headers=gym["headers"]).json()}
+    assert set(members) == {"Already Here", "Ravi Kumar", "Seema", "Only Name"}
+    ravi = members["Ravi Kumar"]
+    assert (ravi["mobile_number"], ravi["email"], ravi["whatsapp_consent"]) == ("9800000001", "ravi@example.com", False)
+    rows = client.get(f"{API}/memberships", headers=gym["headers"], params={"member_id": ravi["id"]}).json()
+    assert [(x["plan_name"], x["expiry_date"], x["status"]) for x in rows] == [("Monthly", end.isoformat(), "active")]
+    assert client.get(f"{API}/memberships", headers=gym["headers"], params={"member_id": members["Seema"]["id"]}).json()[0]["status"] == "expired"
+    bills = client.get(f"{API}/invoices", headers=gym["headers"], params={"member_id": ravi["id"]}).json()
+    assert [(x["amount"], x["due_amount"]) for x in bills] == [("1500.00", "1500.00")]
+    again = bring(client, gym, sheet, dry_run=False).json()
+    assert (again["ok"], again["saved"]) == (0, False)  # the same sheet twice adds nobody
+
+
+def test_an_old_balance_gets_no_new_gst(client, gym):
+    client.patch(f"{API}/gyms/me", headers=gym["headers"], json={"gstin": "09ABCDE1234F1Z5", "prices_include_gst": False})
+    bring(client, gym, "name,phone,due\nOld,9800000011,500", dry_run=False)
+    bill = client.get(f"{API}/invoices", headers=gym["headers"]).json()[0]
+    assert (bill["amount"], bill["tax_amount"]) == ("500.00", None)
+
+
+def test_import_default_plan_consent_and_refusals(client, gym, gym_b, auth, make_gym):
+    end = dmy(TODAY + timedelta(days=9))
+    text = f"name;mobile;expiry\nA One;9800000021;{end}"
+    assert bring(client, gym, text).json()["errors"] == 1
+    r = bring(client, gym, text, default_plan_id=gym["plans"]["Quarterly"]["id"], whatsapp_consent=True, dry_run=False)
+    assert r.json()["saved"] is True
+    assert client.get(f"{API}/members", headers=gym["headers"]).json()[0]["whatsapp_consent"] is True
+    assert bring(client, gym, text, default_plan_id=client.get(f"{API}/membership-plans", headers=gym_b["headers"]).json()[0]["id"]).status_code == 404
+    assert bring(client, gym, "9800000031,Someone").status_code == 422
+    assert bring(client, gym, "name,mobile\n" + "\n".join(f"P{i},98{i:08d}" for i in range(1001))).status_code == 422
+    assert client.post(f"{API}/members/import", headers=auth("reception@gymflow.example.com"), json={"text": text}).status_code == 403
+    small = make_gym("free")
+    assert bring(client, small, "name,mobile\n" + "\n".join(f"P{i},98{i:08d}" for i in range(51))).status_code == 402
+
+
+def test_todays_list_has_each_person_once_with_every_reason(client, gym, auth):
+    h = gym["headers"]
+    sheet = "\n".join([
+        "name,mobile,plan,expiry,due",
+        f"Ended,9800000101,Monthly,{dmy(TODAY - timedelta(days=2))},",
+        f"Ending,9800000102,Monthly,{dmy(TODAY + timedelta(days=1))},700",
+        f"Fine,9800000103,Monthly,{dmy(TODAY + timedelta(days=20))},",
+        f"Long gone,9800000104,Monthly,{dmy(TODAY - timedelta(days=60))},",
+        f"Renewed,9800000105,Monthly,{dmy(TODAY + timedelta(days=1))},",
+        "Owes,9800000106,,,300",
+    ])
+    assert bring(client, gym, sheet, dry_run=False, whatsapp_consent=True).json()["ok"] == 6
+    ids = {m["name"]: m["id"] for m in client.get(f"{API}/members", headers=h).json()}
+    client.post(f"{API}/memberships", headers=h, json={"member_id": ids["Renewed"], "plan_id": gym["plans"]["Monthly"]["id"]})
+    with SessionLocal() as db:
+        for inv in db.scalars(select(models.Invoice).where(models.Invoice.gym_id == gym["gym"]["id"], models.Invoice.membership_id.is_(None))):
+            inv.issued_on = TODAY - timedelta(days=5)
+        db.commit()
+    board = client.get(f"{API}/dashboard/today", headers=h).json()
+    assert [(p["name"], [r["kind"] for r in p["reasons"]]) for p in board["people"]] == [("Ended", ["ended"]), ("Ending", ["ending", "due"]), ("Owes", ["due"])]
+    assert board["people"][1]["reasons"][1]["amount"] == "700.00"
+    assert all(p["whatsapp_link"].startswith("https://wa.me/9198") for p in board["people"])
+    assert (board["people_total"], board["join_requests"], board["payment_claims"], board["on_duty"]) == (3, 0, 0, [])
+    assert client.get(f"{API}/dashboard/today", headers=auth("trainer@gymflow.example.com")).status_code == 403
+
+
+def test_money_by_month_method_and_plan(client, gym, auth):
+    h = gym["headers"]
+    m = add(client, gym, "Payer", "9800000201", )
+    client.post(f"{API}/memberships", headers=h, json={"member_id": m["id"], "plan_id": gym["plans"]["Monthly"]["id"]})
+    last_month = TODAY.replace(day=1) - timedelta(days=1)
+
+    def pay(amount, method, day):
+        return client.post(f"{API}/payments", headers=h, json={"member_id": m["id"], "amount": amount, "paid_amount": amount, "payment_date": day.isoformat(), "payment_method": method}).json()
+
+    pay("100.50", "cash", TODAY)
+    pay("200", "upi", TODAY)
+    pay("50", "cash", last_month)
+    wrong = pay("999", "cash", TODAY)
+    client.post(f"{API}/payments/{wrong['id']}/void", headers=h, json={"reason": "mistake"})
+    r = client.get(f"{API}/reports/money", headers=h, params={"months": 3}).json()
+    assert [x["total"] for x in r["months"]] == ["0.00", "50.00", "300.50"]
+    assert r["months"][2]["by_method"] == {"cash": "100.50", "upi": "200.00"}
+    monthly = next(p for p in r["plans"] if p["name"] == "Monthly")
+    assert (monthly["active_members"], monthly["sold_90_days"]) == (1, 1)
+    assert client.get(f"{API}/reports/money", headers=auth("reception@gymflow.example.com")).status_code == 403

@@ -8,8 +8,9 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, scope_for
 from app.core.database import get_db
-from app.schemas import MemberCreate, MemberLoginCreate, MemberLoginUpdate, MemberOut, MemberUpdate
+from app.schemas import ImportRequest, ImportResult, MemberCreate, MemberLoginCreate, MemberLoginUpdate, MemberOut, MemberUpdate
 from app.services import photos
+from app.services.import_service import ImportService
 from app.services.member_service import MemberService
 from app.services.qr import qr_svg
 
@@ -31,6 +32,12 @@ def list_members(
 @router.post("", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
 def create_member(payload: MemberCreate, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
     return MemberService(db).create(scope.gym, payload.model_dump(), scope.user)
+
+
+@router.post("/import", response_model=ImportResult)
+def import_members(payload: ImportRequest, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """Bring members over from Excel or another app. dry_run checks every row and saves nothing."""
+    return ImportService(db).run(scope.gym, payload.model_dump(), scope.user)
 
 
 @router.get("/{member_id}", response_model=MemberOut)

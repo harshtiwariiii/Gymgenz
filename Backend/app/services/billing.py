@@ -72,8 +72,10 @@ def gst_split(gym: models.Gym, price: Decimal) -> dict:
     return {"amount": amount, "gst_rate": rate, "taxable_amount": taxable, "tax_amount": tax, "gstin": gym.gstin}
 
 
-def issue_invoice(db: Session, gym: models.Gym, member_id: str, membership_id: str | None, price: Decimal, issued_on: date, description: str | None = None) -> models.Invoice:
-    parts = gst_split(gym, price)
+def issue_invoice(db: Session, gym: models.Gym, member_id: str, membership_id: str | None, price: Decimal, issued_on: date, description: str | None = None,
+                  old_balance: bool = False) -> models.Invoice:
+    """old_balance: money owed from before GymFlow. Its GST was on the old bill, so none is added here."""
+    parts = gst_split(gym, price) if not old_balance else {"amount": money(price), "gst_rate": None, "taxable_amount": None, "tax_amount": None, "gstin": None}
     invoice = models.Invoice(
         id=new_id(), gym_id=gym.id, member_id=member_id, membership_id=membership_id,
         invoice_number=next_invoice_number(db, gym, issued_on), issued_on=issued_on,

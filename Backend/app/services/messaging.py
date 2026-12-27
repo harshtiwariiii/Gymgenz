@@ -49,6 +49,11 @@ DUES_TEMPLATES = {
     "hi": "नमस्ते {name}, {gym} में {what} के ₹{due} बाकी हैं। डेस्क पर या UPI से दे सकते हैं। अगर दे चुके हैं तो हमें बता दें।",
 }
 
+ENDED_TEMPLATES = {
+    "en": "Hi {name}, your plan at {gym} ended on {date}. Renew at the desk or by UPI and keep your progress going.",
+    "hi": "नमस्ते {name}, {gym} में आपका प्लान {date} को खत्म हो गया। डेस्क पर या UPI से रिन्यू करें और ट्रेनिंग जारी रखें।",
+}
+
 MISSING_TEMPLATES = {
     "en": "Hi {name}, we haven't seen you at {gym} since {date}. Is everything okay? Come in this week and we'll help you start again.",
     "hi": "नमस्ते {name}, {date} के बाद आप {gym} नहीं आए। सब ठीक है? इस हफ्ते आ जाइए, हम फिर से शुरू कराने में मदद करेंगे।",
