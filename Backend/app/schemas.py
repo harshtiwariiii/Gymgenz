@@ -682,6 +682,98 @@ class UpiLink(BaseModel):
     payee: str
 
 
+class BillInvoice(ORMModel):
+    id: str
+    invoice_number: str
+    issued_on: date | None
+    description: str | None
+    amount: Decimal
+    due_amount: Decimal
+
+
+class BillPlan(BaseModel):
+    """amount is what the member pays, with GST added when the gym adds it on top."""
+
+    id: str
+    name: str
+    duration_months: int
+    amount: Decimal
+    starts_on: date
+
+
+class ClaimOut(ORMModel):
+    id: str
+    invoice_id: str | None
+    plan_id: str | None
+    what: str
+    amount: Decimal
+    reference: str
+    paid_on: date
+    status: str
+    reject_reason: str | None
+    created_at: datetime | None
+
+
+class DeskClaim(ClaimOut):
+    member_id: str
+    member_name: str
+    mobile_number: str
+
+
+class MyBilling(BaseModel):
+    """can_pay is false when the gym has no UPI id: the member pays at the desk."""
+
+    can_pay: bool
+    due: Decimal
+    invoices: list[BillInvoice]
+    plans: list[BillPlan]
+    claims: list[ClaimOut]
+
+
+class PayTarget(BaseModel):
+    """What the member wants to pay for. amount: part of an invoice; the server sets it for a plan."""
+
+    invoice_id: str | None = None
+    plan_id: str | None = None
+    amount: Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)] | None = None
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if (self.invoice_id is None) == (self.plan_id is None):
+            raise ValueError("Give invoice_id or plan_id")
+        return self
+
+
+class PayLink(BaseModel):
+    upi_uri: str
+    qr_svg: str
+    amount: Decimal
+    payee: str
+    upi_id: str
+
+
+class ClaimCreate(PayTarget):
+    reference: str = Field(max_length=30)
+
+    @field_validator("reference")
+    @classmethod
+    def twelve_digits(cls, v: str) -> str:
+        digits = "".join(v.split())
+        if not (digits.isascii() and digits.isdigit() and len(digits) == 12):
+            raise ValueError("The UPI reference (UTR) has 12 digits. Your UPI app shows it on the payment.")
+        return digits
+
+
+class ClaimReject(BaseModel):
+    reason: str = Field(min_length=2, max_length=255)
+
+
+class ClaimConfirmed(BaseModel):
+    claim: DeskClaim
+    payment: PaymentOut
+    membership_ends: date | None = None
+
+
 # --- Notifications -----------------------------------------------------------
 
 class NotificationCreate(BaseModel):

@@ -296,6 +296,40 @@ class Payment(Base, TimestampMixin):
     invoice = relationship("Invoice")
 
 
+class PaymentClaim(Base, TimestampMixin):
+    """A member paid the gym by UPI from their app and typed the 12-digit reference. The money
+    is already in the gym's bank; the desk checks it there and confirms, which records the
+    payment (and, for a plan, the membership). It counts for nothing until then."""
+
+    __tablename__ = "payment_claims"
+    __table_args__ = (
+        CheckConstraint("(invoice_id IS NULL) <> (plan_id IS NULL)", name="ck_payment_claims_one_target"),
+        # One live claim per bank reference in a gym; a rejected one can be sent again.
+        Index("ux_payment_claims_reference", "gym_id", "reference", unique=True,
+              sqlite_where=text("status <> 'rejected'"), postgresql_where=text("status <> 'rejected'")),
+        Index("ix_payment_claims_gym_status", "gym_id", "status", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), nullable=False)
+    member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
+    # What it pays for: an open invoice, or a new membership on a plan.
+    invoice_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("invoices.id"))
+    plan_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("membership_plans.id"))
+    # The plan's price when the member paid: a later price change doesn't touch them.
+    plan_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", nullable=False)  # pending | confirmed | rejected
+    reject_reason: Mapped[str | None] = mapped_column(String(255))
+    payment_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("payments.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    member = relationship("Member")
+    invoice = relationship("Invoice")
+    plan = relationship("MembershipPlan")
+
+
 # --- Notifications and audit ----------------------------------------------
 
 class Notification(Base, TimestampMixin):

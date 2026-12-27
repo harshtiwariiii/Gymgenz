@@ -189,6 +189,7 @@ class MemberService:
                                 lambda m: {"plan": m.plan.name}),
             "invoices": rows(M.Invoice, M.Invoice.issued_on, ("invoice_number", "issued_on", "amount", "due_amount", "status")),
             "payments": rows(M.Payment, M.Payment.payment_date, ("payment_date", "amount", "paid_amount", "due_amount", "payment_method", "reference", "status")),
+            "upi_payments_sent": rows(M.PaymentClaim, M.PaymentClaim.created_at, ("paid_on", "amount", "reference", "status", "reject_reason")),
             "attendance": rows(M.AttendanceRecord, M.AttendanceRecord.check_in_time, ("check_in_time", "check_out_time", "duration_minutes")),
             "food_logs": rows(M.FoodLog, M.FoodLog.log_date, ("log_date", "meal", "grams", "extra_oil_tsp", "kcal", "protein_g", "carbs_g", "fat_g"),
                               lambda f: {"food": f.food.name}),
@@ -248,7 +249,7 @@ class MemberService:
         if member.erased_at:
             return member
         now = datetime.now(UTC)
-        for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification):
+        for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification, models.PaymentClaim):
             self.db.execute(delete(model).where(model.gym_id == gym_id, model.member_id == member.id))
         # The owner's notice of her request names her. Older notices have no key; their text is exact.
         N = models.Notification

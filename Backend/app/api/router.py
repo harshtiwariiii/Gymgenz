@@ -13,6 +13,7 @@ from app.api.routes import (
     memberships,
     notifications,
     nutrition,
+    payment_claims,
     payments,
     public,
     reports,
@@ -32,6 +33,8 @@ api_router.include_router(memberships.router, prefix="/membership-plans", tags=[
 api_router.include_router(memberships.membership_router, prefix="/memberships", tags=["memberships"])
 api_router.include_router(attendance.router, prefix="/attendance", tags=["attendance"])
 api_router.include_router(staff_attendance.router, prefix="/staff-attendance", tags=["staff attendance"])
+api_router.include_router(payment_claims.my_router, prefix="/me", tags=["member self-service"])
+api_router.include_router(payment_claims.router, prefix="/payment-claims", tags=["payments"])
 api_router.include_router(payments.router, prefix="/payments", tags=["payments"])
 api_router.include_router(payments.invoice_router, prefix="/invoices", tags=["invoices"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])

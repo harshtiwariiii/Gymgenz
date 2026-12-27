@@ -114,7 +114,9 @@ def commit_payment(db: Session, payment: models.Payment) -> models.Payment:
     return payment
 
 
-def record_payment(db: Session, gym_id: str, member: models.Member, invoice: models.Invoice | None, data: dict, actor: models.User) -> models.Payment:
+def record_payment(db: Session, gym_id: str, member: models.Member, invoice: models.Invoice | None, data: dict, actor: models.User,
+                   claim: models.PaymentClaim | None = None) -> models.Payment:
+    """Adds the payment and commits everything pending with it. claim: the member's UPI payment it confirms."""
     paid = money(data["paid_amount"])
     check_reference(db, gym_id, data.get("reference"))
     if invoice is not None:
@@ -138,6 +140,9 @@ def record_payment(db: Session, gym_id: str, member: models.Member, invoice: mod
         payment_date=data["payment_date"], payment_method=data["payment_method"], reference=data.get("reference"), note=data.get("note"),
     )
     db.add(payment)
+    if claim is not None:
+        db.flush()
+        claim.payment_id = payment.id
     apply_to_invoice(invoice, paid)
     where = f", invoice {invoice.invoice_number}" if invoice else ""
     audit.record(db, gym_id, actor, "payment.create", "payment", payment.id, f"Rs {paid} of {amount} from {member.name}{where}")
