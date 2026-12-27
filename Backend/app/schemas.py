@@ -557,6 +557,53 @@ class MyProfile(BaseModel):
     membership: MembershipDetail | None
 
 
+class MyCheckIn(BaseModel):
+    checked_in_at: datetime | None
+
+
+class HomeVisits(BaseModel):
+    total_days: int
+    week_days: list[date]
+    days_target: int | None
+    streak_weeks: int
+    days_this_month: int
+
+
+class HomeWeight(BaseModel):
+    weight_kg: Decimal | None
+    logged_on: date | None
+    next_on: date
+
+
+class HomeStrengthPoint(BaseModel):
+    week_start: date
+    best_e1rm_kg: Decimal
+
+
+class HomeStrength(BaseModel):
+    exercise_id: str
+    exercise_name: str
+    latest_e1rm_kg: Decimal
+    change_kg: Decimal | None
+    steady: bool
+    points: list[HomeStrengthPoint]
+
+
+class HomeFood(BaseModel):
+    target_kcal: int | None
+    eaten_kcal: Decimal
+
+
+class MyHome(BaseModel):
+    today: date
+    checked_in_at: datetime | None
+    visits: HomeVisits
+    membership_state: Literal["active", "frozen", "not_started", "expired", "none"]
+    weight: HomeWeight
+    strength: HomeStrength | None
+    food: HomeFood
+
+
 # --- Nutrition -----------------------------------------------------------------
 
 class FoodCreate(BaseModel):

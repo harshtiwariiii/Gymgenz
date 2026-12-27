@@ -53,6 +53,23 @@ class MembershipRepository(BaseRepository[models.Membership]):
             .limit(1)
         )
 
+    def on_day(self, gym_id: str, member_id: str, day: date) -> tuple[models.Membership | None, date | None]:
+        """The membership that covers `day`, and the last day paid for without a gap (a
+        renewal made early follows straight on). With none covering it, the next one to
+        start; with none to come either, the latest one."""
+        rows = list(self.db.scalars(select(models.Membership).where(
+            models.Membership.gym_id == gym_id, models.Membership.member_id == member_id, models.Membership.status == "active",
+            models.Membership.expiry_date >= day).order_by(models.Membership.start_date)))
+        if not rows:
+            latest = self.current_for_member(gym_id, member_id)
+            return latest, latest.expiry_date if latest else None
+        current = rows[0]
+        ends = current.expiry_date
+        for m in rows:
+            if m.start_date <= ends + timedelta(days=1):
+                ends = max(ends, m.expiry_date)
+        return current, ends
+
     def expiring_count(self, gym_id: str, today: date, days: int = 7) -> int:
         stmt = select(func.count()).select_from(models.Membership).where(
             models.Membership.gym_id == gym_id,

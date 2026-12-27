@@ -164,6 +164,17 @@ export type Notification = {
   whatsapp_link: string | null;
 };
 
+export type MembershipState = CheckInResult["membership_status"];
+export type HomeStrength = { exercise_id: string; exercise_name: string; latest_e1rm_kg: Dec; change_kg: Dec | null; steady: boolean; points: { week_start: string; best_e1rm_kg: Dec }[] };
+export type MyHome = {
+  today: string;
+  checked_in_at: string | null;
+  visits: { total_days: number; week_days: string[]; days_target: number | null; streak_weeks: number; days_this_month: number };
+  membership_state: MembershipState;
+  weight: { weight_kg: Dec | null; logged_on: string | null; next_on: string };
+  strength: HomeStrength | null;
+  food: { target_kcal: number | null; eaten_kcal: Dec };
+};
 export type MyProfile = { member: Member; gym: GymBrief; membership: Membership | null };
 
 export type Meal = "breakfast" | "lunch" | "dinner" | "snack";

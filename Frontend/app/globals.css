@@ -89,3 +89,20 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
     box-shadow: none !important;
   }
 }
+
+/* Night gym buttons swell a little under the finger and spring back. */
+.touch-grow {
+  touch-action: manipulation;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.touch-grow:active:not(:disabled) {
+  transform: scale(1.05);
+  transition-duration: 0.12s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch-grow,
+  .touch-grow:active:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+}

@@ -6,6 +6,7 @@ import { del, patch, post } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { Exercise } from "@/lib/types";
 import { EQUIPMENT, MUSCLES } from "@/lib/strength";
+import { useDialog } from "@/lib/use-dialog";
 import { errorText } from "@/components/ui";
 import { memberQuery } from "@/components/member-picker";
 import { useEquipmentName, useMuscleName } from "@/components/strength/common";
@@ -23,8 +24,6 @@ type Props = {
   onDeleted: (exerciseId: string) => void;
   onClose: () => void;
 };
-
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 /**
  * "Change": pick an exercise, or add one. A member's (or front desk's) new exercise is
@@ -46,44 +45,8 @@ export function ExerciseSheet({ exercises, currentId, coach, memberId, onPick, o
   const [busy, setBusy] = useState<"" | "add" | "save" | "delete">("");
   const [error, setError] = useState("");
   const dialog = useRef<HTMLElement>(null);
-  const close = useRef(onClose);
 
-  useEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close.current();
-        return;
-      }
-      const box = dialog.current;
-      if (event.key !== "Tab" || !box) return;
-      const items = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const inside = box.contains(document.activeElement);
-      if (event.shiftKey && (document.activeElement === first || !inside)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !inside)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
-      opener?.focus();
-    };
-  }, []);
+  useDialog(dialog, onClose);
 
   useEffect(() => {
     dialog.current?.querySelector<HTMLElement>("input")?.focus();
@@ -258,7 +221,7 @@ export function ExerciseSheet({ exercises, currentId, coach, memberId, onPick, o
               type="submit"
               aria-busy={busy === "add" || busy === "save"}
               disabled={name.trim().length < 2}
-              className="min-h-[60px] flex-none !rounded-[30px] bg-ember px-4 text-xl font-extrabold text-ember-ink disabled:opacity-60"
+              className="min-h-[60px] flex-none !rounded-[30px] touch-grow bg-main px-4 text-xl font-extrabold text-main-ink disabled:opacity-60"
             >
               {busy === "add" || busy === "save" ? t("log.saving") : mode === "edit" ? t("log.saveExercise") : t("log.addStart")}
             </button>

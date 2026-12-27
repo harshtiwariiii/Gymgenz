@@ -4,20 +4,20 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { Pencil } from "lucide-react";
 import { api, del, patch, post, put } from "@/lib/api";
 import { anek } from "@/lib/fonts";
-import { useI18n } from "@/lib/i18n";
+import { fill, useI18n } from "@/lib/i18n";
 import type { Exercise, ExerciseLastTime, PersonalRecord, WorkoutSet } from "@/lib/types";
 import { num } from "@/lib/types";
+import { createSpring, type Spring } from "@/lib/spring";
 import { clampReps, clampWeight, estimate1rm, MAX_REPS, MAX_WEIGHT_KG, oneDecimal, plainKg, platesPerSide, weightStep } from "@/lib/strength";
 import { errorText } from "@/components/ui";
 import { memberQuery } from "@/components/member-picker";
 import { today, useEquipmentName } from "@/components/strength/common";
 import { BarPicture } from "@/components/strength/bar-picture";
 import { ExerciseSheet } from "@/components/strength/exercise-sheet";
+import { WeightRuler } from "@/components/strength/weight-ruler";
 
 const REST_SECONDS = 90;
 const START_WEIGHT: Record<string, number> = { barbell: 20, dumbbell: 10, kettlebell: 12, machine: 20, cable: 20 };
-/** "Save set {n}" with n filled in. */
-const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (all, key: string) => (key in values ? String(values[key]) : all));
 
 type Props = {
   /** "" = the signed-in member's own record; coaches always name the member. */
@@ -69,6 +69,8 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
   const repsButton = useRef<HTMLButtonElement>(null);
   const mainButton = useRef<HTMLButtonElement>(null);
   const nextSetButton = useRef<HTMLButtonElement>(null);
+  const weightText = useRef<HTMLSpanElement>(null);
+  const pop = useRef<Spring | null>(null);
 
   const exercise = exercises?.find((e) => e.id === exerciseId);
   const member = memberId ? { member_id: memberId } : {};
@@ -209,6 +211,20 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
     document.fonts?.ready.then(fit);
     return () => watch.disconnect();
   }, [exerciseName]);
+
+  // The big number swells a little each time the weight changes.
+  useEffect(() => {
+    pop.current = createSpring(1, (size) => {
+      if (weightText.current) weightText.current.style.transform = size === 1 ? "" : `scale(${size})`;
+    }, 420, 22);
+    return () => pop.current?.stop();
+  }, []);
+  const poppedFor = useRef(weight);
+  useEffect(() => {
+    if (poppedFor.current === weight) return;
+    poppedFor.current = weight;
+    pop.current?.go(1, 1.6);
+  }, [weight]);
 
   // "Set done" and the rest bar replace each other; keyboard focus moves along instead of
   // dropping to the page.
@@ -390,7 +406,7 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
           onClick={() => setSheetOpen(true)}
           aria-haspopup="dialog"
           disabled={!exercises || busy === "save"}
-          className="h-11 flex-none !rounded-[22px] bg-white/[.13] px-4 text-[15px] font-semibold disabled:opacity-60"
+          className="touch-grow h-11 flex-none !rounded-[22px] bg-white/[.13] px-4 text-[15px] font-semibold disabled:opacity-60"
         >
           {t("log.change")}
         </button>
@@ -409,7 +425,7 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
       </div>
       <p className="sr-only" aria-live="polite">{isRecord ? stampText : ""}</p>
 
-      <div className="relative z-[4] -mt-4">
+      <div className="relative z-[4] -mt-8">
         <p className="min-h-5 text-center text-[15px] leading-5 text-soft">{plateText()}</p>
 
         <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
@@ -429,8 +445,10 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
                 className="h-[78px] w-full whitespace-nowrap font-extrabold leading-[80px] tabular-nums"
                 style={{ fontSize: weightFont, letterSpacing: "-2px" }}
               >
-                {weightLabel}
-                <span className="text-[22px] font-semibold tracking-normal"> kg</span>
+                <span ref={weightText} className="inline-block">
+                  {weightLabel}
+                  <span className="text-[22px] font-semibold tracking-normal"> kg</span>
+                </span>
               </button>
             )}
           </div>
@@ -439,7 +457,9 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
           </RoundButton>
         </div>
 
-        <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+        <WeightRuler value={weight} step={step} disabled={!exercise} onChange={setWeight} />
+
+        <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
           <RoundButton label={t("log.repLess")} disabled={!exercise || reps <= 1} onClick={() => setReps((r) => clampReps(r - 1))}>
             −1
           </RoundButton>
@@ -465,7 +485,7 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
           </RoundButton>
         </div>
 
-        <div className="mt-[14px]">
+        <div className="mt-2.5">
           {resting ? (
             <div className="relative flex h-[60px] items-center justify-between gap-2 overflow-hidden rounded-[30px] bg-key pl-[22px] pr-2">
               <div aria-hidden className="absolute inset-y-0 left-0 bg-ember/[.32]" style={{ width: `${(restLeft / REST_SECONDS) * 100}%` }} />
@@ -484,7 +504,7 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
               onClick={saveSet}
               aria-busy={busy === "save"}
               disabled={!exercise || needsBody}
-              className="min-h-[60px] w-full !rounded-[30px] bg-ember px-4 text-xl font-extrabold text-ember-ink disabled:opacity-60"
+              className="min-h-[60px] touch-grow w-full !rounded-[30px] bg-main px-4 text-xl font-extrabold text-main-ink disabled:opacity-60"
             >
               {busy === "save" ? t("log.saving") : editing ? fill(t("log.saveSet"), { n: editingIndex + 1 }) : t("log.setDone")}
             </button>
@@ -530,7 +550,7 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
                         aria-pressed={lastSet.reps_left === value}
                         aria-label={value === 3 ? t("log.threePlus") : fill(t("log.moreReps"), { n: value })}
                         onClick={() => answerRepsLeft(value)}
-                        className={`h-11 w-12 !rounded-[22px] p-0 text-[17px] font-bold ${lastSet.reps_left === value ? "bg-white text-ember-ink" : "bg-key text-white"}`}
+                        className={`touch-grow h-11 w-12 !rounded-[22px] p-0 text-[17px] font-bold ${lastSet.reps_left === value ? "bg-white text-ember-ink" : "bg-key text-white"}`}
                       >
                         {value === 3 ? "3+" : value}
                       </button>
@@ -653,7 +673,7 @@ function RoundButton({ label, disabled, onClick, children }: { label: string; di
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="size-14 flex-none !rounded-full bg-key p-0 text-[19px] font-bold text-white disabled:opacity-40 min-[380px]:size-16"
+      className="touch-grow size-14 flex-none !rounded-full bg-key p-0 text-[19px] font-bold text-white disabled:opacity-40 min-[380px]:size-16"
     >
       {children}
     </button>

@@ -54,7 +54,7 @@ export default function StrengthPage() {
     <section>
       <PageHeader
         title={t("strength.title")}
-        sub={t("strength.sub")}
+        sub={tab === "log" ? undefined : t("strength.sub")} // on a phone, "Set done" must fit above the bottom bar
         action={staff ? <MemberPicker members={members} value={memberId} onChange={setMemberId} selfId={selfId} /> : null}
       />
       <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-border bg-canvas/90 px-4 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-1.5">
