@@ -103,12 +103,19 @@ export default function MePage() {
   }, [waiting, nextPlate, reloadHome]);
 
   // The picture's address is released when a new code replaces it and when leaving.
+  // Only the newest request counts: a slow answer to an older one is a code that no longer works.
+  const latestQr = useRef(0);
   const loadQr = useCallback(async () => {
+    const mine = ++latestQr.current;
     setQrError("");
     try {
-      setQr(await apiBlobUrl("/me/qr.svg"));
+      const url = await apiBlobUrl("/me/qr.svg");
+      if (mine === latestQr.current) setQr(url);
+      else URL.revokeObjectURL(url);
+      return true;
     } catch (e) {
-      setQrError(errorText(e));
+      if (mine === latestQr.current) setQrError(errorText(e));
+      return false;
     }
   }, []);
   useEffect(() => {
@@ -121,7 +128,7 @@ export default function MePage() {
   async function newCode() {
     await post("/me/qr/rotate", {});
     setQr(""); // the old code no longer works
-    await loadQr();
+    return loadQr();
   }
 
   async function markRead(note: MyNotification) {

@@ -13,7 +13,8 @@ export function CheckInSheet({ qr, qrError, name, plan, warning, onNewCode, onRe
   plan: string;
   /** The plan isn't active: said here too, before the desk does. */
   warning: string;
-  onNewCode: () => Promise<void>;
+  /** false: the new code is made, but its picture didn't load (`qrError` says why). */
+  onNewCode: () => Promise<boolean>;
   onRetry: () => void;
   onClose: () => void;
 }) {
@@ -31,8 +32,7 @@ export function CheckInSheet({ qr, qrError, name, plan, warning, onNewCode, onRe
     setBusy(true);
     setNote("");
     try {
-      await onNewCode();
-      setNote(t("home.newCodeDone"));
+      if (await onNewCode()) setNote(t("home.newCodeDone"));
     } catch (e) {
       setNote(errorText(e));
     } finally {
