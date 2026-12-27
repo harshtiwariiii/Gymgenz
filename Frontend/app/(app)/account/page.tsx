@@ -336,9 +336,9 @@ function TargetsCard({ account, run }: { account: Account; run: Run }) {
         </div>
       </div>
       {s.missing.length ? (
-        <p className="mt-3 text-[15px] text-soft">Add {s.missing.map((m) => MISSING[m]).join(", ").replace(/, ([^,]*)$/, " and $1")} to see {s.kcal ? "more" : "your calories"}.</p>
+        <p className="mt-3 text-[15px] text-soft">{tr("To see your calories and protein, add: {list}.", { list: s.missing.map((m) => tr(MISSING[m])).join(", ") })}</p>
       ) : null}
-      {s.basis ? <p className="mt-3 text-sm text-muted">{s.basis} {goal ? `Your goal: ${goal} (change it on Strength → Body).` : "Set a weight goal on Strength → Body to adjust it."} Check the weekly weight trend and adjust by 100 to 200 kcal if it moves too fast or too slow.</p> : null}
+      {s.basis ? <p className="mt-3 text-sm text-muted">{tr(s.basis)} {goal ? tr("Your goal: {goal} (change it on Strength → Body).", { goal: tr(goal) }) : tr("Set a weight goal on Strength → Body to adjust it.")} {tr("Check the weekly weight trend and adjust by 100 to 200 kcal if it moves too fast or too slow.")}</p> : null}
       {kcal ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant={member.daily_kcal_target === kcal ? "ghost" : "primary"} disabled={member.daily_kcal_target === kcal}

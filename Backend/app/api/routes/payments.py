@@ -133,7 +133,9 @@ def list_invoices(
         filters.append(models.Invoice.member_id == member_id)
     if unpaid:
         filters += [models.Invoice.due_amount > 0, models.Invoice.status.in_(("pending", "partial"))]
-    rows = BaseRepository(db, models.Invoice).list(scope.gym_id, limit, offset, order_by=models.Invoice.created_at.desc(), filters=filters)
+    rows = BaseRepository(db, models.Invoice).list(
+        scope.gym_id, limit, offset, order_by=models.Invoice.created_at.desc(), filters=filters, options=(joinedload(models.Invoice.member),)
+    )
     return [invoice_out(inv) for inv in rows]
 
 

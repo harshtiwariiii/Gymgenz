@@ -3,11 +3,11 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app import models
-from app.core.database import SessionLocal
-from app.core.timeutils import gym_today
+from app.core.database import SessionLocal, engine
+from app.core.timeutils import gym_today, utcnow
 
 API = "/api/v1"
 TODAY = gym_today("Asia/Kolkata")
@@ -188,3 +188,38 @@ def test_import_names_a_due_that_is_not_an_amount(client, gym, due):
     r = bring(client, gym, f"Name,Mobile,Due\nRavi,9876543210,{due}")
     assert r.status_code == 200, r.text
     assert r.json()["errors"] == 1 and "due" in r.json()["rows"][0]["message"]
+
+
+def test_lists_do_not_ask_the_database_once_per_person(client, gym):
+    """A big gym must not be slower than a small one by a query for each row."""
+    h = gym["headers"]
+    pages = ("/dashboard/today", "/notifications", "/invoices", "/payments", "/memberships")
+    asked = []
+
+    def count(*_):
+        asked.append(1)
+
+    def queries(path):
+        asked.clear()
+        assert client.get(f"{API}{path}", headers=h).status_code == 200
+        return len(asked)
+
+    def grow(start, n):
+        rows = "\n".join(f"P{i},98000{i:05d},Monthly,{dmy(TODAY + timedelta(days=20))},100" for i in range(start, start + n))
+        assert bring(client, gym, "name,mobile,plan,expiry,due\n" + rows, dry_run=False).json()["ok"] == n
+        with SessionLocal() as db:  # everybody came once, then stopped, and owes for long
+            for m in db.scalars(select(models.Member).where(models.Member.gym_id == gym["gym"]["id"], models.Member.name.in_([f"P{i}" for i in range(start, start + n)]))):
+                at = utcnow() - timedelta(days=20)
+                db.add(models.AttendanceRecord(gym_id=m.gym_id, member_id=m.id, check_in_time=at, check_out_time=at, source_type="qr_code"))
+                db.add(models.Notification(gym_id=m.gym_id, member_id=m.id, channel="in_app", notification_type="x", title="x", message="x", status="pending"))
+            db.commit()
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        grow(0, 2)
+        few = [queries(p) for p in pages]
+        grow(2, 10)
+        assert client.get(f"{API}/dashboard/today", headers=h).json()["people_total"] == 12
+        assert [queries(p) for p in pages] == few
+    finally:
+        event.remove(engine, "before_cursor_execute", count)

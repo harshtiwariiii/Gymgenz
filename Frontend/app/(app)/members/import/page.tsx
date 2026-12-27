@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Download } from "lucide-react";
 import { api, post } from "@/lib/api";
 import { shortDay } from "@/lib/home";
+import { said } from "@/lib/api-hindi";
 import { useI18n, useWords } from "@/lib/i18n";
 import type { ImportResult, Plan } from "@/lib/types";
 import { inr } from "@/lib/types";
@@ -111,7 +112,7 @@ export default function ImportPage() {
               <tr key={r.line} className="border-t border-border align-top">
                 <td className="p-3 tabular-nums text-muted">{r.line}</td><td className="p-3 font-semibold">{r.name}</td><td className="p-3 tabular-nums">{r.mobile_number}</td>
                 <td className="p-3">{r.plan}</td><td className="p-3">{r.expiry_date ? `${shortDay(r.expiry_date, lang)} ${r.expiry_date.slice(0, 4)}` : ""}</td><td className="p-3 tabular-nums">{r.due ? inr(r.due) : ""}</td>
-                <td className="p-3"><Badge tone={r.status === "ok" ? "good" : r.status === "error" ? "bad" : "neutral"}>{r.status === "ok" ? (result.saved ? w("stAdded") : w("stOk")) : r.status === "error" ? w("stBad") : w("stDup")}</Badge>{r.message ? <div className="mt-1 max-w-xs text-sm leading-[18px] text-soft">{r.message}</div> : null}</td>
+                <td className="p-3"><Badge tone={r.status === "ok" ? "good" : r.status === "error" ? "bad" : "neutral"}>{r.status === "ok" ? (result.saved ? w("stAdded") : w("stOk")) : r.status === "error" ? w("stBad") : w("stDup")}</Badge>{r.message ? <div className="mt-1 max-w-xs text-sm leading-[18px] text-soft">{said(r.message, lang)}</div> : null}</td>
               </tr>
             ))}
           </Table>

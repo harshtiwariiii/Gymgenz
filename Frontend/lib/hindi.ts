@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback } from "react";
+import { apiHindi } from "@/lib/api-hindi";
 import { fill, useI18n } from "@/lib/i18n";
 
 /** Hindi for the long training and account screens, looked up by the English text itself.
  * Text without an entry stays in English. New screens use useWords, which a missing
- * translation breaks at build time. */
+ * translation breaks at build time. Sentences the API writes are in api-hindi.ts. */
 const HINDI: Record<string, string> = {
   "Photo saved.": "फ़ोटो सेव हो गई।",
   "Uploading": "अपलोड हो रही है",
@@ -257,12 +258,89 @@ const HINDI: Record<string, string> = {
   "6 months": "6 महीने",
   "1 year": "1 साल",
   "All": "सब",
+  "To see your calories and protein, add: {list}.": "कैलोरी और प्रोटीन देखने के लिए यह जोड़ें: {list}।",
+  "a weigh-in (Strength → Body)": "अपना वज़न (ताकत → शरीर)",
+  "your height": "अपनी लंबाई",
+  "your birth year": "जन्म का साल",
+  "Your goal: {goal} (change it on Strength → Body).": "आपका लक्ष्य: {goal} (ताकत → शरीर में बदलें)।",
+  "Set a weight goal on Strength → Body to adjust it.": "इसे बदलने के लिए ताकत → शरीर में वज़न का लक्ष्य चुनें।",
+  "Check the weekly weight trend and adjust by 100 to 200 kcal if it moves too fast or too slow.": "हर हफ़्ते वज़न का ट्रेंड देखें। बहुत तेज़ या बहुत धीरे बदले तो 100 से 200 kcal घटाएँ या बढ़ाएँ।",
+  "gain weight": "वज़न बढ़ाना",
+  "lose weight": "वज़न घटाना",
+  "keep your weight": "वज़न बनाए रखना",
+  "· one set, 60 kg × 8": "· एक सेट, 60 kg × 8",
+  "· 3 sets of 60 × 8": "· 60 × 8 के 3 सेट",
+  "· 3 sets at 60: 8, 8, 7 reps": "· 60 पर 3 सेट: 8, 8, 7 रेप",
+  "· 5 sets of 5 at 100 kg": "· 100 kg पर 5 रेप के 5 सेट",
+  "· bodyweight; “+” adds kg on a belt": "· शरीर का वज़न; “+” यानी बेल्ट पर kg",
+  "· pounds become kg": "· पाउंड अपने आप kg बन जाते हैं",
+  "· body weight and tape (cm, or “in”)": "· शरीर का वज़न और नाप (cm, या “in”)",
+  "· lines below are for that day": "· नीचे की लाइनें उस दिन की होंगी",
+  "Fix the lines marked in red to save. Nothing is saved until every line reads right.": "लाल निशान वाली लाइनें ठीक करें। जब तक हर लाइन सही न हो, कुछ सेव नहीं होता।",
+  "Short names work: bp, ohp, dl, rdl, pulldown, curl, pushdown, calf. Ctrl + Enter saves.": "छोटे नाम चलते हैं: bp, ohp, dl, rdl, pulldown, curl, pushdown, calf। Ctrl + Enter से सेव होता है।",
+  "Last {sets}": "पिछली बार {sets}",
+  "try {sets}": "अब {sets} करें",
+  "Helper muscles (count at half weight, up to 4)": "मदद करने वाली मसल (आधी गिनी जाती हैं, 4 तक)",
+  "No gym exercises yet. The shared list has 28.": "जिम की अपनी एक्सरसाइज़ अभी नहीं है। सबकी लिस्ट में 28 हैं।",
+  "1 set": "1 सेट",
+  "{n} sets": "{n} सेट",
+  "body entry": "शरीर का नाप",
+  "Saved: {what}.": "सेव हुआ: {what}।",
+  "New record: {names}!": "नया रिकॉर्ड: {names}!",
+  "From the week of {day}": "{day} के हफ़्ते से",
+  "Sets basis": "सेट कैसे गिनें",
+  "Main exercises: {n}": "मुख्य एक्सरसाइज़: {n}",
+  "helping: {n}": "मदद वाली: {n}",
+  "last week: {kg}, {n} sets": "पिछले हफ़्ते: {kg}, {n} सेट",
+  "steady": "स्थिर",
+  "towards your goal": "लक्ष्य की तरफ़",
+  "away from your goal": "लक्ष्य से दूर",
+  "up": "ऊपर",
+  "down": "नीचे",
+  "Log your food to see protein per kg of body weight. 1.6 to 2.2 g per kg helps muscle grow.": "शरीर के हर किलो पर कितना प्रोटीन है, यह देखने के लिए खाना लिखें। हर किलो पर 1.6 से 2.2 g मसल बढ़ाने में मदद करता है।",
+  "Open food": "खाना खोलें",
+  "Showing the latest 30 of {n} entries in this range.": "इस समय की {n} में से नई 30 दिख रही हैं।",
+  "Rest": "आराम",
+  "More sets": "ज़्यादा सेट",
+  "Rest day": "आराम का दिन",
+  "Target": "लक्ष्य",
+  "Low": "कम",
+  "In range": "सही",
+  "High": "ज़्यादा",
+  "Changing a food doesn't change meals already logged. A food that has been logged can't be deleted; rename it instead.": "खाने का नाम या पोषण बदलने से पहले लिखा खाना नहीं बदलता। जो खाना लिखा जा चुका है, वह हटता नहीं; उसका नाम बदलें।",
+  "Pilot gym: everything included, free": "पायलट जिम: सब कुछ शामिल, मुफ़्त",
+  "No limits": "कोई सीमा नहीं",
+  "{members} members, {staff} staff logins.": "{members} सदस्य, {staff} स्टाफ लॉगिन।",
+  "Thank you for testing GymFlow with us; tell us anything that should work better.": "GymFlow आज़माने के लिए शुक्रिया। जो बेहतर होना चाहिए, हमें बताएँ।",
+  "Members": "सदस्य",
+  "QR attendance": "QR हाज़िरी",
+  "Payments": "पेमेंट",
+  "Calorie tracker": "कैलोरी",
+  "Strength tracker": "ताकत",
+  "UPI payment links": "UPI पेमेंट लिंक",
+  "CSV export": "CSV डाउनलोड",
+  "Novice": "सीख रहे हैं",
+  "Elite": "बेहतरीन",
+  "{level} at {kg}": "{kg} पर {level}",
+  "1 session": "1 सेशन",
+  "{n} sessions": "{n} सेशन",
+  "Best = estimated one-rep max from any set. × body wt = that best divided by body weight on the day. Next time: one more rep until about 12, then the smallest jump in weight. Level (bench, squat, deadlift, overhead press): rough gym standards for sex and body weight; the weight shown is the best (e1RM) that reaches the next one.": "सबसे अच्छा = किसी सेट से निकाला 1 रेप का अंदाज़न सबसे ज़्यादा वज़न। × शरीर का वज़न = उसे उस दिन के शरीर के वज़न से भाग दिया। अगली बार: करीब 12 रेप तक एक रेप बढ़ाएँ, फिर वज़न थोड़ा बढ़ाएँ। लेवल (बेंच, स्क्वाट, डेडलिफ्ट, ओवरहेड प्रेस): महिला/पुरुष और शरीर के वज़न के हिसाब से जिम के मोटे मानक; दिखाया गया वज़न वह है जिससे अगला लेवल मिलेगा।",
+  "gaining": "वज़न बढ़ा रहे हैं",
+  "losing": "वज़न घटा रहे हैं",
+  "keeping weight": "वज़न बनाए रख रहे हैं",
+  "a week, average of your exercises": "हर हफ़्ते, सब एक्सरसाइज़ का औसत",
+  "hard sets a week": "मेहनत वाले सेट हर हफ़्ते",
+  "vs previous week:": "उससे पिछले हफ़्ते के मुकाबले:",
+  "kg / wk": "kg / हफ़्ता",
+  "/ wk": "/ हफ़्ता",
+  "7-day average": "7 दिन का औसत",
+  "{g} g a day on average, from {n} of the last 7 days": "रोज़ औसतन {g} g, पिछले 7 में से {n} दिन का",
 };
 
 export function useTr() {
   const { lang } = useI18n();
   return useCallback((text: string, values?: Record<string, string | number>) => {
-    const said = lang === "hi" ? HINDI[text] ?? text : text;
+    const said = lang === "hi" ? HINDI[text] ?? apiHindi(text) : text;
     return values ? fill(said, values) : said;
   }, [lang]);
 }

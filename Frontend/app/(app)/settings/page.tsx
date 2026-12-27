@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Sparkles, UserPlus } from "lucide-react";
 import { api, patch, post } from "@/lib/api";
 import { clock, dayOf } from "@/lib/home";
+import { useTr } from "@/lib/hindi";
 import { useI18n, useWords } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { AuditEntry, Gym, StaffUser, Subscription, Tier } from "@/lib/types";
@@ -176,17 +177,18 @@ export default function SettingsPage() {
 
 /** During the pilot: no plans or prices, just what is included and how big the gym is. */
 function PilotPlan({ sub }: { sub: Subscription }) {
+  const tr = useTr();
   return (
     <Card className="mt-6 overflow-hidden border-ember/30">
       <div className="flex flex-wrap items-center gap-3 border-b border-border bg-ember/[0.06] px-4 py-3">
         <Sparkles size={18} className="text-ember-text" aria-hidden />
-        <div className="font-bold text-ink">Pilot gym: everything included, free</div>
-        <Badge tone="good">No limits</Badge>
+        <div className="font-bold text-ink">{tr("Pilot gym: everything included, free")}</div>
+        <Badge tone="good">{tr("No limits")}</Badge>
       </div>
       <div className="p-4">
-        <div className="text-[15px] text-muted">{sub.member_count} members, {sub.staff_count} staff logins. Thank you for testing GymFlow with us; tell us anything that should work better.</div>
+        <div className="text-[15px] text-muted">{tr("{members} members, {staff} staff logins.", { members: sub.member_count, staff: sub.staff_count })} {tr("Thank you for testing GymFlow with us; tell us anything that should work better.")}</div>
         <ul className="mt-3 grid gap-1.5 text-[15px] text-soft sm:grid-cols-2 lg:grid-cols-4">
-          {sub.features.map((f) => <li key={f} className="flex items-center gap-2"><Check size={15} className="text-ember-text" aria-hidden />{FEATURE_LABELS[f] ?? f}</li>)}
+          {sub.features.map((f) => <li key={f} className="flex items-center gap-2"><Check size={15} className="text-ember-text" aria-hidden />{tr(FEATURE_LABELS[f] ?? f)}</li>)}
         </ul>
       </div>
     </Card>

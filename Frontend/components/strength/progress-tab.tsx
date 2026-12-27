@@ -63,7 +63,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
         <Select className="w-44" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} aria-label={tr("Time range")}>
           {RANGES.map((r) => <option key={r.weeks} value={r.weeks}>{tr(r.label)}</option>)}
         </Select>
-        {progress ? <span className="text-sm text-muted">From the week of {dayLabel(progress.from_week)}</span> : null}
+        {progress ? <span className="text-sm text-muted">{tr("From the week of {day}", { day: dayLabel(progress.from_week) })}</span> : null}
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -76,14 +76,14 @@ export function ProgressTab({ memberId, version, onError }: Props) {
         <StatTile
           label={tr("Strength gain")}
           value={avgGain === null ? "—" : signed(avgGain, "%", 1)}
-          sub="a week, average of your exercises"
+          sub={tr("a week, average of your exercises")}
           delta={avgGain === null ? null : { text: avgGain > 0 ? tr("getting stronger") : avgGain < 0 ? tr("slipping") : tr("holding"), tone: avgGain > 0 ? "good" : avgGain < 0 ? "bad" : "neutral", dir: avgGain > 0 ? "up" : avgGain < 0 ? "down" : "flat" }}
         />
       </div>
 
       <SectionTitle
         action={
-          <div className="flex rounded-xl border border-border p-0.5 text-sm font-semibold" role="group" aria-label="Sets basis">
+          <div className="flex rounded-xl border border-border p-0.5 text-sm font-semibold" role="group" aria-label={tr("Sets basis")}>
             {(["avg", "week"] as const).map((b) => (
               <button key={b} onClick={() => setBasis(b)} aria-pressed={basis === b} className={`rounded-xl px-2.5 py-1 ${basis === b ? "bg-white/10 text-ink" : "text-muted hover:text-ink"}`}>
                 {b === "avg" ? tr("4-week average") : tr("This week")}
@@ -97,7 +97,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
       <Card className="p-4">
         {insights && insights.muscle_sets.length ? (
           <MeterList
-            unit="hard sets a week"
+            unit={tr("hard sets a week")}
             target={insights.target_sets}
             rows={insights.muscle_sets.map((m) => {
               const value = basis === "avg" ? num(m.avg_4w) : num(m.this_week);
@@ -118,7 +118,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
                 ? [{ name: tr("Push"), value: b.a, color: VIZ.series1 }, { name: tr("Pull"), value: b.b, color: VIZ.series2 }]
                 : [{ name: tr("Quads"), value: b.a, color: VIZ.series1 }, { name: tr("Hamstrings"), value: b.b, color: VIZ.series2 }]}
               />
-              <div className="mt-3"><Note tone={b.tone}>{b.text}</Note></div>
+              <div className="mt-3"><Note tone={b.tone}>{tr(b.text)}</Note></div>
             </Card>
           ))}
         </div>
@@ -136,11 +136,10 @@ export function ProgressTab({ memberId, version, onError }: Props) {
                 <GainBadge pct={m.avg_weekly_gain_pct} />
               </div>
               <div className="mt-2 text-sm text-muted">
-                {m.exercises} main exercise{m.exercises === 1 ? "" : "s"}
-                {m.assisting_exercises ? ` + ${m.assisting_exercises} helping` : ""}, last week {last ? `${kg(last.volume_kg, 0)} volume, ${last.sets} sets` : "—"}
+                {tr("Main exercises: {n}", { n: m.exercises })}{m.assisting_exercises ? `, ${tr("helping: {n}", { n: m.assisting_exercises })}` : ""}{last ? `, ${tr("last week: {kg}, {n} sets", { kg: kg(last.volume_kg, 0), n: last.sets })}` : ""}
               </div>
               {last?.avg_change_pct !== null && last?.avg_change_pct !== undefined ? (
-                <div className="mt-1 text-sm font-semibold text-ink">vs previous week: {signed(num(last.avg_change_pct), "%")}</div>
+                <div className="mt-1 text-sm font-semibold text-ink">{tr("vs previous week:")} {signed(num(last.avg_change_pct), "%")}</div>
               ) : null}
             </Card>
           );
@@ -191,7 +190,7 @@ function ExerciseCard({ ex, muscleName, bodyWeight }: { ex: ExerciseProgress; mu
         </div>
         <div className="text-right">
           <GainBadge pct={ex.avg_weekly_gain_pct} />
-          {ex.avg_weekly_gain_kg !== null ? <div className="mt-1 text-sm font-semibold text-ink">{signed(num(ex.avg_weekly_gain_kg), " kg / wk")}</div> : null}
+          {ex.avg_weekly_gain_kg !== null ? <div className="mt-1 text-sm font-semibold text-ink">{signed(num(ex.avg_weekly_gain_kg), ` ${tr("kg / wk")}`)}</div> : null}
         </div>
       </div>
       <div className="mt-3">

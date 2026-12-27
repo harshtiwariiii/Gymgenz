@@ -8,4 +8,6 @@
 
 New screens keep their words next to the code with `useWords`, typed so that a missing Hindi word fails the build. The long training screens look their Hindi up by the English text (`lib/hindi.ts`); text without an entry stays in English.
 
-**Consequences.** The coach's advice sentences come from the API in English and are not translated yet.
+Sentences the API writes (the coach's advice, refusals) are translated on the web side by matching them (`lib/api-hindi.ts`).
+
+**Consequences.** A sentence reworded in the API shows in English until its entry is updated. The platform admin page and the printed GST invoice are in English only.

@@ -28,7 +28,7 @@ function ProfileLine({ profile, own }: { profile: TrainingProfile | null; own: b
     p.sex || p.age ? [p.sex ? (p.sex === "female" ? tr("Female") : tr("Male")) : null, p.age ? tr("{n} yrs", { n: p.age }) : null].filter(Boolean).join(", ") : null,
     p.height_cm ? `${p.height_cm} cm` : null,
     p.training_days_per_week ? tr(p.training_days_per_week === 1 ? "aims for 1 day a week" : "aims for {n} days a week", { n: p.training_days_per_week }) : null,
-    p.weight_goal ? GOAL[p.weight_goal] : null,
+    p.weight_goal ? tr(GOAL[p.weight_goal]) : null,
   ].filter(Boolean) : [];
   if (!parts.length && !own) return null;
   return (
@@ -40,8 +40,9 @@ function ProfileLine({ profile, own }: { profile: TrainingProfile | null; own: b
 }
 
 function Level({ r }: { r: PersonalRecord }) {
+  const tr = useTr();
   if (!r.level) return null;
-  return <div className="text-sm text-muted"><span className="font-medium text-soft">{r.level}</span>{r.next_level ? `, ${r.next_level} at ${kg(r.next_level_kg)}` : ""}</div>;
+  return <div className="text-sm text-muted"><span className="font-medium text-soft">{tr(r.level)}</span>{r.next_level ? `, ${tr("{level} at {kg}", { level: tr(r.next_level), kg: kg(r.next_level_kg) })}` : ""}</div>;
 }
 
 export function RecordsTab({ memberId, version, onError, onStart }: Props) {
@@ -75,7 +76,7 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
       {data ? <ProfileLine profile={data.profile} own={own} /> : null}
       <h2 className="mb-3 text-lg font-bold text-ink">{t("strength.tips")}</h2>
       <div className="grid gap-2 md:grid-cols-2">
-        {data?.tips.map((tip, i) => <Note key={`${tip.kind}${i}`} tone={tip.tone}>{tip.text}</Note>)}
+        {data?.tips.map((tip, i) => <Note key={`${tip.kind}${i}`} tone={tip.tone}>{tr(tip.text)}</Note>)}
         {data && data.tips.length === 0 ? <Note tone="good">{tr("Nothing to fix. Keep adding a rep or a little weight each week.")}</Note> : null}
       </div>
 
@@ -88,14 +89,14 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
               {r.new_pr ? <Badge tone="good"><Trophy size={11} className="mr-1" aria-hidden />{tr("New")}</Badge> : null}
               {r.plateau ? <Badge tone="warn">{tr("Stuck 3 wk")}</Badge> : null}
             </div>
-            <div className="text-sm text-muted">{muscleName(r.primary_muscle)}, {r.sessions} session{r.sessions === 1 ? "" : "s"}</div>
+            <div className="text-sm text-muted">{muscleName(r.primary_muscle)}, {r.sessions === 1 ? tr("1 session") : tr("{n} sessions", { n: r.sessions })}</div>
             <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[15px]" style={{ fontVariantNumeric: "tabular-nums" }}>
               <div><dt className="text-sm text-muted">{tr("Best (e1RM)")}</dt><dd className="font-semibold text-ink">{kg(r.best_e1rm_kg)} <span className="text-sm font-normal text-muted">{dayLabel(r.best_on)}</span></dd></div>
               <div><dt className="text-sm text-muted">{tr("Best set")}</dt><dd>{r.best_set}</dd></div>
               <div><dt className="text-sm text-muted">{tr("Since start")}</dt><dd>{r.gain_pct === null ? "—" : signed(num(r.gain_pct), "%", 1)} <span className="text-sm text-muted">{tr("from {kg}", { kg: kg(r.first_e1rm_kg) })}</span></dd></div>
               <div><dt className="text-sm text-muted">{tr("× body weight")}</dt><dd>{r.relative_to_bw ? `${num(r.relative_to_bw).toFixed(2)}×` : "—"}<Level r={r} /></dd></div>
             </dl>
-            {r.next ? <div className="mt-3 rounded-xl bg-white/[0.03] px-3 py-2 text-[15px]"><span className="text-sm text-muted">{tr("Next time")} </span><span className="text-ink">{r.next.text}</span>{r.next.alt ? <div className="text-sm text-muted">{r.next.alt}</div> : null}</div> : null}
+            {r.next ? <div className="mt-3 rounded-xl bg-white/[0.03] px-3 py-2 text-[15px]"><span className="text-sm text-muted">{tr("Next time")} </span><span className="text-ink">{r.next.text}</span>{r.next.alt ? <div className="text-sm text-muted">{tr(r.next.alt)}</div> : null}</div> : null}
           </Card>
         ))}
       </div>
@@ -106,7 +107,7 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
               <td className="p-3">
                 <div className="font-semibold text-ink">{r.exercise_name}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-1 text-sm text-muted">
-                  {muscleName(r.primary_muscle)}, {r.sessions} session{r.sessions === 1 ? "" : "s"}
+                  {muscleName(r.primary_muscle)}, {r.sessions === 1 ? tr("1 session") : tr("{n} sessions", { n: r.sessions })}
                   {r.new_pr ? <Badge tone="good"><Trophy size={11} className="mr-1" aria-hidden />{tr("New")}</Badge> : null}
                   {r.plateau ? <Badge tone="warn">{tr("Stuck 3 wk")}</Badge> : null}
                 </div>
@@ -116,13 +117,12 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
               <td className="p-3">{kg(r.heaviest_kg, 2)} × {r.heaviest_reps}<div className="text-sm text-muted">{dayLabel(r.heaviest_on)}</div></td>
               <td className="p-3">{r.gain_pct === null ? "—" : <span className="font-semibold text-ink">{signed(num(r.gain_pct), "%", 1)}</span>}<div className="text-sm text-muted">from {kg(r.first_e1rm_kg)}</div></td>
               <td className="p-3">{r.relative_to_bw ? `${num(r.relative_to_bw).toFixed(2)}×` : "—"}<Level r={r} /></td>
-              <td className="p-3">{r.next ? <><div className="text-ink">{r.next.text}</div>{r.next.alt ? <div className="text-sm text-muted">{r.next.alt}</div> : null}</> : "—"}</td>
+              <td className="p-3">{r.next ? <><div className="text-ink">{r.next.text}</div>{r.next.alt ? <div className="text-sm text-muted">{tr(r.next.alt)}</div> : null}</> : "—"}</td>
             </tr>
           ))}
         </Table>
       </Card>
-      <p className="mt-2 text-sm text-muted">Best = estimated one-rep max from any set. × body wt = that best divided by your body weight on the day. Next time: one more rep until about 12, then the smallest jump in weight.
-        Level (bench, squat, deadlift, overhead press): rough gym standards for {own ? "your" : "their"} sex and body weight; the weight shown is the best (e1RM) that reaches the next one.</p>
+      <p className="mt-2 text-sm text-muted">{tr("Best = estimated one-rep max from any set. × body wt = that best divided by body weight on the day. Next time: one more rep until about 12, then the smallest jump in weight. Level (bench, squat, deadlift, overhead press): rough gym standards for sex and body weight; the weight shown is the best (e1RM) that reaches the next one.")}</p>
 
       <SectionTitle>{t("strength.calendar")}</SectionTitle>
       <div className="grid gap-3 lg:grid-cols-[1fr_16rem]">

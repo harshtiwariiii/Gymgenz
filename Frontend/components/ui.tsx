@@ -1,6 +1,7 @@
 import { forwardRef } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { said } from "@/lib/api-hindi";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -129,4 +130,5 @@ export function EmptyState({ icon: Icon, title, text, action }: { icon: React.Co
   );
 }
 
-export const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+/** The API's own words for what went wrong, in the app's language. */
+export const errorText = (e: unknown) => said(e instanceof Error ? e.message : "Something went wrong", document.documentElement.lang);

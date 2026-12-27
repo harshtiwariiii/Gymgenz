@@ -86,7 +86,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
     const n = num(v);
     const tn = tone(n);
     const text = n === 0 ? "steady" : tn === "good" ? "towards your goal" : tn === "bad" ? "away from your goal" : n > 0 ? "up" : "down";
-    return { text, tone: tn, dir: (n > 0 ? "up" : n < 0 ? "down" : "flat") as "up" | "down" | "flat" };
+    return { text: tr(text), tone: tn, dir: (n > 0 ? "up" : n < 0 ? "down" : "flat") as "up" | "down" | "flat" };
   };
   const hasEntry = Object.entries(form).some(([k, v]) => k !== "logged_on" && v !== "");
 
@@ -127,11 +127,11 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
         <StatTile label={tr("Last 30 days")} value={data?.change_30d_kg ? signed(num(data.change_30d_kg), " kg", 1) : "—"} delta={delta(data?.change_30d_kg ?? null)} />
         <StatTile
           label={tr("Pace")}
-          value={data?.weekly_rate_kg ? `${signed(num(data.weekly_rate_kg), " kg", 2)} / wk` : "—"}
+          value={data?.weekly_rate_kg ? `${signed(num(data.weekly_rate_kg), "", 2)} ${tr("kg / wk")}` : "—"}
           sub={data?.weekly_rate_pct ? [tr("{pct} of body weight a week", { pct: signed(num(data.weekly_rate_pct), "%", 2) }), data.weeks_to_target ? tr("target in about {n} weeks", { n: data.weeks_to_target }) : ""].filter(Boolean).join(", ") : tr("needs 3 weigh-ins over a week")}
         />
       </div>
-      {data ? <div className="mt-3"><Note tone={data.pace}>{data.advice}</Note></div> : null}
+      {data ? <div className="mt-3"><Note tone={data.pace}>{tr(data.advice)}</Note></div> : null}
 
       <SectionTitle action={<Select className="w-32" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label={tr("Time range")}>{DAYS.map((d) => <option key={d.days} value={d.days}>{tr(d.label)}</option>)}</Select>}>
         {t("body.weight")}
@@ -141,10 +141,10 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
           <TrendChart
             ariaLabel={`Body weight over ${days} days: from ${kg(data.points[0].weight_kg)} to ${kg(data.points[data.points.length - 1].weight_kg)}`}
             unit="kg"
-            lineName="7-day average"
+            lineName={tr("7-day average")}
             dotName={tr("Weigh-in")}
             height={220}
-            reference={data.target_weight_kg ? { value: num(data.target_weight_kg), label: `Target ${kg(data.target_weight_kg)}` } : null}
+            reference={data.target_weight_kg ? { value: num(data.target_weight_kg), label: `${tr("Target")} ${kg(data.target_weight_kg)}` } : null}
             points={data.points.map((p) => ({ x: dayNumber(p.logged_on), label: dayLabel(p.logged_on), line: num(p.avg7_kg), dot: num(p.weight_kg) }))}
           />
         ) : <p className="text-[15px] text-muted">{tr("Save your weight a few times to see the trend.")}</p>}
@@ -172,10 +172,10 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
           {data?.protein_g_per_kg ? (
             <>
               <div className="mt-2 text-2xl font-semibold text-ink">{num(data.protein_g_per_kg).toFixed(1)} g <span className="text-base font-normal text-muted">{tr("per kg a day")}</span></div>
-              <div className="text-sm text-muted">{num(data.protein_g_per_day)} g a day on average, {data.protein_days} logged day{data.protein_days === 1 ? "" : "s"} of the last 7</div>
-              {data.protein_advice ? <div className="mt-3"><Note tone={num(data.protein_g_per_kg) >= 1.6 ? "good" : "warn"}>{data.protein_advice}</Note></div> : null}
+              <div className="text-sm text-muted">{tr("{g} g a day on average, from {n} of the last 7 days", { g: num(data.protein_g_per_day), n: data.protein_days })}</div>
+              {data.protein_advice ? <div className="mt-3"><Note tone={num(data.protein_g_per_kg) >= 1.6 ? "good" : "warn"}>{tr(data.protein_advice)}</Note></div> : null}
             </>
-          ) : <p className="mt-2 text-[15px] text-muted">Log your food in <Link className="font-semibold text-ember-text" href="/nutrition">Food</Link> to see protein per kg of body weight. 1.6 to 2.2 g per kg helps muscle grow.</p>}
+          ) : <p className="mt-2 text-[15px] text-muted">{tr("Log your food to see protein per kg of body weight. 1.6 to 2.2 g per kg helps muscle grow.")} <Link className="font-semibold text-ember-text" href="/nutrition">{tr("Open food")}</Link></p>}
         </Card>
       </div>
 
@@ -208,7 +208,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
                 </tr>
               ))}
             </Table>
-            {data.entries.length > 30 ? <p className="border-t border-border p-3 text-sm text-muted">Showing the latest 30 of {data.entries.length} entries in this range.</p> : null}
+            {data.entries.length > 30 ? <p className="border-t border-border p-3 text-sm text-muted">{tr("Showing the latest 30 of {n} entries in this range.", { n: data.entries.length })}</p> : null}
           </>
         ) : <p className="p-4 text-[15px] text-muted">{tr("No entries in this range.")}</p>}
       </Card>

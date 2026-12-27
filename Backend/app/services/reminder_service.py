@@ -85,9 +85,9 @@ class ReminderService:
         oldest = gym_day_bounds_utc(self.gym.timezone, self.today - timedelta(days=MISSING_UNTIL_DAYS))[0]
         rows = self.db.execute(
             select(member, last.c.at).join(last, last.c.member_id == member.id)
-            .where(member.gym_id == self.gym.id, member.status == "active", last.c.at < newest, last.c.at >= oldest)
+            .where(member.gym_id == self.gym.id, member.status == "active", last.c.at < newest, last.c.at >= oldest, self._training_now())
         ).all()
-        return [(m, _local_date(at, self.gym.timezone)) for m, at in rows if self._training_now(m.id)]
+        return [(m, _local_date(at, self.gym.timezone)) for m, at in rows]
 
     def _missing(self):
         for m, day in self.missing():
@@ -96,12 +96,13 @@ class ReminderService:
                 "message": self._text(MISSING_TEMPLATES, name=m.name, date=day.strftime("%d %b")),
             }
 
-    def _training_now(self, member_id: str) -> bool:
+    def _training_now(self):
+        """True in SQL for a member whose plan is running today and not on hold."""
         M = models.Membership
         frozen = M.frozen_from.is_not(None) & (M.frozen_from <= self.today) & (M.frozen_until >= self.today)
-        return self.db.scalar(select(M.id).where(
-            M.gym_id == self.gym.id, M.member_id == member_id, M.status == "active", M.start_date <= self.today, M.expiry_date >= self.today,
-            ~func.coalesce(frozen, False)).limit(1)) is not None
+        return select(M.id).where(
+            M.gym_id == self.gym.id, M.member_id == models.Member.id, M.status == "active", M.start_date <= self.today, M.expiry_date >= self.today,
+            ~func.coalesce(frozen, False)).exists()
 
     def _take_back(self, still_true: set[str]) -> None:
         """Unsent reminders of ours that no longer hold. A renewal reminder holds until its

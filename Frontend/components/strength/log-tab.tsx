@@ -242,8 +242,8 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
     setBusy(true);
     try {
       const result = await post<QuickLogResult>("/strength/quick-log", { text, performed_on: day, dry_run: false, ...member });
-      const parts = [result.sets_saved ? `${result.sets_saved} set${result.sets_saved === 1 ? "" : "s"}` : "", result.body_saved ? "body entry" : ""].filter(Boolean);
-      setDone(`Saved ${parts.join(" and ")}.${result.new_prs.length ? ` New record: ${result.new_prs.join(", ")}!` : ""}`);
+      const parts = [result.sets_saved ? result.sets_saved === 1 ? tr("1 set") : tr("{n} sets", { n: result.sets_saved }) : "", result.body_saved ? tr("body entry") : ""].filter(Boolean);
+      setDone(tr("Saved: {what}.", { what: parts.join(", ") }) + (result.new_prs.length ? ` ${tr("New record: {names}!", { names: result.new_prs.join(", ") })}` : ""));
       setText("");
       setPreview(null);
       onSaved();
@@ -323,20 +323,20 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
               {setCount + bodyCount ? `Save ${setCount ? `${setCount} set${setCount === 1 ? "" : "s"}` : ""}${setCount && bodyCount ? " + body" : bodyCount ? "body entry" : ""}` : "Save"}
             </Button>
           </div>
-          {preview && preview.errors > 0 ? <p className="mt-2 text-sm text-red-300">Fix the line{preview.errors > 1 ? "s" : ""} marked in red to save. Nothing is saved until every line reads right.</p> : null}
+          {preview && preview.errors > 0 ? <p className="mt-2 text-sm text-red-300">{tr("Fix the lines marked in red to save. Nothing is saved until every line reads right.")}</p> : null}
           <details className="mt-3 text-sm text-muted">
             <summary className="cursor-pointer font-semibold text-soft">{tr("How to type it")}</summary>
             <ul className="mt-2 space-y-1 font-mono">
-              <li>bench 60x8 <span className="font-sans">· one set, 60 kg × 8</span></li>
-              <li>bench 60x8x3 <span className="font-sans">· 3 sets of 60 × 8</span></li>
-              <li>bench 60x8,8,7 <span className="font-sans">· 3 sets at 60: 8, 8, 7 reps</span></li>
-              <li>squat 100 5x5 <span className="font-sans">· 5 sets of 5 at 100 kg</span></li>
-              <li>pullup x8 / 3x8 / +10x8 <span className="font-sans">· bodyweight; “+” adds kg on a belt</span></li>
-              <li>bench 135lb x5 <span className="font-sans">· pounds become kg</span></li>
-              <li>bw 72.5, waist 81, arm 35 <span className="font-sans">· body weight and tape (cm, or “in”)</span></li>
-              <li>yesterday / 12/12 / mon <span className="font-sans">· lines below are for that day</span></li>
+              <li>bench 60x8 <span className="font-sans">{tr("· one set, 60 kg × 8")}</span></li>
+              <li>bench 60x8x3 <span className="font-sans">{tr("· 3 sets of 60 × 8")}</span></li>
+              <li>bench 60x8,8,7 <span className="font-sans">{tr("· 3 sets at 60: 8, 8, 7 reps")}</span></li>
+              <li>squat 100 5x5 <span className="font-sans">{tr("· 5 sets of 5 at 100 kg")}</span></li>
+              <li>pullup x8 / 3x8 / +10x8 <span className="font-sans">{tr("· bodyweight; “+” adds kg on a belt")}</span></li>
+              <li>bench 135lb x5 <span className="font-sans">{tr("· pounds become kg")}</span></li>
+              <li>bw 72.5, waist 81, arm 35 <span className="font-sans">{tr("· body weight and tape (cm, or “in”)")}</span></li>
+              <li>yesterday / 12/12 / mon <span className="font-sans">{tr("· lines below are for that day")}</span></li>
             </ul>
-            <p className="mt-2">Short names work: bp, ohp, dl, rdl, pulldown, curl, pushdown, calf. Ctrl + Enter saves.</p>
+            <p className="mt-2">{tr("Short names work: bp, ohp, dl, rdl, pulldown, curl, pushdown, calf. Ctrl + Enter saves.")}</p>
           </details>
         </div>
         <div aria-live="polite" className="min-h-24 rounded-xl border border-dashed border-border p-3">
@@ -386,7 +386,7 @@ function PreviewLine({ line }: { line: QuickLine }) {
         </div>
         <div className="text-soft">{summarize(line.sets)} <span className="text-muted">· strength {kg(best)}</span></div>
         {line.note ? <div className="text-sm text-muted">{line.note}</div> : null}
-        {line.last ? <div className="text-sm text-muted">Last {line.last}{line.next ? <>, <span className="text-soft">try {line.next}</span></> : null}</div> : null}
+        {line.last ? <div className="text-sm text-muted">{tr("Last {sets}", { sets: line.last })}{line.next ? <>, <span className="text-soft">{tr("try {sets}", { sets: line.next })}</span></> : null}</div> : null}
       </div>
     </li>
   );
@@ -446,7 +446,7 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
               </Field>
             </div>
             <fieldset>
-              <legend className="text-[15px] font-semibold text-ink">Helper muscles (count at half weight, up to 4)</legend>
+              <legend className="text-[15px] font-semibold text-ink">{tr("Helper muscles (count at half weight, up to 4)")}</legend>
               <div className="mt-1 flex flex-wrap gap-2">
                 {MUSCLES.filter((m) => m !== form.primary_muscle).map((m) => (
                   <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-sm font-semibold ${form.secondary_muscles.includes(m) ? "border-ember bg-ember/10 text-ember-text" : "border-border text-muted"}`}>
@@ -484,7 +484,7 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
                 </button>
               </li>
             ))}
-            {list.length === 0 ? <li className="py-2 text-[15px] text-muted">No gym exercises yet. The shared list has 28.</li> : null}
+            {list.length === 0 ? <li className="py-2 text-[15px] text-muted">{tr("No gym exercises yet. The shared list has 28.")}</li> : null}
           </ul>
         </>
       ) : null}

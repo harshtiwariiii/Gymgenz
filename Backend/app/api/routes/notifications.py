@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, get_owned, has_feature, scope_for
@@ -29,7 +29,8 @@ def list_notifications(
 ):
     filters = [models.Notification.status == status_filter] if status_filter else []
     whatsapp = has_feature(scope.gym, "whatsapp_reminders")
-    return [out(n, whatsapp) for n in BaseRepository(db, models.Notification).list(scope.gym_id, limit, offset, filters=filters)]
+    return [out(n, whatsapp) for n in BaseRepository(db, models.Notification).list(
+        scope.gym_id, limit, offset, filters=filters, options=(joinedload(models.Notification.member),))]
 
 
 @router.post("", response_model=NotificationOut, status_code=status.HTTP_201_CREATED)

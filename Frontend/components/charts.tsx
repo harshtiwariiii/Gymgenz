@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, CircleArrowUp, Minus } from "lucide-react";
 import { cn } from "@/components/ui";
+import { useTr } from "@/lib/hindi";
 
 export const VIZ = {
   surface: "#18181C",
@@ -246,6 +247,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string; today: string; days: { day: string; sets: number }[]; ariaLabel: string }) {
+  const tr = useTr();
   const [wrap, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<string | null>(null);
   const byDay = useMemo(() => new Map(days.map((d) => [d.day, d.sets])), [days]);
@@ -274,6 +276,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
       if (r === 0 && (c === 0 || d.getUTCDate() <= 7)) months.push({ col: c, text: MONTHS[d.getUTCMonth()] });
     }
   }
+  if (months.length > 1 && months[1].col - months[0].col < 3) months.shift(); // two names would overlap
   const move = (deltaDays: number) => {
     const base = parseDay(active ?? today);
     const next = new Date(base.getTime() + deltaDays * 86400000);
@@ -329,15 +332,15 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
           style={{ left: Math.min(Math.max(labelW + a.col * step - 60, 0), Math.max(0, Math.min(svgW, width) - 130)), top: top + a.row * step + cell + 6 }}
           aria-live="polite"
         >
-          <span className="font-semibold text-ink">{activeSets ? `${activeSets} sets` : "Rest day"}</span>{" "}
+          <span className="font-semibold text-ink">{activeSets ? tr("{n} sets", { n: activeSets }) : tr("Rest day")}</span>{" "}
           <span className="text-muted">{DAYS[(activeDate.getUTCDay() + 6) % 7]} {activeDate.getUTCDate()} {MONTHS[activeDate.getUTCMonth()]}</span>
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-        <span>Rest</span>
+        <span>{tr("Rest")}</span>
         <span className="h-3 w-3 rounded-[2px]" style={{ background: VIZ.empty }} aria-hidden />
         {BUCKETS.map((b, i) => <span key={b.label} className="h-3 w-3 rounded-[2px]" style={{ background: VIZ.ramp[i] }} title={b.label} aria-hidden />)}
-        <span>More sets</span>
+        <span>{tr("More sets")}</span>
         <span className="sr-only">Colour steps: {BUCKETS.map((b) => b.label).join(", ")}</span>
       </div>
     </div>
@@ -355,13 +358,14 @@ const STATUS = {
 };
 
 export function MeterList({ rows, target, unit }: { rows: MeterRow[]; target: [number, number]; unit: string }) {
+  const tr = useTr();
   const max = Math.max(target[1] + 5, ...rows.map((r) => r.value));
   const pct = (v: number) => `${(v / max) * 100}%`;
   return (
     <div>
       <div className="mb-2 flex items-center gap-1.5 text-xs text-muted">
         <svg width="16" height="10" aria-hidden><line x1="1" x2="15" y1="5" y2="5" stroke={VIZ.muted} strokeWidth="1.5" strokeDasharray="4 3" /></svg>
-        Target {target[0]}–{target[1]} {unit}
+        {tr("Target")} {target[0]}–{target[1]} {unit}
       </div>
       <ul className="space-y-2.5">
         {rows.map((r) => {
@@ -378,7 +382,7 @@ export function MeterList({ rows, target, unit }: { rows: MeterRow[]; target: [n
               </div>
               <div className="text-right text-sm font-semibold text-ink" style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(r.value)}</div>
               <div className="flex items-center gap-1 text-xs text-zinc-300">
-                {s ? <><s.icon size={14} color={s.color} aria-hidden />{s.word}</> : <span className="text-muted">—</span>}
+                {s ? <><s.icon size={14} color={s.color} aria-hidden />{tr(s.word)}</> : <span className="text-muted">—</span>}
               </div>
             </li>
           );

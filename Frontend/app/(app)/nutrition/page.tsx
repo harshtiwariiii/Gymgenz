@@ -412,7 +412,7 @@ function GymFoods({ onError }: { onError: (m: string) => void }) {
               {editing ? <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(blankFood); }}>{tr("Cancel")}</Button> : null}
             </div>
           </form>
-          <p className="mt-2 text-sm text-muted">Changing a food doesn&apos;t change meals already logged. A food that has been logged can&apos;t be deleted; rename it instead.</p>
+          <p className="mt-2 text-sm text-muted">{tr("Changing a food doesn't change meals already logged. A food that has been logged can't be deleted; rename it instead.")}</p>
           <ul className="mt-2 divide-y divide-border">
             {foods.map((f) => (
               <li key={f.id} className="flex items-center gap-2 py-2 text-[15px]">

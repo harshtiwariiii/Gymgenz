@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { AlertTriangle, CheckCircle2, Info, TrendingDown, TrendingUp } from "lucide-react";
+import { useTr } from "@/lib/hindi";
 import { MUSCLE_NAMES, useI18n } from "@/lib/i18n";
 import { num, type Dec, type Tone } from "@/lib/types";
 import { Badge } from "@/components/ui";
@@ -46,14 +47,15 @@ export function useEquipmentName() {
   return useCallback((e: string) => (e in EQUIPMENT_KEYS ? t(EQUIPMENT_KEYS[e as keyof typeof EQUIPMENT_KEYS]) : e), [t]);
 }
 
-export function GainBadge({ pct, unit = "% / wk" }: { pct: Dec | null; unit?: string }) {
+export function GainBadge({ pct, unit }: { pct: Dec | null; unit?: string }) {
+  const tr = useTr();
   if (pct === null) return <Badge>—</Badge>;
   const v = num(pct);
   const Icon = v >= 0 ? TrendingUp : TrendingDown;
   return (
     <Badge tone={v > 0 ? "good" : v < 0 ? "bad" : "neutral"}>
       <Icon size={12} className="mr-1" aria-hidden />
-      {signed(v, unit)}
+      {signed(v, unit ?? `% ${tr("/ wk")}`)}
     </Badge>
   );
 }
