@@ -187,7 +187,7 @@ export default function DashboardPage() {
       <ListRow
         lead={<Avatar name={p.name} photoId={p.photo_id} memberId={p.member_id} size={44} />}
         title={<Link href={`/members/${p.member_id}`} className="hover:underline">{p.name}</Link>}
-        sub={p.reasons.map(why).join(" · ")}
+        sub={p.reasons.map(why).join(", ")}
         actions={
           <>
             <a href={`tel:${p.mobile_number.replace(/[^\d+]/g, "")}`} className={buttonClass("ghost", "max-sm:flex-1")}><Phone size={16} aria-hidden />{w("call")}</a>

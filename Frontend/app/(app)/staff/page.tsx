@@ -106,7 +106,7 @@ function Shifts({ rows, w, onEdit }: { rows: StaffShift[]; w: Words; onEdit?: (s
           <ListRow
             key={s.id}
             title={shortDay(s.day, lang)}
-            sub={[s.missed_out ? w("noOut", { from }) : s.ended_at ? w("range", { from, to: clock(s.ended_at, lang, zone) }) : w("toNow", { from }), s.source === "owner" ? w("byOwner") : ""].filter(Boolean).join(" · ")}
+            sub={[s.missed_out ? w("noOut", { from }) : s.ended_at ? w("range", { from, to: clock(s.ended_at, lang, zone) }) : w("toNow", { from }), s.source === "owner" ? w("byOwner") : ""].filter(Boolean).join(", ")}
             side={
               <span className="flex items-center gap-2">
                 {s.minutes != null ? <span className="tabular-nums">{hours(s.minutes)}</span> : null}

@@ -101,7 +101,7 @@ export default function AttendancePage() {
         </div>
 
         <Card className="px-4 pb-2 pt-4">
-          <Chips label={w("title")} value={show} onChange={setShow} options={[{ value: "inside", label: `${w("inside")} · ${inside.length}` }, { value: "all", label: w("all") }]} />
+          <Chips label={w("title")} value={show} onChange={setShow} options={[{ value: "inside", label: `${w("inside")} (${inside.length})` }, { value: "all", label: w("all") }]} />
           {rows === null ? <Loading /> : shown.length === 0 ? <p className="py-4 text-[15px] text-soft">{show === "inside" ? w("nobody") : w("noVisits")}</p> : (
             <List className="mt-1">
               {shown.map((r) => (
@@ -110,7 +110,7 @@ export default function AttendancePage() {
                   lead={<Avatar name={r.member_name ?? "?"} photoId={r.member_photo_id} memberId={r.member_id} size={44} />}
                   title={<Link href={`/members/${r.member_id}`} className="hover:underline">{r.member_name ?? r.member_id.slice(0, 8)}</Link>}
                   sub={r.check_out_time
-                    ? [dayOf(r.check_in_time, lang, zone), clock(r.check_in_time, lang, zone), r.auto_closed ? w("noOut") : w("min", { n: r.duration_minutes ?? 0 })].join(" · ")
+                    ? [dayOf(r.check_in_time, lang, zone), clock(r.check_in_time, lang, zone), r.auto_closed ? w("noOut") : w("min", { n: r.duration_minutes ?? 0 })].join(", ")
                     : w("since", { time: clock(r.check_in_time, lang, zone) })}
                   side={r.check_out_time ? null : <Button variant="ghost" onClick={() => checkOut(r.id)}><LogOut size={16} aria-hidden />{w("out")}</Button>}
                 />

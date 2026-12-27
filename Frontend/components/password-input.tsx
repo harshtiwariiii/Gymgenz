@@ -43,7 +43,7 @@ export function PasswordMeter({ password }: { password: string }) {
       <div className="flex gap-1" aria-hidden>
         {[1, 2, 3, 4].map((i) => <div key={i} className={cn("h-1 flex-1 rounded-full transition", i <= score ? COLORS[score] : "bg-white/10")} />)}
       </div>
-      {password ? <div className="mt-1 text-xs text-muted">{LABELS[score]}{score < 2 ? " · use 8 or more characters" : score < 4 ? " · longer, with numbers and symbols, is stronger" : ""}</div> : null}
+      {password ? <div className="mt-1 text-xs text-muted">{LABELS[score]}{score < 2 ? ", use 8 or more characters" : score < 4 ? ", longer, with numbers and symbols, is stronger" : ""}</div> : null}
     </div>
   );
 }

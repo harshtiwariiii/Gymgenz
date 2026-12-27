@@ -10,13 +10,13 @@ const description = "Gym software for small-city gyms in India: members, renewal
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
-  title: { default: "GymFlow", template: "%s · GymFlow" },
+  title: { default: "GymFlow", template: "%s, GymFlow" },
   description,
   applicationName: "GymFlow",
   appleWebApp: { capable: true, title: "GymFlow", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
   icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png" },
-  openGraph: { type: "website", siteName: "GymFlow", title: "GymFlow · Gym software for small-city gyms", description, locale: "en_IN", images: [{ url: "/icons/icon-512.png", width: 512, height: 512, alt: "GymFlow" }] },
+  openGraph: { type: "website", siteName: "GymFlow", title: "GymFlow, Gym software for small-city gyms", description, locale: "en_IN", images: [{ url: "/icons/icon-512.png", width: 512, height: 512, alt: "GymFlow" }] },
   twitter: { card: "summary", title: "GymFlow", description },
 };
 

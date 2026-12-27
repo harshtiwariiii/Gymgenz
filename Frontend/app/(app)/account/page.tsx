@@ -129,13 +129,13 @@ function ProfileCard({ account, run }: { account: Account | null; run: Run }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-lg font-bold text-ink">{user.name}</div>
-        <div className="truncate text-sm text-muted">{user.email}</div>
+        <div className="truncate text-[15px] text-muted">{user.email}</div>
         <div className="mt-1 flex flex-wrap gap-1.5">
           <Badge tone="good">{ROLE_LABEL[user.role.name]}</Badge>
           {user.gym ? <Badge>{user.gym.name}</Badge> : null}
           {account?.member && user.role.name !== "member" ? <Badge>Trains here too</Badge> : null}
         </div>
-        <p className="mt-2 max-w-prose text-xs text-muted">
+        <p className="mt-2 max-w-prose text-sm text-muted">
           {t("account.photo")}: optional. It shows on your account{user.role.name === "member" ? ", your member card and to your gym's staff" : " and to your gym's staff"}.
           {user.role.name === "member" ? " The front desk may add it for you; you can change or remove it here any time." : ""}
           {" "}GymFlow keeps a square copy and drops everything else in the file, including where it was taken.
@@ -179,12 +179,12 @@ function TrainHereCard({ account, run }: { account: Account; run: Run }) {
   if (account.member) {
     return (
       <Section icon={Dumbbell} title={t("account.trainHere")}>
-        <p className="text-sm text-zinc-300">
+        <p className="text-[15px] text-soft">
           You track your own strength, body weight and food as <span className="font-semibold text-ink">{account.member.name}</span>.
           Strength and Calories open on your own record{coach ? "; you can still pick any member to coach them" : ""}.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link href="/strength" className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-ink hover:bg-brand-hover"><Dumbbell size={16} />Open Strength</Link>
+          <Link href="/strength" className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand px-4 text-[15px] font-semibold text-brand-ink hover:bg-brand-hover"><Dumbbell size={16} />Open Strength</Link>
           <Button variant="ghost" onClick={() => window.confirm("Stop tracking your own training? Your history stays on the member record, without your login.") && run(() => del("/account/member").then(() => api<Account>("/account")), "Your login is no longer linked. The member record and its history stay.")}>
             Unlink
           </Button>
@@ -194,11 +194,11 @@ function TrainHereCard({ account, run }: { account: Account; run: Run }) {
   }
   return (
     <Section icon={Dumbbell} title={t("account.trainHere")}>
-      <p className="mb-3 text-sm text-zinc-300">Train at your own gym? Track your strength, body weight and food with this login, no second account needed.</p>
-      <div className="mb-3 inline-flex rounded-lg border border-border bg-raised p-1 text-sm" role="group" aria-label="How to start">
+      <p className="mb-3 text-[15px] text-soft">Train at your own gym? Track your strength, body weight and food with this login, no second account needed.</p>
+      <div className="mb-3 inline-flex rounded-xl border border-border bg-raised p-1 text-[15px]" role="group" aria-label="How to start">
         {(["new", "existing"] as const).map((m) => (
           <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
-            className={cn("rounded-md px-3 py-1.5 font-medium transition", mode === m ? "bg-brand text-brand-ink" : "text-zinc-300 hover:text-ink")}>
+            className={cn("rounded-xl px-3 py-1.5 font-medium transition", mode === m ? "bg-brand text-brand-ink" : "text-soft hover:text-ink")}>
             {m === "new" ? "Start fresh" : "I'm already a member"}
           </button>
         ))}
@@ -213,7 +213,7 @@ function TrainHereCard({ account, run }: { account: Account; run: Run }) {
           <Field label="Your member record (without a login)" className="min-w-56 flex-1">
             <Select value={pick} onChange={(e) => setPick(e.target.value)} required>
               <option value="">{records.length ? "Choose…" : "No records without a login"}</option>
-              {records.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.mobile_number}</option>)}
+              {records.map((m) => <option key={m.id} value={m.id}>{m.name}, {m.mobile_number}</option>)}
             </Select>
           </Field>
           <Button type="submit" disabled={!pick}>Link it</Button>
@@ -240,11 +240,11 @@ function DetailsCard({ member, run }: { member: AccountMember; run: Run }) {
           <Field label="Emergency contact" hint="Name and number"><Input maxLength={80} value={form.emergency_contact} onChange={(e) => setForm({ ...form, emergency_contact: e.target.value })} /></Field>
         </div>
         <Field label="Address"><Input autoComplete="street-address" maxLength={300} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-raised p-3 text-sm">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-raised p-3 text-[15px]">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#FF4A26]" checked={form.whatsapp_consent} onChange={(e) => setForm({ ...form, whatsapp_consent: e.target.checked })} />
           <span><span className="font-semibold text-ink">WhatsApp reminders</span><span className="block text-muted">Renewal and payment reminders from your gym. You can turn this off any time.</span></span>
         </label>
-        <p className="text-xs text-muted">Your name and join date are kept by the gym; ask the front desk to change them.</p>
+        <p className="text-sm text-muted">Your name and join date are kept by the gym; ask the front desk to change them.</p>
         <Button type="submit">{t("save")}</Button>
       </form>
     </Section>
@@ -266,7 +266,7 @@ function TrainingCard({ member, run }: { member: AccountMember; run: Run }) {
   const n = (v: string) => (v ? Number(v) : null);
   return (
     <Section icon={Ruler} title={t("account.training")}>
-      <p className="mb-3 text-sm text-muted">All optional. Height and birth year give a calorie estimate; sex picks the strength standards on Records; training days set the weekly goal behind your streak. Your trainer sees this on the Strength page.</p>
+      <p className="mb-3 text-[15px] text-muted">All optional. Height and birth year give a calorie estimate; sex picks the strength standards on Records; training days set the weekly goal behind your streak. Your trainer sees this on the Strength page.</p>
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
         run(() => patch<Account>("/account", {
@@ -318,28 +318,28 @@ function TargetsCard({ account, run }: { account: Account; run: Run }) {
   return (
     <Section icon={Flame} title={t("account.targets")}>
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-lg border border-border bg-raised p-3">
-          <div className="text-xs font-medium text-muted">Calories a day</div>
+        <div className="rounded-xl border border-border bg-raised p-3">
+          <div className="text-sm font-medium text-muted">Calories a day</div>
           <div className="mt-1 text-2xl font-bold tabular-nums text-ink">{s.kcal ? s.kcal.toLocaleString("en-IN") : "—"}</div>
-          {s.maintenance_kcal ? <div className="text-xs text-muted">Maintenance about {s.maintenance_kcal.toLocaleString("en-IN")}</div> : null}
+          {s.maintenance_kcal ? <div className="text-sm text-muted">Maintenance about {s.maintenance_kcal.toLocaleString("en-IN")}</div> : null}
         </div>
-        <div className="rounded-lg border border-border bg-raised p-3">
-          <div className="text-xs font-medium text-muted">Protein a day</div>
+        <div className="rounded-xl border border-border bg-raised p-3">
+          <div className="text-sm font-medium text-muted">Protein a day</div>
           <div className="mt-1 text-2xl font-bold tabular-nums text-ink">{s.protein_g ? `${s.protein_g} g` : "—"}</div>
-          {s.protein_low_g ? <div className="text-xs text-muted">Useful range {s.protein_low_g} to {s.protein_high_g} g</div> : null}
+          {s.protein_low_g ? <div className="text-sm text-muted">Useful range {s.protein_low_g} to {s.protein_high_g} g</div> : null}
         </div>
       </div>
       {s.missing.length ? (
-        <p className="mt-3 text-sm text-zinc-300">Add {s.missing.map((m) => MISSING[m]).join(", ").replace(/, ([^,]*)$/, " and $1")} to see {s.kcal ? "more" : "your calories"}.</p>
+        <p className="mt-3 text-[15px] text-soft">Add {s.missing.map((m) => MISSING[m]).join(", ").replace(/, ([^,]*)$/, " and $1")} to see {s.kcal ? "more" : "your calories"}.</p>
       ) : null}
-      {s.basis ? <p className="mt-3 text-xs text-muted">{s.basis} {goal ? `Your goal: ${goal} (change it on Strength → Body).` : "Set a weight goal on Strength → Body to adjust it."} Check the weekly weight trend and adjust by 100 to 200 kcal if it moves too fast or too slow.</p> : null}
+      {s.basis ? <p className="mt-3 text-sm text-muted">{s.basis} {goal ? `Your goal: ${goal} (change it on Strength → Body).` : "Set a weight goal on Strength → Body to adjust it."} Check the weekly weight trend and adjust by 100 to 200 kcal if it moves too fast or too slow.</p> : null}
       {kcal ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant={member.daily_kcal_target === kcal ? "ghost" : "primary"} disabled={member.daily_kcal_target === kcal}
             onClick={() => run(() => put("/nutrition/target", { daily_kcal_target: kcal }).then(() => api<Account>("/account")), `Your daily calorie target is now ${kcal.toLocaleString("en-IN")} kcal.`)}>
             {member.daily_kcal_target === kcal ? "This is your calorie target" : `Use ${kcal.toLocaleString("en-IN")} kcal as my target`}
           </Button>
-          {member.daily_kcal_target && member.daily_kcal_target !== kcal ? <span className="text-xs text-muted">Now {member.daily_kcal_target.toLocaleString("en-IN")} kcal</span> : null}
+          {member.daily_kcal_target && member.daily_kcal_target !== kcal ? <span className="text-sm text-muted">Now {member.daily_kcal_target.toLocaleString("en-IN")} kcal</span> : null}
         </div>
       ) : null}
     </Section>
@@ -357,15 +357,15 @@ function LanguageCard({ run }: { run: Run }) {
   };
   return (
     <Section icon={Globe} title={t("account.language")}>
-      <div className="inline-flex rounded-lg border border-border bg-raised p-1" role="group" aria-label={t("account.language")}>
+      <div className="inline-flex rounded-xl border border-border bg-raised p-1" role="group" aria-label={t("account.language")}>
         {(["en", "hi"] as const).map((l) => (
           <button key={l} type="button" aria-pressed={lang === l} onClick={() => choose(l)}
-            className={cn("min-w-24 rounded-md px-4 py-2 text-sm font-semibold transition", lang === l ? "bg-brand text-brand-ink" : "text-zinc-300 hover:text-ink")}>
+            className={cn("min-w-24 rounded-xl px-4 py-2 text-[15px] font-semibold transition", lang === l ? "bg-brand text-brand-ink" : "text-soft hover:text-ink")}>
             {l === "en" ? "English" : "हिंदी"}
           </button>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted">{user?.language ? "Saved to your login, so it follows you to any phone or computer." : "Following your gym's language until you pick one."}</p>
+      <p className="mt-2 text-sm text-muted">{user?.language ? "Saved to your login, so it follows you to any phone or computer." : "Following your gym's language until you pick one."}</p>
     </Section>
   );
 }
@@ -394,19 +394,19 @@ function DevicesCard({ setError, setNotice }: { setError: (m: string) => void; s
 
   return (
     <Section icon={MonitorSmartphone} title={t("account.devices")}>
-      {devices === null ? <p className="text-sm text-muted">Loading…</p> : (
+      {devices === null ? <p className="text-[15px] text-muted">Loading…</p> : (
         <ul className="divide-y divide-white/[0.06]">
           {devices.map((d) => {
             const Icon = /Android|iPhone|iPad/.test(d.device) ? Smartphone : Laptop;
             return (
               <li key={d.id} className="flex items-center gap-3 py-2.5">
-                <Icon size={18} className="shrink-0 text-zinc-400" aria-hidden />
+                <Icon size={18} className="shrink-0 text-muted" aria-hidden />
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">{d.device}{d.current ? <Badge tone="good">This device</Badge> : null}</div>
-                  <div className="text-xs text-muted">{d.current ? "You're using it now" : lastActive(d.last_active)}</div>
+                  <div className="flex flex-wrap items-center gap-2 text-[15px] font-medium text-ink">{d.device}{d.current ? <Badge tone="good">This device</Badge> : null}</div>
+                  <div className="text-sm text-muted">{d.current ? "You're using it now" : lastActive(d.last_active)}</div>
                 </div>
                 {d.current ? null : (
-                  <Button variant="ghost" className="h-8 px-3 text-xs" onClick={() => act(() => del(`/auth/sessions/${d.id}`), `${d.device} is signed out.`)}>
+                  <Button variant="ghost" className="h-8 px-3 text-sm" onClick={() => act(() => del(`/auth/sessions/${d.id}`), `${d.device} is signed out.`)}>
                     <LogOut size={14} />Sign out
                   </Button>
                 )}
@@ -420,7 +420,7 @@ function DevicesCard({ setError, setNotice }: { setError: (m: string) => void; s
           onClick={() => window.confirm("Sign out every other phone and computer? This one stays signed in.") && act(() => post("/auth/sessions/end-others", {}), "Every other device is signed out.")}>
           <ShieldCheck size={16} />Sign out everywhere else
         </Button>
-        <span className="text-xs text-muted">Lost a phone? Sign it out here, then change your password.</span>
+        <span className="text-sm text-muted">Lost a phone? Sign it out here, then change your password.</span>
       </div>
     </Section>
   );
@@ -433,7 +433,7 @@ function DownloadsCard({ setError }: { setError: (m: string) => void }) {
   const day = new Date().toLocaleDateString("en-CA");
   return (
     <Section icon={Download} title={t("account.downloads")}>
-      <p className="mb-3 text-sm text-muted">Spreadsheet files (CSV) that open in Excel or Google Sheets.</p>
+      <p className="mb-3 text-[15px] text-muted">Spreadsheet files (CSV) that open in Excel or Google Sheets.</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="ghost" onClick={() => downloadFile("/strength/export/workouts.csv", `gymflow-workouts-${day}.csv`).catch((e) => setError(errorText(e)))}><Download size={16} />Every set</Button>
         <Button variant="ghost" onClick={() => downloadFile("/strength/export/body.csv", `gymflow-body-${day}.csv`).catch((e) => setError(errorText(e)))}><Download size={16} />Weigh-ins and tape</Button>
@@ -460,7 +460,7 @@ function PasswordCard({ run }: { run: Run }) {
           <Field label="New password (8+ characters)"><Input type="password" autoComplete="new-password" minLength={8} required value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} /></Field>
           <Field label="New password again"><Input type="password" autoComplete="new-password" minLength={8} required value={form.again} onChange={(e) => setForm({ ...form, again: e.target.value })} /></Field>
         </div>
-        {mismatch ? <p className="text-sm text-red-300" role="alert">The two new passwords are different.</p> : null}
+        {mismatch ? <p className="text-[15px] text-red-300" role="alert">The two new passwords are different.</p> : null}
         <Button type="submit">{t("account.password")}</Button>
       </form>
     </Section>
@@ -471,7 +471,7 @@ function MyDataCard({ run, setError }: { run: Run; setError: (m: string) => void
   const { t } = useI18n();
   return (
     <Section icon={ShieldCheck} title={t("account.data")}>
-      <p className="mb-3 text-sm text-muted">
+      <p className="mb-3 text-[15px] text-muted">
         Under India&apos;s data protection law (DPDP Act 2023) you can get a copy of your data and ask for it to be deleted.
         The gym keeps payment amounts and dates without your name, because tax law requires it.
       </p>

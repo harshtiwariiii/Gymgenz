@@ -43,8 +43,8 @@ export default function SignupPage() {
   if (!SITE.signupEnabled) {
     return (
       <AuthCard title="Get GymFlow for your gym" sub="We set up every new gym with the owner on a short call.">
-        <Link href="/contact" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand font-semibold text-brand-ink hover:bg-brand-hover">Book a free demo <ArrowRight size={18} /></Link>
-        <p className="mt-6 text-sm text-muted">Already have a login? <Link href="/login" className="font-semibold text-ember-text hover:underline">Sign in</Link></p>
+        <Link href="/contact" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-semibold text-brand-ink hover:bg-brand-hover">Book a free demo <ArrowRight size={18} /></Link>
+        <p className="mt-6 text-[15px] text-muted">Already have a login? <Link href="/login" className="font-semibold text-ember-text hover:underline">Sign in</Link></p>
       </AuthCard>
     );
   }
@@ -58,13 +58,13 @@ export default function SignupPage() {
       <ErrorBox message={error} />
       <form onSubmit={submit} className="relative space-y-6">
         <fieldset className="rounded-xl border border-border bg-panel p-4 sm:p-5">
-          <legend className="flex items-center gap-2 px-1 text-sm font-semibold text-ink"><Building2 size={16} className="text-ember-text" aria-hidden />Your gym</legend>
+          <legend className="flex items-center gap-2 px-1 text-[15px] font-semibold text-ink"><Building2 size={16} className="text-ember-text" aria-hidden />Your gym</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Gym name"><Input required minLength={2} maxLength={160} autoComplete="organization" placeholder="Shakti Fitness" value={form.gym_name} onChange={set("gym_name")} /></Field>
             <Field label="City"><Input required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="Bareilly" value={form.city} onChange={set("city")} /></Field>
           </div>
           <div className="mt-4">
-            <div className="text-sm font-medium text-zinc-300" id="lang-label">Language for members and staff</div>
+            <div className="text-[15px] font-medium text-soft" id="lang-label">Language for members and staff</div>
             <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="lang-label">
               {([["hi", "हिंदी"], ["en", "English"]] as const).map(([code, label]) => (
                 <button
@@ -73,7 +73,7 @@ export default function SignupPage() {
                   role="radio"
                   aria-checked={form.language === code}
                   onClick={() => setForm({ ...form, language: code })}
-                  className={cn("h-10 rounded-lg border text-sm font-semibold transition", form.language === code ? "border-ember/60 bg-ember/10 text-ember-text" : "border-border bg-raised text-zinc-300 hover:border-white/20")}
+                  className={cn("h-10 rounded-xl border text-[15px] font-semibold transition", form.language === code ? "border-ember/60 bg-ember/10 text-ember-text" : "border-border bg-raised text-soft hover:border-white/20")}
                 >
                   {label}
                 </button>
@@ -83,7 +83,7 @@ export default function SignupPage() {
         </fieldset>
 
         <fieldset className="rounded-xl border border-border bg-panel p-4 sm:p-5">
-          <legend className="flex items-center gap-2 px-1 text-sm font-semibold text-ink"><UserRound size={16} className="text-ember-text" aria-hidden />You, the owner</legend>
+          <legend className="flex items-center gap-2 px-1 text-[15px] font-semibold text-ink"><UserRound size={16} className="text-ember-text" aria-hidden />You, the owner</legend>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Your name"><Input required minLength={2} maxLength={120} autoComplete="name" value={form.owner_name} onChange={set("owner_name")} /></Field>
             <Field label="Mobile number"><Input required type="tel" inputMode="tel" minLength={10} maxLength={20} pattern="[0-9+\-\s()]+" autoComplete="tel" placeholder="98765 43210" value={form.mobile} onChange={set("mobile")} /></Field>
@@ -102,7 +102,7 @@ export default function SignupPage() {
           <label>Website<input tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} /></label>
         </div>
 
-        <label className="flex items-start gap-3 text-sm text-zinc-300">
+        <label className="flex items-start gap-3 text-[15px] text-soft">
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
           <span>I agree to the <Link href="/terms" target="_blank" className="text-ember-text underline">terms of service</Link> and the <Link href="/privacy" target="_blank" className="text-ember-text underline">privacy policy</Link>, and I will get members&apos; consent before sending them reminders.</span>
         </label>
@@ -111,9 +111,9 @@ export default function SignupPage() {
           {busy ? <><Loader2 size={18} className="animate-spin" />Creating your gym…</> : <>Create my gym<ArrowRight size={18} /></>}
         </Button>
       </form>
-      <div className="mt-6 flex flex-wrap justify-between gap-2 text-sm text-muted">
+      <div className="mt-6 flex flex-wrap justify-between gap-2 text-[15px] text-muted">
         <span>Already have a login? <Link href="/login" className="font-semibold text-ember-text hover:underline">Sign in</Link></span>
-        <Link href="/contact" className="text-zinc-300 underline hover:text-ink">Prefer a call? Book a demo</Link>
+        <Link href="/contact" className="text-soft underline hover:text-ink">Prefer a call? Book a demo</Link>
       </div>
     </AuthCard>
   );

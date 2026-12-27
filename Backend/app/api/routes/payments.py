@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, get_owned, scope_for
@@ -13,6 +13,7 @@ from app.repositories.base import BaseRepository
 from app.schemas import InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, Receipt, UpiLink
 from app.services.billing import SAC_FITNESS, record_payment, settle, void_payment
 from app.services.messaging import receipt_text, upi_uri, whatsapp_link
+from app.services.qr import qr_svg
 
 router = APIRouter()
 invoice_router = APIRouter()
@@ -43,8 +44,15 @@ def list_payments(
         filters += [models.Payment.due_amount > 0, models.Payment.status == "ok"]
     if not include_void:
         filters.append(models.Payment.status == "ok")
-    return BaseRepository(db, models.Payment).list(
-        scope.gym_id, limit, offset, order_by=[models.Payment.payment_date.desc(), models.Payment.created_at.desc()], filters=filters
+    return list(
+        db.scalars(
+            select(models.Payment)
+            .where(models.Payment.gym_id == scope.gym_id, *filters)
+            .options(joinedload(models.Payment.member))  # the names, in the same query
+            .order_by(models.Payment.payment_date.desc(), models.Payment.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
     )
 
 
@@ -99,7 +107,8 @@ def upi_link(member_id: str, amount: Decimal = Query(..., gt=0, le=Decimal("1000
     member = get_owned(db, models.Member, member_id, scope.gym_id, "Member")
     if not scope.gym.upi_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Set the gym's UPI id in Settings first")
-    return UpiLink(upi_uri=upi_uri(scope.gym.upi_id, scope.gym.name, amount, f"GymFlow {member.name}"), amount=amount, payee=scope.gym.name)
+    uri = upi_uri(scope.gym.upi_id, scope.gym.name, amount, f"GymFlow {member.name}")
+    return UpiLink(upi_uri=uri, qr_svg=qr_svg(uri, scale=6).decode(), amount=amount, payee=scope.gym.name)
 
 
 def invoice_out(inv: models.Invoice) -> InvoiceOut:

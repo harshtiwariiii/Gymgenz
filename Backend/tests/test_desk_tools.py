@@ -153,3 +153,31 @@ def test_trainers_do_not_see_the_gyms_money(client, auth):
     assert (trainer["revenue"], trainer["revenue_this_month"], trainer["dues_outstanding"]) == (None, None, None)
     assert client.get(f"{API}/dashboard/summary", headers=auth("reception@gymflow.example.com")).json()["revenue"] is not None
     assert client.get(f"{API}/reports/business-overview", headers=auth("trainer@gymflow.example.com")).status_code == 403
+
+
+def test_plans_that_ran_out_do_not_hide_the_running_ones(client, gym):
+    """The list was ordered by end date from the oldest, 200 rows at most: after a year or two
+    a gym saw only memberships that ended long ago."""
+    m = add(client, gym, "Old Timer", "9000011111")
+    plan = client.get(f"{API}/membership-plans", headers=gym["headers"]).json()[0]
+    sold = client.post(f"{API}/memberships", headers=gym["headers"], json={"member_id": m["id"], "plan_id": plan["id"]}).json()
+    with SessionLocal() as db:
+        for i in range(3):
+            days = {"start_date": TODAY - timedelta(days=800 - i), "expiry_date": TODAY - timedelta(days=700 - i)}
+            db.add(models.Membership(gym_id=m["gym_id"], member_id=m["id"], plan_id=plan["id"], status="expired", **days))
+        db.commit()
+    running = client.get(f"{API}/memberships?ended=false", headers=gym["headers"]).json()
+    assert [r["id"] for r in running] == [sold["id"]]
+    over = client.get(f"{API}/memberships?ended=true", headers=gym["headers"]).json()
+    assert [r["days_left"] for r in over] == [-698, -699, -700]
+    assert client.get(f"{API}/memberships?cancelled=true", headers=gym["headers"]).json() == []
+    client.post(f"{API}/memberships/{sold['id']}/cancel", headers=gym["headers"], json={"reason": "moved city"})
+    assert [r["id"] for r in client.get(f"{API}/memberships?cancelled=true", headers=gym["headers"]).json()] == [sold["id"]]
+
+
+def test_payments_list_has_names_and_upi_link_has_a_qr(client, auth):
+    owner = auth("owner@gymflow.example.com")
+    rows = client.get(f"{API}/payments", headers=owner).json()
+    assert rows and all(r["member_name"] for r in rows)
+    link = client.get(f"{API}/payments/upi-link?member_id={rows[0]['member_id']}&amount=500", headers=owner).json()
+    assert link["qr_svg"].lstrip().startswith(("<?xml", "<svg")) and "am=500" in link["upi_uri"]

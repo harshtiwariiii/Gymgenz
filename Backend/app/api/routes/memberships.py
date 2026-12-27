@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, get_owned, scope_for
@@ -64,6 +64,8 @@ def list_memberships(
     member_id: str | None = None,
     expiring_within_days: int | None = Query(None, ge=0, le=90),
     include_cancelled: bool = False,
+    cancelled: bool = Query(False, description="true: only cancelled plans, newest first"),
+    ended: bool | None = Query(None, description="true: only plans that ran out, newest first; false: only plans still running"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -73,11 +75,23 @@ def list_memberships(
     stmt = select(models.Membership).where(models.Membership.gym_id == scope.gym_id)
     if member_id:
         stmt = stmt.where(models.Membership.member_id == member_id)
-    if not include_cancelled:
+    if cancelled:
+        stmt = stmt.where(models.Membership.status == "cancelled")
+    elif not include_cancelled:
         stmt = stmt.where(models.Membership.status != "cancelled")
     if expiring_within_days is not None:
         stmt = stmt.where(models.Membership.status == "active", models.Membership.expiry_date.between(today, today + timedelta(days=expiring_within_days)))
-    rows = db.scalars(stmt.order_by(models.Membership.expiry_date).limit(limit).offset(offset))
+    order = [models.Membership.expiry_date, models.Membership.id]
+    if cancelled:
+        order = [models.Membership.cancelled_on.desc(), models.Membership.id]
+    elif ended is True:
+        stmt = stmt.where(models.Membership.expiry_date < today)
+        order = [models.Membership.expiry_date.desc(), models.Membership.id]
+    elif ended is False:
+        stmt = stmt.where(models.Membership.expiry_date >= today)
+    # The names come in the same query, not one more query for each row.
+    stmt = stmt.options(joinedload(models.Membership.member), joinedload(models.Membership.plan))
+    rows = db.scalars(stmt.order_by(*order).limit(limit).offset(offset))
     return [detail(ms, today) for ms in rows]
 
 

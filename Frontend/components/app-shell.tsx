@@ -163,7 +163,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="min-w-0 md:hidden"><div className="truncate text-sm font-semibold text-ink">{user.gym?.name ?? "GymFlow"}</div></div>
           <div className="hidden min-w-0 md:block">
             <div className="truncate text-sm font-semibold text-ink">{user.name}</div>
-            <div className="text-xs text-muted">{role ? t(`role.${role}`) : ""}{user.gym ? ` · ${user.gym.name}` : ""}</div>
+            <div className="text-xs text-muted">{role ? t(`role.${role}`) : ""}{user.gym ? `, ${user.gym.name}` : ""}</div>
           </div>
           <button
             className="ml-auto h-10 rounded-full bg-raised px-4 pt-[3px] text-sm font-semibold text-ink transition hover:bg-[#33333B]"
@@ -186,7 +186,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           return (
             <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-semibold", active ? "text-white" : "text-muted")}>
               <Icon size={21} className={active ? "text-ember" : undefined} aria-hidden />
-              <span className="max-w-full truncate px-1">{t(item.key)}</span>
+              <span className="max-w-full truncate px-1">{t(item.href === "/staff" ? "nav.staffShort" : item.key)}</span>
             </Link>
           );
         })}

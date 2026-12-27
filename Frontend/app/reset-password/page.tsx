@@ -36,7 +36,7 @@ function ResetForm() {
     return (
       <>
         <Notice message="Password changed. You were signed out on every other device." />
-        <Link href="/login" className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-brand font-semibold text-brand-ink hover:bg-brand-hover">Sign in</Link>
+        <Link href="/login" className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-brand font-semibold text-brand-ink hover:bg-brand-hover">Sign in</Link>
       </>
     );
   }

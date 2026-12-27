@@ -132,6 +132,7 @@ export type Payment = {
   void_reason: string | null;
   refunded: boolean;
   voided_at: string | null;
+  member_name: string;
 };
 
 export type Invoice = {

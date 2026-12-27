@@ -92,6 +92,18 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
   }
 }
 
+/* Printing a member's QR card prints the card and nothing around it. */
+@media print {
+  body:has(.print-card) * { visibility: hidden; }
+  body:has(.print-card) .print-card, body:has(.print-card) .print-card * { visibility: visible; color: #111 !important; }
+  .print-card { position: fixed; inset: 0 auto auto 0; width: 70mm; }
+}
+
+/* A long name or a row of chips scrolls or wraps inside its card; it never widens the page. */
+.grid > * {
+  min-width: 0;
+}
+
 /* Night gym buttons swell a little under the finger and spring back. */
 .touch-grow {
   touch-action: manipulation;

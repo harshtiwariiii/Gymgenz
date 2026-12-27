@@ -27,7 +27,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthCard title="Forgot your password?" sub="We will email you a link to set a new one · पासवर्ड भूल गए? हम ईमेल पर लिंक भेजेंगे।">
+    <AuthCard title="Forgot your password?" sub="We will email you a link to set a new one, पासवर्ड भूल गए? हम ईमेल पर लिंक भेजेंगे।">
       <ErrorBox message={error} />
       <Notice message={notice} />
       {notice ? null : (
@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
           <Button className="h-12 w-full text-base" disabled={sending}>{sending ? "Sending…" : "Email me a reset link"}</Button>
         </form>
       )}
-      <div className="mt-6 space-y-3 text-sm text-muted">
+      <div className="mt-6 space-y-3 text-[15px] text-muted">
         <p>Staff and members without email access: ask your gym owner to set a new password for you. Gym owners can also ask GymFlow support.</p>
         <Link href="/login" className="inline-block font-semibold text-ember-text hover:underline">← Back to sign in</Link>
       </div>

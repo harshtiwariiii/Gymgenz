@@ -23,17 +23,17 @@ export function AuthCard({ title, sub, children, wide = false }: { title: string
           <h2 className="text-4xl font-extrabold leading-tight tracking-tight text-ink">
             Your gym&apos;s register, <span className="text-gradient">on your phone.</span>
           </h2>
-          <p className="mt-3 text-lg text-zinc-400" lang="hi">रजिस्टर, रिन्यूअल और बकाया, सब एक जगह।</p>
+          <p className="mt-3 text-lg text-muted" lang="hi">रजिस्टर, रिन्यूअल और बकाया, सब एक जगह।</p>
           <ul className="mt-8 space-y-4">
             {POINTS.map((p) => (
-              <li key={p.text} className="flex items-center gap-3 text-zinc-300">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ember/10 text-ember-text ring-1 ring-ember/20"><p.icon size={18} aria-hidden /></span>
+              <li key={p.text} className="flex items-center gap-3 text-soft">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ember/10 text-ember-text ring-1 ring-ember/20"><p.icon size={18} aria-hidden /></span>
                 {p.text}
               </li>
             ))}
           </ul>
         </div>
-        <div className="relative flex items-center gap-2 text-sm text-zinc-400">
+        <div className="relative flex items-center gap-2 text-[15px] text-muted">
           <Check size={16} className="text-ember-text" aria-hidden />Each gym sees only its own data. Daily backups.
         </div>
       </aside>

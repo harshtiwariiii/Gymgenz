@@ -56,7 +56,7 @@ export function ClockCard({ onChange }: { onChange?: () => void }) {
           </div>
           <p className="mt-0.5 text-[15px] leading-5 text-soft">
             {open ? w("since", { time: clock(open.started_at, lang, user?.gym?.timezone) }) : w("hint")}
-            {mine && mine.minutes_today > 0 ? ` · ${w("today", { time: hours(mine.minutes_today) })}` : ""}
+            {mine && mine.minutes_today > 0 ? `, ${w("today", { time: hours(mine.minutes_today) })}` : ""}
           </p>
         </div>
         <Button className="h-[52px] px-7 text-lg max-sm:w-full" variant={open ? "ghost" : "primary"} disabled={!mine || busy} onClick={() => tap(open ? "clock-out" : "clock-in")}>{open ? w("out") : w("in")}</Button>

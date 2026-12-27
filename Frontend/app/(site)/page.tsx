@@ -9,7 +9,7 @@ import { INCLUDED, PLANS, SITE, START_HREF } from "@/lib/site";
 const pilot = !SITE.pricingEnabled;
 
 export const metadata: Metadata = {
-  title: { absolute: "GymFlow · Gym software for small-city gyms in India" },
+  title: { absolute: "GymFlow, Gym software for small-city gyms in India" },
   description: pilot
     ? "Run your gym from your phone: members, renewals, UPI and dues, WhatsApp reminders, QR check-in, GST invoices, plus calorie and strength trackers for your members. Free during our pilot with local gyms."
     : "Run your gym from your phone: members, renewals, UPI and dues, WhatsApp reminders, QR check-in, GST invoices, plus calorie and strength trackers for your members. Free for up to 50 members.",
@@ -228,7 +228,7 @@ function PilotOffer() {
             <div className="font-bold text-ink">Pilot gym</div>
             <div className="text-3xl font-extrabold text-ember-text">Free</div>
           </div>
-          <div className="mt-1 text-sm text-muted">Unlimited members · unlimited staff logins</div>
+          <div className="mt-1 text-sm text-muted">Unlimited members, unlimited staff logins</div>
           <ul className="mt-5 grid gap-2.5 text-sm text-zinc-300 sm:grid-cols-2">
             {[...INCLUDED, "WhatsApp renewal reminders", "UPI payment links", "Excel (CSV) export"].map((item) => (
               <li key={item} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-ember-text" aria-hidden />{item}</li>
@@ -253,7 +253,7 @@ function PricingTeaser() {
             <div key={p.code} className={`rounded-2xl border bg-panel p-6 ${p.code === "basic" ? "border-ember/50 shadow-lift" : "border-border"}`}>
               <div className="font-bold text-ink">{p.name}</div>
               <div className="mt-2 text-3xl font-extrabold text-ink">{p.price ? `₹${p.price}` : "Free"}<span className="text-base font-normal text-muted">{p.price ? " / month" : ""}</span></div>
-              <div className="mt-1 text-sm text-muted">{p.members} · {p.staff}</div>
+              <div className="mt-1 text-sm text-muted">{p.members}, {p.staff}</div>
             </div>
           ))}
         </div>
@@ -276,7 +276,7 @@ function HeroPreview() {
       <div className="relative rounded-3xl border border-white/10 bg-panel/90 p-4 backdrop-blur">
         <div className="flex items-center gap-1.5 px-1 pb-3" aria-hidden>
           <span className="h-2.5 w-2.5 rounded-full bg-white/15" /><span className="h-2.5 w-2.5 rounded-full bg-white/15" /><span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-          <span className="ml-3 text-xs text-zinc-400">Dashboard · Your gym</span>
+          <span className="ml-3 text-xs text-zinc-400">Dashboard, Your gym</span>
         </div>
         <div className="grid grid-cols-2 gap-3">
           {tiles.map((t) => (
@@ -292,7 +292,7 @@ function HeroPreview() {
             <span className="rounded-full bg-[#25D366]/15 px-2 py-0.5 text-[11px] font-semibold text-[#5ee08f]">WhatsApp ready</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["Rahul S.", "Quarterly · ends Thu"], ["Priya K.", "Monthly · ends Fri"], ["Aman V.", "Annual · ends Sat"]].map(([name, plan]) => (
+            {[["Rahul S.", "Quarterly, ends Thu"], ["Priya K.", "Monthly, ends Fri"], ["Aman V.", "Annual, ends Sat"]].map(([name, plan]) => (
               <li key={name} className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3 py-2">
                 <span className="text-ink">{name}</span><span className="text-xs text-muted">{plan}</span>
               </li>
@@ -317,7 +317,7 @@ function FoodPreview() {
         {[["Dal (toor)", "180 g", "209 kcal"], ["Roti", "120 g", "356 kcal"], ["Paneer bhurji", "150 g", "389 kcal"]].map(([food, g, kcal]) => (
           <li key={food} className="flex items-center justify-between rounded-lg bg-white/[0.03] px-3 py-2">
             <span className="text-ink">{food}</span>
-            <span className="text-xs text-muted">{g} · {kcal}</span>
+            <span className="text-xs text-muted">{g}, {kcal}</span>
           </li>
         ))}
       </ul>
@@ -330,7 +330,7 @@ function StrengthPreview() {
   return (
     <div className="mt-5 rounded-xl border border-border bg-raised p-4" aria-label="Example strength chart">
       <div className="flex items-center justify-between">
-        <div className="text-sm font-semibold text-ink">Chest · Bench press</div>
+        <div className="text-sm font-semibold text-ink">Chest, Bench press</div>
         <span className="inline-flex items-center gap-1 rounded-full bg-ember/15 px-2 py-0.5 text-xs font-semibold text-ember-text"><TrendingUp size={12} aria-hidden />+1.2 kg / week</span>
       </div>
       <div className="mt-1 text-xs text-muted">Estimated one-rep max, last 7 weeks</div>

@@ -176,7 +176,7 @@ function Request({ r, plans, w, onDone, onError }: { r: JoinRequest; plans: Plan
           <Avatar name={r.name} size={48} />
           <div className="min-w-0">
             <h2 className="break-words text-2xl font-extrabold leading-7">{r.name}</h2>
-            <p className="text-[15px] leading-5 text-soft"><a href={`tel:${r.mobile_number}`} className="font-semibold text-white">{r.mobile_number}</a> · {w("sent", { when: `${dayOf(r.created_at, lang, zone)}, ${clock(r.created_at, lang, zone)}` })}</p>
+            <p className="text-[15px] leading-5 text-soft"><a href={`tel:${r.mobile_number}`} className="font-semibold text-white">{r.mobile_number}</a>, {w("sent", { when: `${dayOf(r.created_at, lang, zone)}, ${clock(r.created_at, lang, zone)}` })}</p>
           </div>
         </div>
         {r.existing_member_id ? <p className="mt-3 border-l-4 border-record pl-3 text-[15px] font-semibold leading-5">{w("dup", { name: r.existing_member_name ?? "" })} <Link href={`/members/${r.existing_member_id}`} className="underline underline-offset-4">{w("dupOpen")}</Link></p> : null}
@@ -189,7 +189,7 @@ function Request({ r, plans, w, onDone, onError }: { r: JoinRequest; plans: Plan
           <Field label={w("plan")}>
             <Select value={form.plan_id} onChange={(e) => setForm({ ...form, plan_id: e.target.value })}>
               <option value="">{w("noPlan")}</option>
-              {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {inr(p.price)}</option>)}
+              {plans.map((p) => <option key={p.id} value={p.id}>{p.name}, {inr(p.price)}</option>)}
             </Select>
           </Field>
           {plan ? (

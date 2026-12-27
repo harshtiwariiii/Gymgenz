@@ -716,6 +716,7 @@ class PaymentOut(ORMModel):
     void_reason: str | None = None
     refunded: bool = False
     voided_at: datetime | None = None
+    member_name: str
 
 
 class Receipt(BaseModel):
@@ -727,6 +728,7 @@ class Receipt(BaseModel):
 
 class UpiLink(BaseModel):
     upi_uri: str
+    qr_svg: str
     amount: Decimal
     payee: str
 

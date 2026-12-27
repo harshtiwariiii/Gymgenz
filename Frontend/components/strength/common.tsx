@@ -65,7 +65,7 @@ const TONE_COLOR = { good: VIZ.good, warn: VIZ.warning, info: VIZ.muted };
 export function Note({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   const Icon = TONE_ICON[tone];
   return (
-    <div className="flex gap-2.5 rounded-lg border border-border bg-white/[0.02] p-3 text-sm text-zinc-200">
+    <div className="flex gap-2.5 rounded-xl border border-border bg-white/[0.02] p-3 text-[15px] text-soft">
       <Icon size={17} color={TONE_COLOR[tone]} className="mt-0.5 shrink-0" aria-hidden />
       <div>{children}</div>
     </div>

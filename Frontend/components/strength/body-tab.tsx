@@ -94,7 +94,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <Card className="p-4">
           <h2 className="font-bold text-ink">Weigh in</h2>
-          <p className="mt-0.5 text-xs text-muted">Best in the morning, after the toilet, before food. Measure with a tape once every 2 to 4 weeks.</p>
+          <p className="mt-0.5 text-sm text-muted">Best in the morning, after the toilet, before food. Measure with a tape once every 2 to 4 weeks.</p>
           <form onSubmit={saveEntry} className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label={t("date")}><Input type="date" max={today()} value={form.logged_on} onChange={(e) => setForm({ ...form, logged_on: e.target.value })} required /></Field>
             <Field label="Weight kg"><Input type="number" inputMode="decimal" min={20.1} max={399.9} step={0.1} value={form.weight_kg} onChange={(e) => setForm({ ...form, weight_kg: e.target.value })} placeholder={data?.latest_weight_kg ? String(num(data.latest_weight_kg)) : "70.0"} /></Field>
@@ -115,7 +115,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
             <Field label="Target weight kg (optional)"><Input type="number" inputMode="decimal" min={20.1} max={399.9} step={0.1} value={target} onChange={(e) => setTarget(e.target.value)} /></Field>
             <Button variant="ghost" onClick={saveGoal}>Save goal</Button>
           </div>
-          <p className="mt-3 text-xs text-muted">Healthy pace a week: lean gain 0.1 to 0.5% of body weight, fat loss 0.25 to 1%.</p>
+          <p className="mt-3 text-sm text-muted">Healthy pace a week: lean gain 0.1 to 0.5% of body weight, fat loss 0.25 to 1%.</p>
         </Card>
       </div>
 
@@ -126,7 +126,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
         <StatTile
           label="Pace"
           value={data?.weekly_rate_kg ? `${signed(num(data.weekly_rate_kg), " kg", 2)} / wk` : "—"}
-          sub={data?.weekly_rate_pct ? `${signed(num(data.weekly_rate_pct), "%", 2)} of body weight a week${data.weeks_to_target ? ` · target in about ${data.weeks_to_target} weeks` : ""}` : "needs 3 weigh-ins over a week"}
+          sub={data?.weekly_rate_pct ? `${signed(num(data.weekly_rate_pct), "%", 2)} of body weight a week${data.weeks_to_target ? `, target in about ${data.weeks_to_target} weeks` : ""}` : "needs 3 weigh-ins over a week"}
         />
       </div>
       {data ? <div className="mt-3"><Note tone={data.pace}>{data.advice}</Note></div> : null}
@@ -145,8 +145,8 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
             reference={data.target_weight_kg ? { value: num(data.target_weight_kg), label: `Target ${kg(data.target_weight_kg)}` } : null}
             points={data.points.map((p) => ({ x: dayNumber(p.logged_on), label: dayLabel(p.logged_on), line: num(p.avg7_kg), dot: num(p.weight_kg) }))}
           />
-        ) : <p className="text-sm text-muted">Save your weight a few times to see the trend.</p>}
-        <p className="mt-2 text-xs text-muted">Daily weight swings 1 to 2 kg with water, salt and food. The 7-day average shows the real trend.</p>
+        ) : <p className="text-[15px] text-muted">Save your weight a few times to see the trend.</p>}
+        <p className="mt-2 text-sm text-muted">Daily weight swings 1 to 2 kg with water, salt and food. The 7-day average shows the real trend.</p>
       </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -163,17 +163,17 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
                 </tr>
               ))}
             </Table>
-          ) : <p className="mt-2 text-sm text-muted">No tape measurements yet. Waist going down while weight holds means fat loss with muscle kept.</p>}
+          ) : <p className="mt-2 text-[15px] text-muted">No tape measurements yet. Waist going down while weight holds means fat loss with muscle kept.</p>}
         </Card>
         <Card className="p-4">
           <h2 className="font-bold text-ink">Protein</h2>
           {data?.protein_g_per_kg ? (
             <>
               <div className="mt-2 text-2xl font-semibold text-ink">{num(data.protein_g_per_kg).toFixed(1)} g <span className="text-base font-normal text-muted">per kg a day</span></div>
-              <div className="text-xs text-muted">{num(data.protein_g_per_day)} g a day on average, {data.protein_days} logged day{data.protein_days === 1 ? "" : "s"} of the last 7</div>
+              <div className="text-sm text-muted">{num(data.protein_g_per_day)} g a day on average, {data.protein_days} logged day{data.protein_days === 1 ? "" : "s"} of the last 7</div>
               {data.protein_advice ? <div className="mt-3"><Note tone={num(data.protein_g_per_kg) >= 1.6 ? "good" : "warn"}>{data.protein_advice}</Note></div> : null}
             </>
-          ) : <p className="mt-2 text-sm text-muted">Log your food in <Link className="font-semibold text-ember-text" href="/nutrition">Food</Link> to see protein per kg of body weight. 1.6 to 2.2 g per kg helps muscle grow.</p>}
+          ) : <p className="mt-2 text-[15px] text-muted">Log your food in <Link className="font-semibold text-ember-text" href="/nutrition">Food</Link> to see protein per kg of body weight. 1.6 to 2.2 g per kg helps muscle grow.</p>}
         </Card>
       </div>
 
@@ -189,7 +189,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
                   {(["waist_cm", "chest_cm", "arm_cm", "thigh_cm"] as const).map((f) => <td key={f} className="p-3">{e[f] ? num(e[f]) : "—"}</td>)}
                   <td className="p-3 text-right">
                     <button
-                      className="rounded-md p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
+                      className="rounded-xl p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
                       aria-label={`Delete entry for ${dayLabel(e.logged_on)}`}
                       onClick={async () => {
                         try {
@@ -206,9 +206,9 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
                 </tr>
               ))}
             </Table>
-            {data.entries.length > 30 ? <p className="border-t border-border p-3 text-xs text-muted">Showing the latest 30 of {data.entries.length} entries in this range.</p> : null}
+            {data.entries.length > 30 ? <p className="border-t border-border p-3 text-sm text-muted">Showing the latest 30 of {data.entries.length} entries in this range.</p> : null}
           </>
-        ) : <p className="p-4 text-sm text-muted">No entries in this range.</p>}
+        ) : <p className="p-4 text-[15px] text-muted">No entries in this range.</p>}
       </Card>
     </div>
   );

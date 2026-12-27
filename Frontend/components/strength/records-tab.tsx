@@ -30,7 +30,7 @@ function ProfileLine({ profile, own }: { profile: TrainingProfile | null; own: b
   ].filter(Boolean) : [];
   if (!parts.length && !own) return null;
   return (
-    <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-300">
+    <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-soft">
       {parts.length ? parts.map((x, i) => <span key={i} className="rounded-full bg-white/5 px-2.5 py-0.5 ring-1 ring-inset ring-white/10">{x}</span>) : <span className="text-muted">Add your height, age and sex for calorie targets and strength levels.</span>}
       {own ? <Link href="/account" className="font-medium text-ember-text hover:underline">{parts.length ? "Edit" : "Add them in My account"}</Link> : null}
     </p>
@@ -39,7 +39,7 @@ function ProfileLine({ profile, own }: { profile: TrainingProfile | null; own: b
 
 function Level({ r }: { r: PersonalRecord }) {
   if (!r.level) return null;
-  return <div className="text-xs text-muted"><span className="font-medium text-zinc-300">{r.level}</span>{r.next_level ? ` · ${r.next_level} at ${kg(r.next_level_kg)}` : ""}</div>;
+  return <div className="text-sm text-muted"><span className="font-medium text-soft">{r.level}</span>{r.next_level ? `, ${r.next_level} at ${kg(r.next_level_kg)}` : ""}</div>;
 }
 
 export function RecordsTab({ memberId, version, onError, onStart }: Props) {
@@ -62,7 +62,7 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
   if (data && data.records.length === 0) {
     return (
       <Card>
-        <EmptyState icon={Dumbbell} title="No records yet" text="Log a few workouts and your best lifts, streaks and coach's notes show up here." action={<button className="text-sm font-semibold text-ember-text" onClick={onStart}>Type your first workout</button>} />
+        <EmptyState icon={Dumbbell} title="No records yet" text="Log a few workouts and your best lifts, streaks and coach's notes show up here." action={<button className="text-[15px] font-semibold text-ember-text" onClick={onStart}>Type your first workout</button>} />
       </Card>
     );
   }
@@ -85,14 +85,14 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
               {r.new_pr ? <Badge tone="good"><Trophy size={11} className="mr-1" aria-hidden />New</Badge> : null}
               {r.plateau ? <Badge tone="warn">Stuck 3 wk</Badge> : null}
             </div>
-            <div className="text-xs text-muted">{muscleName(r.primary_muscle)} · {r.sessions} session{r.sessions === 1 ? "" : "s"}</div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm" style={{ fontVariantNumeric: "tabular-nums" }}>
-              <div><dt className="text-xs text-muted">Best (e1RM)</dt><dd className="font-semibold text-ink">{kg(r.best_e1rm_kg)} <span className="text-xs font-normal text-muted">{dayLabel(r.best_on)}</span></dd></div>
-              <div><dt className="text-xs text-muted">Best set</dt><dd>{r.best_set}</dd></div>
-              <div><dt className="text-xs text-muted">Since start</dt><dd>{r.gain_pct === null ? "—" : signed(num(r.gain_pct), "%", 1)} <span className="text-xs text-muted">from {kg(r.first_e1rm_kg)}</span></dd></div>
-              <div><dt className="text-xs text-muted">× body weight</dt><dd>{r.relative_to_bw ? `${num(r.relative_to_bw).toFixed(2)}×` : "—"}<Level r={r} /></dd></div>
+            <div className="text-sm text-muted">{muscleName(r.primary_muscle)}, {r.sessions} session{r.sessions === 1 ? "" : "s"}</div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[15px]" style={{ fontVariantNumeric: "tabular-nums" }}>
+              <div><dt className="text-sm text-muted">Best (e1RM)</dt><dd className="font-semibold text-ink">{kg(r.best_e1rm_kg)} <span className="text-sm font-normal text-muted">{dayLabel(r.best_on)}</span></dd></div>
+              <div><dt className="text-sm text-muted">Best set</dt><dd>{r.best_set}</dd></div>
+              <div><dt className="text-sm text-muted">Since start</dt><dd>{r.gain_pct === null ? "—" : signed(num(r.gain_pct), "%", 1)} <span className="text-sm text-muted">from {kg(r.first_e1rm_kg)}</span></dd></div>
+              <div><dt className="text-sm text-muted">× body weight</dt><dd>{r.relative_to_bw ? `${num(r.relative_to_bw).toFixed(2)}×` : "—"}<Level r={r} /></dd></div>
             </dl>
-            {r.next ? <div className="mt-3 rounded-md bg-white/[0.03] px-3 py-2 text-sm"><span className="text-xs text-muted">Next time </span><span className="text-ink">{r.next.text}</span>{r.next.alt ? <div className="text-xs text-muted">{r.next.alt}</div> : null}</div> : null}
+            {r.next ? <div className="mt-3 rounded-xl bg-white/[0.03] px-3 py-2 text-[15px]"><span className="text-sm text-muted">Next time </span><span className="text-ink">{r.next.text}</span>{r.next.alt ? <div className="text-sm text-muted">{r.next.alt}</div> : null}</div> : null}
           </Card>
         ))}
       </div>
@@ -102,23 +102,23 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
             <tr key={r.exercise_id} className="border-t border-border align-top" style={{ fontVariantNumeric: "tabular-nums" }}>
               <td className="p-3">
                 <div className="font-semibold text-ink">{r.exercise_name}</div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
-                  {muscleName(r.primary_muscle)} · {r.sessions} session{r.sessions === 1 ? "" : "s"}
+                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-sm text-muted">
+                  {muscleName(r.primary_muscle)}, {r.sessions} session{r.sessions === 1 ? "" : "s"}
                   {r.new_pr ? <Badge tone="good"><Trophy size={11} className="mr-1" aria-hidden />New</Badge> : null}
                   {r.plateau ? <Badge tone="warn">Stuck 3 wk</Badge> : null}
                 </div>
               </td>
-              <td className="p-3"><div className="font-semibold text-ink">{kg(r.best_e1rm_kg)}</div><div className="text-xs text-muted">{dayLabel(r.best_on)}</div></td>
+              <td className="p-3"><div className="font-semibold text-ink">{kg(r.best_e1rm_kg)}</div><div className="text-sm text-muted">{dayLabel(r.best_on)}</div></td>
               <td className="p-3">{r.best_set}</td>
-              <td className="p-3">{kg(r.heaviest_kg, 2)} × {r.heaviest_reps}<div className="text-xs text-muted">{dayLabel(r.heaviest_on)}</div></td>
-              <td className="p-3">{r.gain_pct === null ? "—" : <span className="font-semibold text-ink">{signed(num(r.gain_pct), "%", 1)}</span>}<div className="text-xs text-muted">from {kg(r.first_e1rm_kg)}</div></td>
+              <td className="p-3">{kg(r.heaviest_kg, 2)} × {r.heaviest_reps}<div className="text-sm text-muted">{dayLabel(r.heaviest_on)}</div></td>
+              <td className="p-3">{r.gain_pct === null ? "—" : <span className="font-semibold text-ink">{signed(num(r.gain_pct), "%", 1)}</span>}<div className="text-sm text-muted">from {kg(r.first_e1rm_kg)}</div></td>
               <td className="p-3">{r.relative_to_bw ? `${num(r.relative_to_bw).toFixed(2)}×` : "—"}<Level r={r} /></td>
-              <td className="p-3">{r.next ? <><div className="text-ink">{r.next.text}</div>{r.next.alt ? <div className="text-xs text-muted">{r.next.alt}</div> : null}</> : "—"}</td>
+              <td className="p-3">{r.next ? <><div className="text-ink">{r.next.text}</div>{r.next.alt ? <div className="text-sm text-muted">{r.next.alt}</div> : null}</> : "—"}</td>
             </tr>
           ))}
         </Table>
       </Card>
-      <p className="mt-2 text-xs text-muted">Best = estimated one-rep max from any set. × body wt = that best divided by your body weight on the day. Next time: one more rep until about 12, then the smallest jump in weight.
+      <p className="mt-2 text-sm text-muted">Best = estimated one-rep max from any set. × body wt = that best divided by your body weight on the day. Next time: one more rep until about 12, then the smallest jump in weight.
         Level (bench, squat, deadlift, overhead press): rough gym standards for {own ? "your" : "their"} sex and body weight; the weight shown is the best (e1RM) that reaches the next one.</p>
 
       <SectionTitle>{t("strength.calendar")}</SectionTitle>
@@ -144,8 +144,8 @@ export function RecordsTab({ memberId, version, onError, onStart }: Props) {
           <SectionTitle>No direct work for 2 weeks</SectionTitle>
           <div className="flex flex-wrap gap-2">
             {data.neglected.map((n) => (
-              <span key={n.muscle} className="rounded-full border border-border bg-white/[0.03] px-3 py-1 text-xs text-zinc-300">
-                <span className="font-semibold text-ink">{muscleName(n.muscle)}</span> · {n.last_on ? `${n.days_ago} days ago` : "never"}
+              <span key={n.muscle} className="rounded-full border border-border bg-white/[0.03] px-3 py-1 text-sm text-soft">
+                <span className="font-semibold text-ink">{muscleName(n.muscle)}</span>, {n.last_on ? `${n.days_ago} days ago` : "never"}
               </span>
             ))}
           </div>

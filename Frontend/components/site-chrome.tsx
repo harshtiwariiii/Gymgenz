@@ -65,7 +65,7 @@ export function SiteFooter() {
           {SITE.supportEmail ? <a href={`mailto:${SITE.supportEmail}`} className="hover:text-ink">{SITE.supportEmail}</a> : null}
         </nav>
       </div>
-      <div className="border-t border-white/[0.06] py-5 text-center text-xs text-zinc-400">© {new Date().getFullYear()} {SITE.company} · Made in India</div>
+      <div className="border-t border-white/[0.06] py-5 text-center text-xs text-zinc-400">© {new Date().getFullYear()} {SITE.company}, Made in India</div>
     </footer>
   );
 }

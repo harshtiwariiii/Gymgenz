@@ -61,7 +61,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
         <Select className="w-44" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} aria-label="Time range">
           {RANGES.map((r) => <option key={r.weeks} value={r.weeks}>{r.label}</option>)}
         </Select>
-        {progress ? <span className="text-xs text-muted">From the week of {dayLabel(progress.from_week)}</span> : null}
+        {progress ? <span className="text-sm text-muted">From the week of {dayLabel(progress.from_week)}</span> : null}
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -69,7 +69,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
           sub={insights?.days_target && insights.days_target > 1 ? `weeks in a row with ${insights.days_target}+ days` : "weeks in a row with training"} />
         <StatTile label="This week"
           value={insights?.days_target ? `${insights.days_this_week} of ${insights.days_target}` : `${insights?.days_this_week ?? 0} day${insights?.days_this_week === 1 ? "" : "s"}`}
-          sub={`${insights?.days_target ? "training days · " : ""}about ${num(insights?.avg_days_per_week).toLocaleString("en-IN")} a week lately`} />
+          sub={`${insights?.days_target ? "training days, " : ""}about ${num(insights?.avg_days_per_week).toLocaleString("en-IN")} a week lately`} />
         <StatTile label="New records" value={String(monthIsNow ? thisMonth?.prs ?? 0 : 0)} sub="this month" />
         <StatTile
           label="Strength gain"
@@ -81,9 +81,9 @@ export function ProgressTab({ memberId, version, onError }: Props) {
 
       <SectionTitle
         action={
-          <div className="flex rounded-lg border border-border p-0.5 text-xs font-semibold" role="group" aria-label="Sets basis">
+          <div className="flex rounded-xl border border-border p-0.5 text-sm font-semibold" role="group" aria-label="Sets basis">
             {(["avg", "week"] as const).map((b) => (
-              <button key={b} onClick={() => setBasis(b)} aria-pressed={basis === b} className={`rounded-md px-2.5 py-1 ${basis === b ? "bg-white/10 text-ink" : "text-muted hover:text-ink"}`}>
+              <button key={b} onClick={() => setBasis(b)} aria-pressed={basis === b} className={`rounded-xl px-2.5 py-1 ${basis === b ? "bg-white/10 text-ink" : "text-muted hover:text-ink"}`}>
                 {b === "avg" ? "4-week average" : "This week"}
               </button>
             ))}
@@ -103,15 +103,15 @@ export function ProgressTab({ memberId, version, onError }: Props) {
               return { key: m.muscle, name: muscleName(m.muscle), value, secondary: basis === "avg" ? `this week ${num(m.this_week)}` : `4-wk avg ${num(m.avg_4w)}`, status };
             })}
           />
-        ) : <p className="text-sm text-muted">{t("noData")}</p>}
-        <p className="mt-3 text-xs text-muted">A set counts 1 for its main muscle and ½ for each helper (bench press: chest 1, triceps and shoulders ½). 10 to 20 hard sets a week per muscle is where most people grow best.</p>
+        ) : <p className="text-[15px] text-muted">{t("noData")}</p>}
+        <p className="mt-3 text-sm text-muted">A set counts 1 for its main muscle and ½ for each helper (bench press: chest 1, triceps and shoulders ½). 10 to 20 hard sets a week per muscle is where most people grow best.</p>
       </Card>
 
       {insights && insights.balance.length ? (
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           {insights.balance.map((b) => (
             <Card key={b.name} className="p-4">
-              <div className="mb-2 text-sm font-bold text-ink">{b.name === "push_pull" ? "Push vs pull" : "Quads vs hamstrings"} <span className="font-normal text-muted">· sets, last 4 weeks</span></div>
+              <div className="mb-2 text-[15px] font-bold text-ink">{b.name === "push_pull" ? "Push vs pull" : "Quads vs hamstrings"} <span className="font-normal text-muted">· sets, last 4 weeks</span></div>
               <SplitBar parts={b.name === "push_pull"
                 ? [{ name: "Push", value: b.a, color: VIZ.series1 }, { name: "Pull", value: b.b, color: VIZ.series2 }]
                 : [{ name: "Quads", value: b.a, color: VIZ.series1 }, { name: "Hamstrings", value: b.b, color: VIZ.series2 }]}
@@ -123,7 +123,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
       ) : null}
 
       <SectionTitle>{t("strength.byMuscle")}</SectionTitle>
-      {progress && progress.muscles.length === 0 ? <p className="text-sm text-muted">{t("noData")}</p> : null}
+      {progress && progress.muscles.length === 0 ? <p className="text-[15px] text-muted">{t("noData")}</p> : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {progress?.muscles.map((m) => {
           const last = m.weeks[m.weeks.length - 1];
@@ -133,12 +133,12 @@ export function ProgressTab({ memberId, version, onError }: Props) {
                 <div className="font-bold text-ink">{muscleName(m.muscle)}</div>
                 <GainBadge pct={m.avg_weekly_gain_pct} />
               </div>
-              <div className="mt-2 text-xs text-muted">
+              <div className="mt-2 text-sm text-muted">
                 {m.exercises} main exercise{m.exercises === 1 ? "" : "s"}
-                {m.assisting_exercises ? ` + ${m.assisting_exercises} helping` : ""} · last week {last ? `${kg(last.volume_kg, 0)} volume, ${last.sets} sets` : "—"}
+                {m.assisting_exercises ? ` + ${m.assisting_exercises} helping` : ""}, last week {last ? `${kg(last.volume_kg, 0)} volume, ${last.sets} sets` : "—"}
               </div>
               {last?.avg_change_pct !== null && last?.avg_change_pct !== undefined ? (
-                <div className="mt-1 text-xs font-semibold text-ink">vs previous week: {signed(num(last.avg_change_pct), "%")}</div>
+                <div className="mt-1 text-sm font-semibold text-ink">vs previous week: {signed(num(last.avg_change_pct), "%")}</div>
               ) : null}
             </Card>
           );
@@ -149,7 +149,7 @@ export function ProgressTab({ memberId, version, onError }: Props) {
       <div className="grid gap-4 lg:grid-cols-2">
         {progress?.exercises.map((ex) => <ExerciseCard key={ex.exercise_id} ex={ex} muscleName={muscleName} bodyWeight={num(progress.body_weight_kg)} />)}
       </div>
-      <p className="mt-3 text-xs text-muted">{t("strength.formulaNote")}</p>
+      <p className="mt-3 text-sm text-muted">{t("strength.formulaNote")}</p>
 
       {insights && insights.monthly.length ? (
         <>
@@ -181,14 +181,14 @@ function ExerciseCard({ ex, muscleName, bodyWeight }: { ex: ExerciseProgress; mu
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-bold text-ink">{ex.exercise_name}</div>
-          <div className="text-xs text-muted">
-            {muscleName(ex.primary_muscle)} · {kg(ex.first_e1rm_kg)} → {kg(ex.latest_e1rm_kg)}
-            {bodyWeight ? ` · ${(latest / bodyWeight).toFixed(2)}× body weight` : ""}
+          <div className="text-sm text-muted">
+            {muscleName(ex.primary_muscle)}, {kg(ex.first_e1rm_kg)} → {kg(ex.latest_e1rm_kg)}
+            {bodyWeight ? `, ${(latest / bodyWeight).toFixed(2)}× body weight` : ""}
           </div>
         </div>
         <div className="text-right">
           <GainBadge pct={ex.avg_weekly_gain_pct} />
-          {ex.avg_weekly_gain_kg !== null ? <div className="mt-1 text-xs font-semibold text-ink">{signed(num(ex.avg_weekly_gain_kg), " kg / wk")}</div> : null}
+          {ex.avg_weekly_gain_kg !== null ? <div className="mt-1 text-sm font-semibold text-ink">{signed(num(ex.avg_weekly_gain_kg), " kg / wk")}</div> : null}
         </div>
       </div>
       <div className="mt-3">

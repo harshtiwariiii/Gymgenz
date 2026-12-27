@@ -73,7 +73,7 @@ def sell(
     db.add(ms)
     db.flush()
     note = f" (Rs {off} off)" if off else ""
-    invoice = issue_invoice(db, gym, member.id, ms.id, price - off, today, f"{plan.name} membership, {start} to {expiry}{note}")
+    invoice = issue_invoice(db, gym, member.id, ms.id, price - off, today, f"{plan.name} membership, {start.day} {start:%b %Y} to {expiry.day} {expiry:%b %Y}{note}")
     audit.record(db, gym.id, actor, "membership.create", "membership", ms.id, f"{plan.name} for {member.name}, invoice {invoice.invoice_number}{note}")
     return ms, invoice
 

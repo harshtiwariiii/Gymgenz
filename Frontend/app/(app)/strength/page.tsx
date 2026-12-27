@@ -67,7 +67,7 @@ export default function StrengthPage() {
               aria-selected={tab === id}
               aria-controls={`panel-${id}`}
               onClick={() => open(id)}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold transition sm:flex-none sm:px-3.5 ${tab === id ? "bg-brand text-brand-ink" : "text-zinc-300 hover:bg-white/5 hover:text-ink"}`}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-2 py-2 text-[15px] font-semibold transition sm:flex-none sm:px-3.5 ${tab === id ? "bg-brand text-brand-ink" : "text-soft hover:bg-white/5 hover:text-ink"}`}
             >
               <Icon size={16} className="hidden sm:block" aria-hidden />
               {t(key)}
@@ -77,7 +77,7 @@ export default function StrengthPage() {
       </div>
       <ErrorBox message={error} />
       {!ready ? (
-        <p className="flex items-center gap-2 text-sm text-muted"><Dumbbell size={16} aria-hidden />{members.length ? "Loading…" : "Add a member first, then track their training here."}</p>
+        <p className="flex items-center gap-2 text-[15px] text-muted"><Dumbbell size={16} aria-hidden />{members.length ? "Loading…" : "Add a member first, then track their training here."}</p>
       ) : (
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "log" ? <LogTab memberId={memberId} staff={staff} version={version} onChanged={changed} onError={setError} /> : null}

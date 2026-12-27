@@ -295,6 +295,10 @@ class Payment(Base, TimestampMixin):
     member = relationship("Member")
     invoice = relationship("Invoice")
 
+    @property
+    def member_name(self) -> str:
+        return self.member.name
+
 
 class PaymentClaim(Base, TimestampMixin):
     """A member paid the gym by UPI from their app and typed the 12-digit reference. The money

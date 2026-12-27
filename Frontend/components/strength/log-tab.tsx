@@ -65,7 +65,7 @@ export function LogTab({ memberId, staff, version, onChanged, onError }: Props) 
         <summary className="flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-3 rounded-xl border border-border bg-panel p-4 text-ink [&::-webkit-details-marker]:hidden">
           <span>
             <span className="block font-bold">{t("log.typeInstead")}</span>
-            <span className="block text-xs font-medium text-muted">{t("log.typeInsteadHint")}</span>
+            <span className="block text-sm font-medium text-muted">{t("log.typeInsteadHint")}</span>
           </span>
           <ChevronDown size={18} aria-hidden className="flex-none text-muted group-open:rotate-180" />
         </summary>
@@ -107,15 +107,15 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
     return out;
   }, [sets]);
 
-  if (sets.length === 0) return <Card><p className="p-4 text-sm text-muted">No sets in the last 14 days yet. Type your first workout above.</p></Card>;
+  if (sets.length === 0) return <Card><p className="p-4 text-[15px] text-muted">No sets in the last 14 days yet. Type your first workout above.</p></Card>;
   return (
     <Card className="divide-y divide-border">
       {days.map(([day, groups]) => (
         <div key={day} className="p-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted">{dayLabel(day)} · {groups.reduce((n, g) => n + g.ids.length, 0)} sets</div>
+          <div className="text-sm font-semibold  text-muted">{dayLabel(day)}, {groups.reduce((n, g) => n + g.ids.length, 0)} sets</div>
           <ul className="mt-2 space-y-2">
             {groups.map((g) => editing === g.ids[0] ? (
-              <li key={g.key} className="text-sm">
+              <li key={g.key} className="text-[15px]">
                 <form
                   className="flex flex-wrap items-end gap-2"
                   onSubmit={async (event) => {
@@ -141,17 +141,17 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
                 </form>
               </li>
             ) : (
-              <li key={g.key} className="flex items-center gap-1 text-sm">
+              <li key={g.key} className="flex items-center gap-1 text-[15px]">
                 <div className="min-w-0 flex-1">
-                  <span className="font-semibold text-ink">{g.name}</span> <span className="text-xs text-muted">{muscleName(g.muscle)}</span>
-                  <div className="text-zinc-300" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  <span className="font-semibold text-ink">{g.name}</span> <span className="text-sm text-muted">{muscleName(g.muscle)}</span>
+                  <div className="text-soft" style={{ fontVariantNumeric: "tabular-nums" }}>
                     {g.ids.length > 1 ? `${g.ids.length} × ` : ""}
                     {g.load !== g.weight ? `BW${g.weight > 0 ? ` +${kg(g.weight, 2)}` : ""} (${kg(g.load)})` : kg(g.weight, 2)} × {g.reps}
-                    <span className="text-muted"> · e1RM {kg(g.e1rm)}</span>
+                    <span className="text-muted">, e1RM {kg(g.e1rm)}</span>
                   </div>
                 </div>
                 <button
-                  className="grid size-11 flex-none place-items-center rounded-md text-muted hover:bg-white/5 hover:text-ink"
+                  className="grid size-11 flex-none place-items-center rounded-xl text-muted hover:bg-white/5 hover:text-ink"
                   aria-label={t("recent.editOne").replace("{name}", g.name)}
                   onClick={() => {
                     setEditing(g.ids[0]);
@@ -162,7 +162,7 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
                   <Pencil size={15} />
                 </button>
                 <button
-                  className="grid size-11 flex-none place-items-center rounded-md text-muted hover:bg-red-500/10 hover:text-red-300"
+                  className="grid size-11 flex-none place-items-center rounded-xl text-muted hover:bg-red-500/10 hover:text-red-300"
                   aria-label={`Delete one ${g.name} set`}
                   title="Delete one set"
                   onClick={async () => {
@@ -276,7 +276,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Sparkles size={18} className="text-ember-text" aria-hidden />Type your workout</h2>
-          <p className="mt-0.5 text-sm text-muted">One exercise per line. It works out the sets, your strength and any new record as you type.</p>
+          <p className="mt-0.5 text-[15px] text-muted">One exercise per line. It works out the sets, your strength and any new record as you type.</p>
         </div>
         <Button variant="ghost" onClick={repeatLast}><Repeat size={15} />Repeat last workout</Button>
       </div>
@@ -306,7 +306,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
           />
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {EXAMPLES.map((ex) => (
-              <button key={ex} type="button" onClick={() => insert(ex)} className="rounded-full border border-border px-2.5 py-1 font-mono text-xs text-zinc-300 hover:border-ember/50 hover:text-ember-text">
+              <button key={ex} type="button" onClick={() => insert(ex)} className="rounded-full border border-border px-2.5 py-1 font-mono text-sm text-soft hover:border-ember/50 hover:text-ember-text">
                 {ex}
               </button>
             ))}
@@ -320,9 +320,9 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
               {setCount + bodyCount ? `Save ${setCount ? `${setCount} set${setCount === 1 ? "" : "s"}` : ""}${setCount && bodyCount ? " + body" : bodyCount ? "body entry" : ""}` : "Save"}
             </Button>
           </div>
-          {preview && preview.errors > 0 ? <p className="mt-2 text-xs text-red-300">Fix the line{preview.errors > 1 ? "s" : ""} marked in red to save. Nothing is saved until every line reads right.</p> : null}
-          <details className="mt-3 text-xs text-muted">
-            <summary className="cursor-pointer font-semibold text-zinc-300">How to type it</summary>
+          {preview && preview.errors > 0 ? <p className="mt-2 text-sm text-red-300">Fix the line{preview.errors > 1 ? "s" : ""} marked in red to save. Nothing is saved until every line reads right.</p> : null}
+          <details className="mt-3 text-sm text-muted">
+            <summary className="cursor-pointer font-semibold text-soft">How to type it</summary>
             <ul className="mt-2 space-y-1 font-mono">
               <li>bench 60x8 <span className="font-sans">· one set, 60 kg × 8</span></li>
               <li>bench 60x8x3 <span className="font-sans">· 3 sets of 60 × 8</span></li>
@@ -330,14 +330,14 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
               <li>squat 100 5x5 <span className="font-sans">· 5 sets of 5 at 100 kg</span></li>
               <li>pullup x8 / 3x8 / +10x8 <span className="font-sans">· bodyweight; “+” adds kg on a belt</span></li>
               <li>bench 135lb x5 <span className="font-sans">· pounds become kg</span></li>
-              <li>bw 72.5 · waist 81 · arm 35 <span className="font-sans">· body weight and tape (cm, or “in”)</span></li>
+              <li>bw 72.5, waist 81, arm 35 <span className="font-sans">· body weight and tape (cm, or “in”)</span></li>
               <li>yesterday / 12/12 / mon <span className="font-sans">· lines below are for that day</span></li>
             </ul>
             <p className="mt-2">Short names work: bp, ohp, dl, rdl, pulldown, curl, pushdown, calf. Ctrl + Enter saves.</p>
           </details>
         </div>
-        <div aria-live="polite" className="min-h-24 rounded-lg border border-dashed border-border p-3">
-          {lines.length === 0 ? <p className="text-sm text-muted">Your sets show up here as you type, with what you lifted last time and what to try next.</p> : null}
+        <div aria-live="polite" className="min-h-24 rounded-xl border border-dashed border-border p-3">
+          {lines.length === 0 ? <p className="text-[15px] text-muted">Your sets show up here as you type, with what you lifted last time and what to try next.</p> : null}
           <ul className="space-y-2">
             {lines.map((l) => <PreviewLine key={`${l.line_no}${l.text}`} line={l} />)}
           </ul>
@@ -350,39 +350,39 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
 function PreviewLine({ line }: { line: QuickLine }) {
   const muscleName = useMuscleName();
   if (line.kind === "date") {
-    return <li className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted"><CalendarDays size={14} aria-hidden />{dayLabel(line.performed_on)}</li>;
+    return <li className="flex items-center gap-2 text-sm font-semibold  text-muted"><CalendarDays size={14} aria-hidden />{dayLabel(line.performed_on)}</li>;
   }
   if (line.error) {
     return (
-      <li className="flex gap-2 text-sm">
+      <li className="flex gap-2 text-[15px]">
         <CircleX size={16} className="mt-0.5 shrink-0 text-red-400" aria-hidden />
-        <div><span className="font-mono text-zinc-300">{line.text}</span><div className="text-red-300">{line.error}</div></div>
+        <div><span className="font-mono text-soft">{line.text}</span><div className="text-red-300">{line.error}</div></div>
       </li>
     );
   }
   if (line.kind === "body") {
     const [key, value] = Object.entries(line.body ?? {})[0] ?? ["", ""];
     return (
-      <li className="flex gap-2 text-sm">
+      <li className="flex gap-2 text-[15px]">
         <Scale size={16} className="mt-0.5 shrink-0 text-ember-text" aria-hidden />
-        <div><span className="font-semibold text-ink">{BODY_NAMES[key] ?? key}</span> <span className="text-zinc-300">{num(value)} {key === "weight_kg" ? "kg" : "cm"}</span>
-          <span className="text-muted"> · {dayLabel(line.performed_on)}</span>{line.note ? <div className="text-xs text-muted">{line.note}</div> : null}</div>
+        <div><span className="font-semibold text-ink">{BODY_NAMES[key] ?? key}</span> <span className="text-soft">{num(value)} {key === "weight_kg" ? "kg" : "cm"}</span>
+          <span className="text-muted">, {dayLabel(line.performed_on)}</span>{line.note ? <div className="text-sm text-muted">{line.note}</div> : null}</div>
       </li>
     );
   }
   const best = Math.max(...line.sets.map((s) => num(s.e1rm_kg)));
   return (
-    <li className="flex gap-2 text-sm">
+    <li className="flex gap-2 text-[15px]">
       <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ember-text" aria-hidden />
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2">
           <span className="font-semibold text-ink">{line.exercise_name}</span>
-          <span className="text-xs text-muted">{muscleName(line.primary_muscle ?? "")}</span>
+          <span className="text-sm text-muted">{muscleName(line.primary_muscle ?? "")}</span>
           {line.new_pr ? <Badge tone="good"><Trophy size={11} className="mr-1" aria-hidden />New record</Badge> : null}
         </div>
-        <div className="text-zinc-300">{summarize(line.sets)} <span className="text-muted">· strength {kg(best)}</span></div>
-        {line.note ? <div className="text-xs text-muted">{line.note}</div> : null}
-        {line.last ? <div className="text-xs text-muted">Last {line.last}{line.next ? <> · <span className="text-zinc-300">try {line.next}</span></> : null}</div> : null}
+        <div className="text-soft">{summarize(line.sets)} <span className="text-muted">· strength {kg(best)}</span></div>
+        {line.note ? <div className="text-sm text-muted">{line.note}</div> : null}
+        {line.last ? <div className="text-sm text-muted">Last {line.last}{line.next ? <>, <span className="text-soft">try {line.next}</span></> : null}</div> : null}
       </div>
     </li>
   );
@@ -424,7 +424,7 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
   return (
     <Card className="p-4">
       <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Your gym&apos;s exercises <span className="text-xs font-semibold text-ember-text">{open ? "Hide" : "Add machines and moves your gym has"}</span>
+        Your gym&apos;s exercises <span className="text-sm font-semibold text-ember-text">{open ? "Hide" : "Add machines and moves your gym has"}</span>
       </button>
       {open ? (
         <>
@@ -441,10 +441,10 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
               </Field>
             </div>
             <fieldset>
-              <legend className="text-sm font-semibold text-ink">Helper muscles (count at half weight, up to 4)</legend>
+              <legend className="text-[15px] font-semibold text-ink">Helper muscles (count at half weight, up to 4)</legend>
               <div className="mt-1 flex flex-wrap gap-2">
                 {MUSCLES.filter((m) => m !== form.primary_muscle).map((m) => (
-                  <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold ${form.secondary_muscles.includes(m) ? "border-ember bg-ember/10 text-ember-text" : "border-border text-zinc-400"}`}>
+                  <label key={m} className={`cursor-pointer rounded-full border px-3 py-1 text-sm font-semibold ${form.secondary_muscles.includes(m) ? "border-ember bg-ember/10 text-ember-text" : "border-border text-muted"}`}>
                     <input type="checkbox" className="sr-only" checked={form.secondary_muscles.includes(m)} onChange={() => toggleHelper(m)} />
                     {muscleName(m)}
                   </label>
@@ -458,12 +458,12 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
           </form>
           <ul className="mt-3 divide-y divide-border">
             {list.map((ex) => (
-              <li key={ex.id} className="flex items-center gap-2 py-2 text-sm">
+              <li key={ex.id} className="flex items-center gap-2 py-2 text-[15px]">
                 <span className="flex-1 font-semibold">{ex.name}</span>
-                <span className="text-xs text-muted">{muscleName(ex.primary_muscle)}{ex.secondary_muscles.length ? ` + ${ex.secondary_muscles.map(muscleName).join(", ")}` : ""} · {ex.equipment}</span>
-                <button className="rounded-md p-1 text-muted hover:bg-white/5" aria-label={`Edit ${ex.name}`} onClick={() => { setEditing(ex.id); setForm({ name: ex.name, primary_muscle: ex.primary_muscle, secondary_muscles: ex.secondary_muscles, equipment: ex.equipment }); }}><Pencil size={14} /></button>
+                <span className="text-sm text-muted">{muscleName(ex.primary_muscle)}{ex.secondary_muscles.length ? ` + ${ex.secondary_muscles.map(muscleName).join(", ")}` : ""}, {ex.equipment}</span>
+                <button className="rounded-xl p-1 text-muted hover:bg-white/5" aria-label={`Edit ${ex.name}`} onClick={() => { setEditing(ex.id); setForm({ name: ex.name, primary_muscle: ex.primary_muscle, secondary_muscles: ex.secondary_muscles, equipment: ex.equipment }); }}><Pencil size={14} /></button>
                 <button
-                  className="rounded-md p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
+                  className="rounded-xl p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
                   aria-label={`Delete ${ex.name}`}
                   onClick={async () => {
                     try {
@@ -479,7 +479,7 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
                 </button>
               </li>
             ))}
-            {list.length === 0 ? <li className="py-2 text-sm text-muted">No gym exercises yet. The shared list has 28.</li> : null}
+            {list.length === 0 ? <li className="py-2 text-[15px] text-muted">No gym exercises yet. The shared list has 28.</li> : null}
           </ul>
         </>
       ) : null}
