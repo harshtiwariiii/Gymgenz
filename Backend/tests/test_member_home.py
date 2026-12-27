@@ -172,3 +172,36 @@ def test_demo_member_has_everything(client, auth):
     assert home["membership_state"] == "active"
     assert home["weight"]["weight_kg"] and home["food"]["target_kcal"]
     assert len(home["strength"]["points"]) >= 2
+
+
+# --- "Has the desk checked me in yet?" (asked every few seconds) ---------------
+
+@pytest.mark.parametrize(("at", "today", "counts"), [
+    (datetime(2026, 12, 22, 19, 30, tzinfo=UTC), date(2026, 12, 23), True),   # 1:00 on the 23rd in India
+    (datetime(2026, 12, 22, 19, 30, tzinfo=UTC), date(2026, 12, 22), False),
+    (datetime(2026, 12, 23, 10, 0, tzinfo=UTC), date(2026, 12, 23), True),    # 15:30 the same day
+    (datetime(2026, 12, 23, 18, 30, tzinfo=UTC), date(2026, 12, 23), False),  # midnight: already the 24th
+])
+def test_checked_in_today_uses_the_gyms_day(client, member, at, today, counts):
+    with SessionLocal() as db:
+        row = db.get(models.Member, member["id"])
+        db.add(models.AttendanceRecord(gym_id=row.gym_id, member_id=row.id, check_in_time=at))
+        db.commit()
+        assert HomeService(db).checked_in_at(row.gym, row, today) == (at if counts else None)
+
+
+def test_checked_in_is_only_about_the_member_who_asks(client, auth, member, gym_b):
+    login = member_login(client, auth, member)
+    url = f"{API}/me/checked-in"
+    other = client.post(f"{API}/members", headers=member["headers"], json={"name": "Other", "mobile_number": "9000011113", "join_date": "2026-12-01"}).json()
+    for headers, qr in ((member["headers"], other["qr_token"]), (gym_b["headers"], gym_b["member"]["qr_token"])):
+        assert client.post(f"{API}/attendance/check-in", headers=headers, json={"qr_token": qr}).status_code == 201
+    r = client.get(url, headers=login)
+    assert (r.status_code, r.json()) == (200, {"checked_in_at": None})
+    mine = client.post(f"{API}/attendance/check-in", headers=member["headers"], json={"qr_token": member["qr"]})
+    assert mine.status_code == 201, mine.text
+    got = client.get(url, headers=login).json()["checked_in_at"]
+    assert got == client.get(f"{API}/me/home", headers=login).json()["checked_in_at"] and got.endswith("Z")
+    assert client.get(url, headers=member["headers"]).status_code == 403
+    client.cookies.clear()
+    assert client.get(url).status_code == 401

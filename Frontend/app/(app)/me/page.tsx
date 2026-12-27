@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiBlobUrl, post } from "@/lib/api";
+import { api, apiBlobUrl, post } from "@/lib/api";
 import { anek } from "@/lib/fonts";
 import { clock, headline, longDay } from "@/lib/home";
 import { fill, useI18n } from "@/lib/i18n";
@@ -69,18 +69,13 @@ export default function MePage() {
   }, [moment, reloadVisits, reloadProfile]);
 
   const { reload: reloadHome } = home;
-  const asking = useRef(false);
-  const ask = useCallback(async () => {
-    if (asking.current || document.visibilityState !== "visible") return;
-    asking.current = true;
-    await reloadHome();
-    asking.current = false;
-  }, [reloadHome]);
-
   useEffect(() => {
-    document.addEventListener("visibilitychange", ask);
-    return () => document.removeEventListener("visibilitychange", ask);
-  }, [ask]);
+    const back = () => {
+      if (document.visibilityState === "visible") reloadHome();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [reloadHome]);
 
   const waiting = sheetOpen && !!home.data && !home.data.checked_in_at;
   const nextPlate = (home.data?.visits.week_days.length ?? 0) + 1;
@@ -88,12 +83,24 @@ export default function MePage() {
     if (!waiting) return;
     loadPlate(nextPlate).catch(() => undefined); // without the frames, the plate just appears
     const until = Date.now() + ASK_FOR_MS;
+    let asking = false;
+    // Only "has the desk checked me in?"; the whole screen is loaded again once it has.
+    const ask = async () => {
+      asking = true;
+      try {
+        if ((await api<{ checked_in_at: string | null }>("/me/checked-in")).checked_in_at) await reloadHome();
+      } catch {
+        // no network for a moment: asked again in 3 seconds
+      } finally {
+        asking = false;
+      }
+    };
     const timer = setInterval(() => {
       if (Date.now() > until) clearInterval(timer);
-      else ask();
+      else if (!asking && document.visibilityState === "visible") ask();
     }, ASK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [waiting, nextPlate, ask]);
+  }, [waiting, nextPlate, reloadHome]);
 
   // The picture's address is released when a new code replaces it and when leaving.
   const loadQr = useCallback(async () => {

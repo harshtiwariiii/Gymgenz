@@ -1,14 +1,14 @@
 """The member's home screen: visits this week and month, the weekly streak, when to weigh
 in next, one strength line and today's calories. Everything is read, nothing is saved."""
 
-from datetime import UTC, date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.core.timeutils import gym_today, gym_zone, week_start
+from app.core.timeutils import gym_day_bounds_utc, gym_today, gym_zone, week_start
 from app.repositories.domain import MembershipRepository
 from app.services.attendance_service import membership_state
 from app.services.strength_service import StrengthService
@@ -66,6 +66,15 @@ def pick_strength(exercises: list[dict]) -> dict | None:
 class HomeService:
     def __init__(self, db: Session):
         self.db = db
+
+    def checked_in_at(self, gym: models.Gym, member: models.Member, today: date) -> datetime | None:
+        """The member's first visit today, on the gym's clock. One small query: the phone
+        asks every few seconds while the member's code is on the screen."""
+        visit = models.AttendanceRecord
+        start, end = gym_day_bounds_utc(gym.timezone, today)
+        at = self.db.scalar(select(func.min(visit.check_in_time)).where(
+            visit.gym_id == gym.id, visit.member_id == member.id, visit.check_in_time >= start, visit.check_in_time < end))
+        return at.replace(tzinfo=UTC) if at and not at.tzinfo else at  # SQLite drops the zone
 
     def home(self, gym: models.Gym, member: models.Member) -> dict:
         today, zone = gym_today(gym.timezone), gym_zone(gym.timezone)

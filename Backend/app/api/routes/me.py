@@ -15,7 +15,7 @@ from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.repositories.base import BaseRepository
 from app.repositories.domain import MembershipRepository
-from app.schemas import AttendanceOut, DeviceOut, DeviceRegister, MyHome, MyNotification, MyProfile, PaymentOut
+from app.schemas import AttendanceOut, DeviceOut, DeviceRegister, MyCheckIn, MyHome, MyNotification, MyProfile, PaymentOut
 from app.services.home_service import HomeService
 from app.services.member_service import MemberService
 from app.services.qr import qr_svg
@@ -44,6 +44,13 @@ def profile(db: Session = Depends(get_db), scope: Scope = Depends(member_scope))
 def home(db: Session = Depends(get_db), scope: Scope = Depends(member_scope)):
     """Everything the home screen shows about training: visits, streak, weight, strength, food."""
     return HomeService(db).home(scope.gym, resolve_member(db, scope, None))
+
+
+@router.get("/checked-in", response_model=MyCheckIn)
+def checked_in(db: Session = Depends(get_db), scope: Scope = Depends(member_scope)):
+    """Has the front desk checked me in today? Asked while my code is on the screen."""
+    member = resolve_member(db, scope, None)
+    return {"checked_in_at": HomeService(db).checked_in_at(scope.gym, member, gym_today(scope.gym.timezone))}
 
 
 @router.get("/qr.svg")

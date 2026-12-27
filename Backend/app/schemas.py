@@ -557,6 +557,10 @@ class MyProfile(BaseModel):
     membership: MembershipDetail | None
 
 
+class MyCheckIn(BaseModel):
+    checked_in_at: datetime | None
+
+
 class HomeVisits(BaseModel):
     total_days: int
     week_days: list[date]
