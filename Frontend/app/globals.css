@@ -6,16 +6,86 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Native date pickers, selects and scrollbars follow the dark theme. */
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   margin: 0;
-  color: #10202a;
-  background: #f6f8fa;
+  color: #f3f4f6;
+  background: #060708;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 input, select, textarea, button {
   font: inherit;
 }
 
+input[type="checkbox"], input[type="radio"] {
+  accent-color: #c4f04d;
+}
+
+::selection {
+  background: rgba(196, 240, 77, 0.3);
+  color: #fff;
+}
+
 .focus-ring {
-  @apply focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand;
+  @apply focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand/70;
+}
+
+/* Keyboard focus is always visible on dark backgrounds. */
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 2px solid #c4f04d;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Soft lime and emerald light behind heroes and the sign-in screens. */
+.bg-glow {
+  background:
+    radial-gradient(60rem 30rem at 15% -10%, rgba(196, 240, 77, 0.13), transparent 60%),
+    radial-gradient(50rem 30rem at 95% 10%, rgba(52, 211, 153, 0.10), transparent 60%),
+    #060708;
+}
+
+/* Faint grid that fades out towards the edges. */
+.bg-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%);
+}
+
+.text-gradient {
+  background: linear-gradient(90deg, #c4f04d, #34d399);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Paper is white: invoices and anything printed use dark ink on white. */
+@media print {
+  html { color-scheme: light; }
+  body { background: #fff !important; color: #111 !important; }
+  .print-paper, .print-paper * {
+    background: transparent !important;
+    color: #111 !important;
+    border-color: #d1d5db !important;
+    box-shadow: none !important;
+  }
 }
