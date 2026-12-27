@@ -14,11 +14,11 @@ import { Button, Card, Chips, ErrorBox, PageHeader, buttonClass, errorText } fro
 const words = {
   en: {
     which: "Which reminders", pending: "To send", sent: "Sent", dismissed: "Skipped", done: "Mark as sent", skip: "Skip", whatsapp: "Open in WhatsApp", noConsent: "They haven't agreed to WhatsApp messages. Tell them at the desk.",
-    none: "Nothing to send.", how: "GymFlow writes a reminder every day for plans that end in 7, 3 or 1 days, plans that just ended, money still due, and members who stopped coming. You open WhatsApp and press send; GymFlow never sends by itself.", empty: "Nothing here yet.",
+    none: "Nothing to send.", how: "GymFlow writes a reminder every day for plans that end in 7, 3 or 1 days, money still due, and members who stopped coming. You open WhatsApp and press send; GymFlow never sends by itself.", empty: "Nothing here yet.",
   },
   hi: {
     which: "कौन से रिमाइंडर", pending: "भेजने हैं", sent: "भेज दिए", dismissed: "छोड़ दिए", done: "भेज दिया", skip: "छोड़ें", whatsapp: "WhatsApp में खोलें", noConsent: "इन्होंने WhatsApp मैसेज के लिए हाँ नहीं कहा है। डेस्क पर बताएँ।",
-    none: "अभी कुछ नहीं भेजना है।", how: "GymFlow रोज़ रिमाइंडर लिखता है: जिनका प्लान 7, 3 या 1 दिन में खत्म होगा, जिनका अभी खत्म हुआ, जिनके पैसे बाकी हैं, और जिन्होंने आना बंद कर दिया। आप WhatsApp खोलकर भेजते हैं, GymFlow खुद कुछ नहीं भेजता।", empty: "अभी कुछ नहीं है।",
+    none: "अभी कुछ नहीं भेजना है।", how: "GymFlow रोज़ रिमाइंडर लिखता है: जिनका प्लान 7, 3 या 1 दिन में खत्म होगा, जिनके पैसे बाकी हैं, और जिन्होंने आना बंद कर दिया। आप WhatsApp खोलकर भेजते हैं, GymFlow खुद कुछ नहीं भेजता।", empty: "अभी कुछ नहीं है।",
   },
 };
 type Status = "pending" | "sent" | "dismissed";

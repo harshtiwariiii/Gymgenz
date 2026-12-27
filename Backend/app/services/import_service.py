@@ -86,6 +86,8 @@ def parse_due(value: str) -> Decimal | None:
         amount = money(Decimal(cleaned))
     except InvalidOperation:
         raise RowError(f"Can't read the due amount \"{value[:20]}\"") from None
+    if not amount.is_finite():  # "nan", as some exports write an empty cell
+        raise RowError(f"Can't read the due amount \"{value[:20]}\"")
     if not 0 <= amount <= 10_000_000:
         raise RowError("The due amount can't be negative or this large")
     return amount or None

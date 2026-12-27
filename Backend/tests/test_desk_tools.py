@@ -181,3 +181,10 @@ def test_payments_list_has_names_and_upi_link_has_a_qr(client, auth):
     assert rows and all(r["member_name"] for r in rows)
     link = client.get(f"{API}/payments/upi-link?member_id={rows[0]['member_id']}&amount=500", headers=owner).json()
     assert link["qr_svg"].lstrip().startswith(("<?xml", "<svg")) and "am=500" in link["upi_uri"]
+
+
+@pytest.mark.parametrize("due", ["nan", "NaN", "Infinity", "1e30", "-5"])
+def test_import_names_a_due_that_is_not_an_amount(client, gym, due):
+    r = bring(client, gym, f"Name,Mobile,Due\nRavi,9876543210,{due}")
+    assert r.status_code == 200, r.text
+    assert r.json()["errors"] == 1 and "due" in r.json()["rows"][0]["message"]

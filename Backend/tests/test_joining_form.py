@@ -162,3 +162,11 @@ def test_two_desks_approving_at_once_make_one_member(client, gym):
     [t.join() for t in threads]
     assert sorted(codes) == [200, 404, 404]
     assert len(client.get(f"{API}/members", headers=gym["headers"]).json()) == 1
+
+
+def test_a_zero_byte_in_a_public_form_is_refused_not_a_crash(client, gym):
+    """PostgreSQL can't hold a zero byte in text; SQLite can."""
+    r = fill(client, gym, name="Ra\x00vi")
+    assert r.status_code == (422 if engine.dialect.name == "postgresql" else 201), r.text
+    r = client.get(f"{API}/public/join/ab%00cd")
+    assert r.status_code == (422 if engine.dialect.name == "postgresql" else 404), r.text

@@ -6,6 +6,7 @@ import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app import models  # noqa: F401  (registers tables on Base.metadata)
 from app.api.router import api_router
@@ -59,6 +60,15 @@ async def request_log(request: Request, call_next):
         "status": response.status_code, "ms": round((time.perf_counter() - start) * 1000, 1),
     }))
     return response
+
+
+@app.exception_handler(ValueError)
+async def zero_byte(_: Request, error: ValueError):
+    """PostgreSQL text can't hold a zero byte, and the driver refuses it with a bare
+    ValueError. Only a broken or hostile client sends one: that is a 422, not a crash."""
+    if "NUL (0x00)" in str(error):
+        return JSONResponse(status_code=422, content={"detail": "The text has a character that can't be saved"})
+    raise error
 
 
 app.include_router(api_router, prefix=settings.api_prefix)
