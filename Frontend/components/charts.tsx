@@ -243,8 +243,11 @@ const bucketColor = (sets: number) => {
 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const parseDay = (s: string) => new Date(`${s}T00:00:00Z`);
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** Short month or weekday name in the language the page is showing. */
+const calendarName = (day: Date, part: "month" | "weekday") =>
+  day.toLocaleDateString(document.documentElement.lang === "hi" ? "hi-IN" : "en-US", { [part]: "short", timeZone: "UTC" });
+const MONDAY = Date.UTC(2024, 0, 1);
+const DAYS = [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(MONDAY + i * 86400000));
 
 export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string; today: string; days: { day: string; sets: number }[]; ariaLabel: string }) {
   const tr = useTr();
@@ -273,7 +276,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
       if (d > end) continue;
       const key = iso(d);
       cells.push({ day: key, col: c, row: r, sets: byDay.get(key) ?? 0 });
-      if (r === 0 && (c === 0 || d.getUTCDate() <= 7)) months.push({ col: c, text: MONTHS[d.getUTCMonth()] });
+      if (r === 0 && (c === 0 || d.getUTCDate() <= 7)) months.push({ col: c, text: calendarName(d, "month") });
     }
   }
   if (months.length > 1 && months[1].col - months[0].col < 3) months.shift(); // two names would overlap
@@ -311,7 +314,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
           const nearEnd = labelW + m.col * step + 24 > svgW; // keep the last month's name inside the chart
           return <text key={`${m.col}${m.text}`} x={nearEnd ? svgW : labelW + m.col * step} y={10} fontSize={10} fill={VIZ.muted} textAnchor={nearEnd ? "end" : "start"}>{m.text}</text>;
         })}
-        {[0, 2, 4].map((r) => <text key={r} x={0} y={top + r * step + cell - 1} fontSize={9} fill={VIZ.muted}>{DAYS[r]}</text>)}
+        {[0, 2, 4].map((r) => <text key={r} x={0} y={top + r * step + cell - 1} fontSize={9} fill={VIZ.muted}>{calendarName(DAYS[r], "weekday")}</text>)}
         {cells.map((c) => (
           <rect
             key={c.day}
@@ -333,7 +336,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
           aria-live="polite"
         >
           <span className="font-semibold text-ink">{activeSets ? tr("{n} sets", { n: activeSets }) : tr("Rest day")}</span>{" "}
-          <span className="text-muted">{DAYS[(activeDate.getUTCDay() + 6) % 7]} {activeDate.getUTCDate()} {MONTHS[activeDate.getUTCMonth()]}</span>
+          <span className="text-muted">{calendarName(activeDate, "weekday")} {activeDate.getUTCDate()} {calendarName(activeDate, "month")}</span>
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">

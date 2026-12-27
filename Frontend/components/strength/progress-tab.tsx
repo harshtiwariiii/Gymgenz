@@ -202,13 +202,13 @@ function ExerciseCard({ ex, muscleName, bodyWeight }: { ex: ExerciseProgress; mu
           points={ex.weeks.map((w) => ({
             x: dayNumber(w.week_start),
             label: dayLabel(w.week_start),
-            tooltip: `Week of ${dayLabel(w.week_start)}`,
+            tooltip: tr("Week of {day}", { day: dayLabel(w.week_start) }),
             value: num(w.best_e1rm_kg),
-            rows: [[kg(w.top_weight_kg), "top set"], [String(w.sets), "sets"]],
+            rows: [[kg(w.top_weight_kg), tr("top set")], [String(w.sets), tr("sets")]],
           }))}
         />
       </div>
-      <TableToggle label={ex.weeks.length > 8 ? `Show the numbers (last 8 of ${ex.weeks.length} weeks)` : tr("Show the numbers")}>
+      <TableToggle label={ex.weeks.length > 8 ? tr("Show the numbers (last 8 of {n} weeks)", { n: ex.weeks.length }) : tr("Show the numbers")}>
         <Table head={[tr("Week"), "e1RM", tr("Top"), tr("Volume"), tr("Change")]} minWidth={0}>
           {recent.map((w) => (
             <tr key={w.week_start} className="border-t border-border" style={{ fontVariantNumeric: "tabular-nums" }}>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Sparkles, UserPlus } from "lucide-react";
 import { api, patch, post } from "@/lib/api";
+import { activityName } from "@/lib/activity";
 import { clock, dayOf } from "@/lib/home";
 import { useTr } from "@/lib/hindi";
 import { useI18n, useWords } from "@/lib/i18n";
@@ -164,7 +165,7 @@ export default function SettingsPage() {
         {audit.length === 0 ? <p className="py-3 text-[15px] text-muted">{w("logEmpty")}</p> : (
           <List className="mt-1">
             {audit.slice(0, logCount).map((a) => (
-              <ListRow key={a.id} title={a.detail || a.action.replace(/[._]/g, " ")} sub={[a.actor_name ?? w("system"), a.detail ? a.action.replace(/[._]/g, " ") : ""].filter(Boolean).join(", ")}
+              <ListRow key={a.id} title={activityName(a.action, lang)} sub={<>{a.detail ? <span className="block break-words">{a.detail}</span> : null}{a.actor_name ?? w("system")}</>}
                 side={a.created_at ? <span className="text-muted">{dayOf(a.created_at, lang, user?.gym?.timezone)}, {clock(a.created_at, lang, user?.gym?.timezone)}</span> : null} />
             ))}
           </List>

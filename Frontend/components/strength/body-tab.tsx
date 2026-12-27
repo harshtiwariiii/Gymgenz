@@ -192,7 +192,7 @@ export function BodyTab({ memberId, version, onChanged, onError }: Props) {
                   <td className="p-3 text-right">
                     <button
                       className="rounded-xl p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
-                      aria-label={`Delete entry for ${dayLabel(e.logged_on)}`}
+                      aria-label={tr("Delete {name}", { name: dayLabel(e.logged_on) })}
                       onClick={async () => {
                         try {
                           await del(`/strength/body/${e.id}`);

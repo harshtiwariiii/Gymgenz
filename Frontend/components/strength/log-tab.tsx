@@ -114,7 +114,7 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
     <Card className="divide-y divide-border">
       {days.map(([day, groups]) => (
         <div key={day} className="p-4">
-          <div className="text-sm font-semibold  text-muted">{dayLabel(day)}, {groups.reduce((n, g) => n + g.ids.length, 0)} sets</div>
+          <div className="text-sm font-semibold  text-muted">{dayLabel(day)}, {tr("{n} sets", { n: groups.reduce((n, g) => n + g.ids.length, 0) })}</div>
           <ul className="mt-2 space-y-2">
             {groups.map((g) => editing === g.ids[0] ? (
               <li key={g.key} className="text-[15px]">
@@ -165,7 +165,7 @@ function RecentSets({ sets, muscleName, onChanged, onError }: { sets: WorkoutSet
                 </button>
                 <button
                   className="grid size-11 flex-none place-items-center rounded-xl text-muted hover:bg-red-500/10 hover:text-red-300"
-                  aria-label={`Delete one ${g.name} set`}
+                  aria-label={tr("Delete one {name} set", { name: g.name })}
                   title={tr("Delete one set")}
                   onClick={async () => {
                     try {
@@ -320,7 +320,7 @@ function QuickLog({ memberId, onSaved, onError }: { memberId: string; onSaved: (
             </Field>
             <Button onClick={save} disabled={!canSave} className="w-full sm:w-auto">
               <Plus size={16} />
-              {setCount + bodyCount ? `Save ${setCount ? `${setCount} set${setCount === 1 ? "" : "s"}` : ""}${setCount && bodyCount ? " + body" : bodyCount ? "body entry" : ""}` : "Save"}
+              {setCount + bodyCount ? tr("Save {what}", { what: [setCount === 1 ? tr("1 set") : setCount ? tr("{n} sets", { n: setCount }) : "", bodyCount ? tr("body entry") : ""].filter(Boolean).join(" + ") }) : tr("Save")}
             </Button>
           </div>
           {preview && preview.errors > 0 ? <p className="mt-2 text-sm text-red-300">{tr("Fix the lines marked in red to save. Nothing is saved until every line reads right.")}</p> : null}
@@ -429,7 +429,7 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
   return (
     <Card className="p-4">
       <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Your gym&apos;s exercises <span className="text-sm font-semibold text-ember-text">{open ? tr("Hide") : tr("Add machines and moves your gym has")}</span>
+        {tr("Your gym's exercises")} <span className="text-sm font-semibold text-ember-text">{open ? tr("Hide") : tr("Add machines and moves your gym has")}</span>
       </button>
       {open ? (
         <>
@@ -466,10 +466,10 @@ function GymExercises({ muscleName, onChanged, onError }: { muscleName: (m: stri
               <li key={ex.id} className="flex items-center gap-2 py-2 text-[15px]">
                 <span className="flex-1 font-semibold">{ex.name}</span>
                 <span className="text-sm text-muted">{muscleName(ex.primary_muscle)}{ex.secondary_muscles.length ? ` + ${ex.secondary_muscles.map(muscleName).join(", ")}` : ""}, {ex.equipment}</span>
-                <button className="rounded-xl p-1 text-muted hover:bg-white/5" aria-label={`Edit ${ex.name}`} onClick={() => { setEditing(ex.id); setForm({ name: ex.name, primary_muscle: ex.primary_muscle, secondary_muscles: ex.secondary_muscles, equipment: ex.equipment }); }}><Pencil size={14} /></button>
+                <button className="rounded-xl p-1 text-muted hover:bg-white/5" aria-label={tr("Edit {name}", { name: ex.name })} onClick={() => { setEditing(ex.id); setForm({ name: ex.name, primary_muscle: ex.primary_muscle, secondary_muscles: ex.secondary_muscles, equipment: ex.equipment }); }}><Pencil size={14} /></button>
                 <button
                   className="rounded-xl p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
-                  aria-label={`Delete ${ex.name}`}
+                  aria-label={tr("Delete {name}", { name: ex.name })}
                   onClick={async () => {
                     try {
                       await del(`/strength/exercises/${ex.id}`);

@@ -394,7 +394,7 @@ function GymFoods({ onError }: { onError: (m: string) => void }) {
   return (
     <Card className="p-4">
       <button className="flex w-full items-center justify-between text-left font-bold text-ink" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Your gym&apos;s foods <span className="text-sm font-semibold text-ember-text">{open ? tr("Hide") : "Add or correct local foods"}</span>
+        {tr("Your gym's foods")} <span className="text-sm font-semibold text-ember-text">{open ? tr("Hide") : tr("Add or correct local foods")}</span>
       </button>
       {open ? (
         <>
@@ -418,10 +418,10 @@ function GymFoods({ onError }: { onError: (m: string) => void }) {
               <li key={f.id} className="flex items-center gap-2 py-2 text-[15px]">
                 <span className="flex-1 font-semibold">{f.name}{f.name_hi ? <span className="ml-1 font-normal text-muted">{f.name_hi}</span> : null}</span>
                 <span className="text-sm text-muted">{fmt(num(f.kcal_per_100g))} kcal/100 g, 1 {f.serving_name} = {fmt(num(f.serving_grams))} g</span>
-                <button className="rounded-xl p-1 text-muted hover:bg-white/5" aria-label={`Edit ${f.name}`} onClick={() => edit(f)}><Pencil size={14} /></button>
+                <button className="rounded-xl p-1 text-muted hover:bg-white/5" aria-label={tr("Edit {name}", { name: f.name })} onClick={() => edit(f)}><Pencil size={14} /></button>
                 <button
                   className="rounded-xl p-1 text-muted hover:bg-red-500/10 hover:text-red-300"
-                  aria-label={`Delete ${f.name}`}
+                  aria-label={tr("Delete {name}", { name: f.name })}
                   onClick={async () => {
                     try {
                       await del(`/nutrition/foods/${f.id}`);

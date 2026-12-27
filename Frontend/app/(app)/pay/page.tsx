@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy } from "lucide-react";
 import { api, post } from "@/lib/api";
+import { said } from "@/lib/api-hindi";
 import { shortDay } from "@/lib/home";
 import { useI18n, useWords } from "@/lib/i18n";
 import type { Claim, MyBilling, PayLink } from "@/lib/types";
@@ -66,7 +67,7 @@ export default function PayPage() {
               <SectionTitle>{w("bills")}</SectionTitle>
               <List>
                 {bill.invoices.map((i) => (
-                  <ListRow key={i.id} title={i.description || i.invoice_number}
+                  <ListRow key={i.id} title={said(i.description ?? "", lang) || i.invoice_number}
                     sub={[i.issued_on ? w("billed", { date: shortDay(i.issued_on, lang) }) : "", i.invoice_number].filter(Boolean).join(", ")}
                     side={<><div className="text-xl font-extrabold tabular-nums">{inr(i.due_amount)}</div>{num(i.due_amount) < num(i.amount) ? <div className="text-soft">{w("of", { amount: inr(i.amount) })}</div> : null}</>}
                     actions={waiting((c) => c.invoice_id === i.id) ? <Badge tone="warn">{w("check")}</Badge> : bill.can_pay ? <Button className="max-sm:w-full" onClick={() => start({ invoice_id: i.id })}>{w("pay")}</Button> : null} />

@@ -321,3 +321,11 @@ def test_a_value_too_long_is_refused_not_a_crash(client, gym):
     long_mail = "a" * 60 + "@" + ".".join(["b" * 60] * 3) + ".com"  # a valid address longer than the column
     r = client.post(f"{API}/members", headers=gym["headers"], json={**body, "email": long_mail})
     assert r.status_code == (422 if engine.dialect.name == "postgresql" else 201), r.text
+
+
+def test_the_activity_log_names_the_member_and_only_what_changed(client, gym):
+    body = {"name": "Kavita Rao", "mobile_number": "9800000702", "address": "Old road", "join_date": TODAY.isoformat()}
+    made = client.post(f"{API}/members", headers=gym["headers"], json=body).json()
+    client.put(f"{API}/members/{made['id']}", headers=gym["headers"], json={**body, "address": "New road", "mobile_number": "9800000703"})
+    entry = next(e for e in client.get(f"{API}/audit", headers=gym["headers"]).json() if e["action"] == "member.update")
+    assert entry["detail"] == "Kavita Rao: address, mobile number"

@@ -142,6 +142,12 @@ class StaffAttendanceService:
         self.db.commit()
         return self.out(gym, shift)
 
+    def end_for(self, gym_id: str, user_id: str) -> None:
+        """When a login is switched off, that person can't clock out any more. The caller commits."""
+        shift = self._open(gym_id, user_id)
+        if self._on_duty(shift):
+            self._end(shift, utcnow())
+
     @staticmethod
     def _end(shift: Shift, at: datetime) -> None:
         shift.ended_at = at

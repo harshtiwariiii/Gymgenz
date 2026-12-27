@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Copy, MessageCircle, QrCode } from "lucide-react";
 import { api, post } from "@/lib/api";
+import { said } from "@/lib/api-hindi";
 import { shortDay } from "@/lib/home";
 import { useI18n, useWords } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -150,10 +151,10 @@ export function BillRow({ invoice: i, name, onSaved }: { invoice: Invoice; name?
   const { lang } = useI18n();
   const w = useMoneyWords();
   const [open, setOpen] = useState(false);
-  const about = [i.description ?? "", i.issued_on ? shortDay(i.issued_on, lang) : ""];
+  const about = [said(i.description ?? "", lang), i.issued_on ? shortDay(i.issued_on, lang) : ""];
   return (
     <ListRow
-      title={name ? <Link href={`/members/${i.member_id}`} className="hover:underline">{i.member_name}</Link> : i.description || i.invoice_number}
+      title={name ? <Link href={`/members/${i.member_id}`} className="hover:underline">{i.member_name}</Link> : said(i.description ?? "", lang) || i.invoice_number}
       sub={<>{(name ? about : about.slice(1)).filter(Boolean).join(", ")}, <Link href={`/invoices/${i.id}`} className="underline underline-offset-4">{w("bill")} {i.invoice_number}</Link></>}
       side={<><div className="text-lg font-extrabold tabular-nums">{inr(i.due_amount)}</div>{num(i.due_amount) < num(i.amount) ? <div className="text-soft">{w("of", { amount: inr(i.amount) })}</div> : null}</>}
       actions={open ? null : <Button variant="ghost" className="max-sm:w-full" onClick={() => setOpen(true)}>{w("collect")}</Button>}
@@ -171,7 +172,7 @@ export function PaymentRow({ payment: p, name, onChanged }: { payment: Payment; 
   const gone = p.status === "void";
   const due = !gone && num(p.due_amount) > 0;
   const method = isMethod(p.payment_method) ? w(p.payment_method) : p.payment_method;
-  const sub = [shortDay(p.payment_date, lang), method, p.reference ?? "", p.settles_payment_id ? w("restOf") : p.note ?? ""].filter(Boolean).join(", ");
+  const sub = [shortDay(p.payment_date, lang), method, p.reference ?? "", p.settles_payment_id ? w("restOf") : said(p.note ?? "", lang)].filter(Boolean).join(", ");
   return (
     <ListRow
       title={<span className={cn(gone && "text-muted line-through")}>{name ? <Link href={`/members/${p.member_id}`} className="hover:underline">{p.member_name}</Link> : inr(p.paid_amount)}</span>}

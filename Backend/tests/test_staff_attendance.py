@@ -160,3 +160,12 @@ def test_a_time_with_an_offset_is_read_on_the_gyms_clock(client, auth):
     day = (gym_today("Asia/Kolkata") - timedelta(days=40)).isoformat()
     r = client.post(f"{API}/staff-attendance/shifts", headers=h, json={"user_id": user, "day": day, "start": "09:00", "end": "17:00:00+05:30"})
     assert r.status_code == 201 and r.json()["minutes"] == 480, r.text
+
+
+def test_switching_a_login_off_ends_the_open_shift(client, crew):
+    client.post(f"{A}/clock-in", headers=crew["trainer"]["headers"])
+    user = person(client, crew, "trainer")["user_id"]
+    backdate(user, 2)
+    assert client.patch(f"{API}/users/{user}", headers=crew["headers"], json={"is_active": False}).status_code == 200
+    row = person(client, crew, "trainer")
+    assert row["open_shift"] is None and row["minutes"] == 120

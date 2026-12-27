@@ -84,7 +84,9 @@ class MemberService:
         member = self._get(gym_id, member_id)
         if member.erased_at:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This member's data was erased")
-        audit.record(self.db, gym_id, actor, "member.update", "member", member.id, ", ".join(sorted(data)))
+        changed = [field.replace("_", " ") for field in sorted(data) if getattr(member, field) != data[field]]
+        if changed:
+            audit.record(self.db, gym_id, actor, "member.update", "member", member.id, f"{member.name}: {', '.join(changed)}")
         if data.get("status") == "archived":
             self._disable_login(member)
         member = self.repo.update(member, data)
@@ -340,7 +342,7 @@ class MemberService:
         for field in changed:
             setattr(member, field, data[field])
         if changed:
-            detail = ", ".join(changed)
+            detail = f"{member.name}: {', '.join(changed).replace('_', ' ')}"
             if "whatsapp_consent" in changed:
                 detail += f" (WhatsApp reminders {'on' if member.whatsapp_consent else 'off'})"
             audit.record(self.db, gym.id, actor, "member.self_update", "member", member.id, detail[:255])

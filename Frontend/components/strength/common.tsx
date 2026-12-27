@@ -13,15 +13,16 @@ export const kg = (v: Dec | number | null | undefined, digits = 1) => `${num(v).
 /** Body weight always with one decimal: 58.0 kg. */
 export const bodyKg = (v: Dec | number | null | undefined) => `${num(v).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kg`;
 export const signed = (v: number, unit: string, digits = 2) => `${v > 0 ? "+" : ""}${v.toLocaleString("en-IN", { maximumFractionDigits: digits })}${unit}`;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Short month name in the language the page is showing. */
+const monthName = (m: number) => new Date(2000, m - 1, 1).toLocaleDateString(document.documentElement.lang === "hi" ? "hi-IN" : "en-US", { month: "short" });
 /** "2026-12-10" -> "10 Dec" (add the year when it isn't this year). */
 export const dayLabel = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
-  return `${d} ${MONTHS[m - 1]}${y !== new Date().getFullYear() ? ` ${y}` : ""}`;
+  return `${d} ${monthName(m)}${y !== new Date().getFullYear() ? ` ${y}` : ""}`;
 };
 export const monthLabel = (ym: string) => {
   const [y, m] = ym.split("-").map(Number);
-  return `${MONTHS[m - 1]} ${y}`;
+  return `${monthName(m)} ${y}`;
 };
 /** Days since 1970 for a date string, for the time axis of charts. */
 export const dayNumber = (iso: string) => Math.round(new Date(`${iso}T00:00:00Z`).getTime() / 86400000);

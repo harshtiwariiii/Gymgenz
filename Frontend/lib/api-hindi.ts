@@ -43,6 +43,11 @@ const SENTENCES: [string, string][] = [
   ["Too many attempts. Wait 15 minutes and try again.", "कई बार कोशिश हो चुकी। 15 मिनट बाद फिर कोशिश करें।"],
   ["Failed to fetch", "इंटरनेट नहीं चल रहा। फिर कोशिश करें।"],
   ["Invalid credentials", "ईमेल या पासवर्ड गलत है"],
+  ["If that email has a GymFlow account, a reset link is on its way.", "अगर इस ईमेल का GymFlow खाता है, तो लिंक भेज दिया गया है।"],
+  ["Too many reset requests. Try again in 15 minutes.", "कई बार लिंक माँगा गया। 15 मिनट बाद फिर कोशिश करें।"],
+  ["Too many sign-ups from this network. Try again in an hour, or book a demo.", "इस नेटवर्क से बहुत जिम बन चुके हैं। एक घंटे बाद कोशिश करें, या डेमो बुक करें।"],
+  ["Sign-up is closed. Book a demo and we will set up your gym.", "साइन अप अभी बंद है। डेमो बुक करें, हम आपका जिम सेट कर देंगे।"],
+  ["This email already has a GymFlow login. Sign in, or use Forgot password.", "इस ईमेल का लॉगिन पहले से है। लॉग इन करें, या \"पासवर्ड भूल गए\" दबाएँ।"],
   ["Too many failed logins. Try again in 15 minutes.", "कई बार गलत पासवर्ड डाला गया। 15 मिनट बाद फिर कोशिश करें।"],
   ["Session ended. Sign in again.", "लॉगिन खत्म हो गया। फिर से लॉगिन करें।"],
   ["Signed out on this device. Sign in again.", "इस फ़ोन पर लॉगआउट हो गया। फिर से लॉगिन करें।"],
@@ -133,6 +138,12 @@ const SENTENCES: [string, string][] = [
   ["There is nothing to read", "इसमें कुछ नहीं है"],
   ["This doesn't look like a table. Save the sheet as CSV, or copy the cells and paste them.", "यह टेबल जैसा नहीं है। शीट को CSV में सेव करें, या सेल कॉपी करके यहाँ पेस्ट करें।"],
   ["At most {n} members at a time. Split the sheet into parts.", "एक बार में ज़्यादा से ज़्यादा {n} सदस्य। शीट को हिस्सों में बाँटें।"],
+  // What a bill or payment is for
+  ["Balance from before GymFlow", "GymFlow से पहले का बाकी"],
+  ["Paid from the member app", "सदस्य ने ऐप से दिया"],
+  ["{plan} membership, {d1} {m1} {y1} to {d2} {m2} {y2} (Rs {off} off)", "{plan} प्लान, {d1} {m1} {y1} से {d2} {m2} {y2} (₹{off} की छूट)"],
+  ["{plan} membership, {d1} {m1} {y1} to {d2} {m2} {y2}", "{plan} प्लान, {d1} {m1} {y1} से {d2} {m2} {y2}"],
+  ["{plan} membership", "{plan} प्लान"],
   // Training
   ["Enter a weight or at least one measurement", "वज़न या कम से कम एक नाप डालें"],
   ["Nothing to save. Type a line like: bench 60x8x3", "सेव करने को कुछ नहीं है। ऐसे लिखें: bench 60x8x3"],
@@ -143,6 +154,7 @@ const SENTENCES: [string, string][] = [
 const PARTS: Record<string, string> = {
   "plus 10% for a lean gain": "वज़न बढ़ाने के लिए 10% ज़्यादा", "minus 20% to lose fat": "चर्बी घटाने के लिए 20% कम", "to keep your weight": "वज़न बनाए रखने के लिए",
   "1 or 2": "1 या 2", "3 to 5": "3 से 5", "6 or 7": "6 या 7",
+  Jan: "जन॰", Feb: "फ़र॰", Mar: "मार्च", Apr: "अप्रैल", May: "मई", Jun: "जून", Jul: "जुल॰", Aug: "अग॰", Sep: "सित॰", Oct: "अक्टू॰", Nov: "नव॰", Dec: "दिस॰",
 };
 
 const exact = new Map(SENTENCES.filter(([en]) => !en.includes("{")));

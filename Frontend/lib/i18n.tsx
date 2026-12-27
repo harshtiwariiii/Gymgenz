@@ -569,6 +569,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const saved = window.localStorage.getItem("gymflow_lang");
     if (saved === "en" || saved === "hi") setLangState(saved);
+    else if (window.navigator.language.toLowerCase().startsWith("hi")) setLangState("hi");
   }, []);
   useEffect(() => {
     document.documentElement.lang = lang;

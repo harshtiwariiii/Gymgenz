@@ -155,7 +155,7 @@ class ImportService:
         if save:
             for parsed in good:
                 self._save(gym, parsed, data["whatsapp_consent"], today)
-            audit.record(self.db, gym.id, actor, "member.import", "gym", gym.id, f"{len(good)} members")
+            audit.record(self.db, gym.id, actor, "member.import", "gym", gym.id, f"{len(good)} {'member' if len(good) == 1 else 'members'}")
             self.db.commit()
         else:
             self.db.rollback()  # only the lock
