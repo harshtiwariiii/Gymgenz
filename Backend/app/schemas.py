@@ -305,6 +305,116 @@ class MemberOut(ORMModel, MemberBase):
     erased_at: datetime | None = None
 
 
+# --- Joining form --------------------------------------------------------------
+
+class JoinPlan(ORMModel):
+    id: str
+    name: str
+    duration_months: int
+    price: Decimal
+
+
+class JoinForm(BaseModel):
+    """What anyone with the gym's poster can see."""
+
+    gym_name: str
+    city: str | None
+    language: str
+    plans: list[JoinPlan]
+
+
+class JoinSubmit(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=140)]
+    mobile_number: str = Field(max_length=20, pattern=r"^[0-9+\-\s()]+$")
+    address: str | None = Field(default=None, max_length=300)
+    emergency_contact: str | None = Field(default=None, max_length=80)
+    weight_goal: Literal["gain", "lose", "maintain"] | None = None
+    plan_id: str | None = None
+    whatsapp_consent: bool = False
+    # Both or neither: the login for the member app.
+    email: EmailStr | None = None
+    password: Password | None = None
+    accept_privacy: Literal[True]
+    # Honeypot: hidden on the page, so only bots fill it.
+    website: str | None = Field(default=None, max_length=200)
+
+    @field_validator("mobile_number")
+    @classmethod
+    def ten_digits(cls, v: str) -> str:
+        digits = "".join(c for c in v if c.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
+        if len(digits) != 10:
+            raise ValueError("Enter a 10-digit mobile number")
+        return digits
+
+    @field_validator("address", "emergency_contact")
+    @classmethod
+    def blank_is_none(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+    @model_validator(mode="after")
+    def login_is_whole(self):
+        if (self.email is None) != (self.password is None):
+            raise ValueError("To make a login, give both an email and a password")
+        return self
+
+
+class JoinRequestOut(ORMModel):
+    id: str
+    name: str
+    mobile_number: str
+    address: str | None
+    emergency_contact: str | None
+    weight_goal: str | None
+    plan_id: str | None
+    whatsapp_consent: bool
+    email: str | None
+    created_at: datetime
+    # Warnings for the desk: this mobile already belongs to a member, this email to a login.
+    existing_member_id: str | None = None
+    existing_member_name: str | None = None
+    email_taken: bool = False
+
+
+class JoinApprove(BaseModel):
+    """plan_id sells the membership; paid_amount also records the money taken now."""
+
+    name: str | None = Field(default=None, min_length=2, max_length=140)
+    plan_id: str | None = None
+    start_date: date | None = None
+    create_login: bool = True
+    paid_amount: Money | None = None
+    payment_method: PaymentMethod = "cash"
+    reference: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def paid_needs_plan(self):
+        if self.paid_amount and not self.plan_id:
+            raise ValueError("Pick a plan to record a payment for it")
+        return self
+
+
+class JoinApproved(BaseModel):
+    member: MemberOut
+    login_created: bool
+    invoice_id: str | None = None
+    due_amount: Decimal | None = None
+
+
+class JoinSettings(BaseModel):
+    enabled: bool
+    code: str | None
+    url: str | None
+    pending: int
+
+
+class JoinSettingsUpdate(BaseModel):
+    enabled: bool
+
+
 # --- Plans and memberships ---------------------------------------------------
 
 class PlanCreate(BaseModel):

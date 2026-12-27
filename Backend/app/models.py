@@ -44,6 +44,10 @@ class Gym(Base, TimestampMixin):
     # GST rules: invoice numbers run in one series per financial year (April to March), at most 16 characters.
     invoice_fy: Mapped[str | None] = mapped_column(String(5))
     invoice_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # The gym's own joining form at /join/<join_code>. The code is on a poster, not a secret;
+    # a new one makes old posters stop working.
+    join_code: Mapped[str | None] = mapped_column(String(12))
+    join_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
 
 
 class Role(Base):
@@ -149,6 +153,28 @@ class Member(Base, TimestampMixin):
         if self.staff_login:
             return self.user.own_photo_id
         return self.own_photo_id
+
+
+class JoinRequest(Base):
+    """A joining form somebody filled in on their own phone, waiting for the front desk.
+    Approving makes the member and deletes this row; rejecting deletes it; the daily job
+    deletes what nobody answered. So personal details of people who never joined don't pile up."""
+
+    __tablename__ = "join_requests"
+    __table_args__ = (Index("ix_join_requests_gym_created", "gym_id", "created_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(140), nullable=False)
+    mobile_number: Mapped[str] = mapped_column(String(30), nullable=False)
+    address: Mapped[str | None] = mapped_column(String(300))
+    emergency_contact: Mapped[str | None] = mapped_column(String(80))
+    weight_goal: Mapped[str | None] = mapped_column(String(10))
+    plan_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("membership_plans.id"))
+    whatsapp_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # The login they chose for the member app; made only when the desk approves.
+    email: Mapped[str | None] = mapped_column(String(180))
+    password_hash: Mapped[str | None] = mapped_column(String(220))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
 
 
 class MembershipPlan(Base, TimestampMixin):
@@ -515,6 +541,7 @@ class Device(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
 
 
+Index("ux_gyms_join_code", Gym.join_code, unique=True)
 Index("ix_members_gym_search", Member.gym_id, Member.name, Member.mobile_number, Member.email)
 Index("ix_memberships_gym_expiry", Membership.gym_id, Membership.expiry_date, Membership.status)
 Index("ix_attendance_gym_checkin", AttendanceRecord.gym_id, AttendanceRecord.check_in_time)
