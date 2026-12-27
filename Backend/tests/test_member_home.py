@@ -88,6 +88,16 @@ def test_a_gap_or_a_later_start_does_not_count(client, auth, member):
     assert client.get(f"{API}/me/home", headers=login).json()["membership_state"] == "not_started"
 
 
+def test_with_only_future_plans_the_nearest_one_counts(client, member):
+    t = member["today"]
+    near = sell(client, member, start_date=str(t + timedelta(days=5)), expiry_date=str(t + timedelta(days=20)))
+    sell(client, member, start_date=str(t + timedelta(days=30)), expiry_date=str(t + timedelta(days=60)))
+    with SessionLocal() as db:
+        row = db.get(models.Member, member["id"])
+        current, paid_until = MembershipRepository(db).on_day(row.gym_id, row.id, t)
+        assert (current.id, str(paid_until)) == (near["id"], near["expiry_date"])
+
+
 # --- The rules -----------------------------------------------------------------
 
 @pytest.mark.parametrize(("today", "visits", "target", "streak", "month"), [
