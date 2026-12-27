@@ -12,16 +12,29 @@
     img { width: 56px; height: 56px; }
     h1 { font-size: 1.4rem; margin: 1rem 0 0.5rem; }
     p { color: #C3C6CE; line-height: 1.6; margin: 0.25rem 0; }
+    #card { display: none; }
+    #card img { width: min(80vw, 18rem); height: auto; background: #fff; border-radius: 16px; padding: 12px; box-sizing: border-box; }
+    #card strong { display: block; margin-top: 1rem; font-size: 1.6rem; line-height: 1.2; overflow-wrap: anywhere; }
     a { display: inline-block; margin-top: 1.25rem; padding: 0.7rem 1.2rem; border-radius: 999px; background: #B00000; color: #fff; font-weight: 600; text-decoration: none; }
   </style>
 </head>
 <body>
   <main>
+    <div id="card">
+      <img id="qr" alt="QR">
+      <strong id="name"></strong>
+      <p id="gym"></p>
+      <p>No internet, but this card still works. Show it at the desk.</p>
+      <p lang="hi">इंटरनेट नहीं है, पर यह कार्ड चलेगा। इसे डेस्क पर दिखाएँ।</p>
+    </div>
+    <div id="plain">
     <img src="/icon.svg" alt="">
     <h1>You're offline</h1>
     <p>GymFlow needs the internet to show your gym's latest data.</p>
     <p lang="hi">इंटरनेट से जुड़ने के बाद फिर से कोशिश करें।</p>
-    <a href="/">Try again</a>
+    </div>
+    <a href="/">Try again <span lang="hi">/ फिर कोशिश करें</span></a>
   </main>
+  <script src="/offline.js"></script>
 </body>
 </html>

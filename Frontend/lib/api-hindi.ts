@@ -39,6 +39,9 @@ const SENTENCES: [string, string][] = [
   ["Resting {r} kcal (Mifflin-St Jeor), × {f} for {d} training days a week, {goal}.", "आराम में {r} kcal (Mifflin-St Jeor), हफ़्ते में {d} दिन ट्रेनिंग के लिए × {f}, {goal}।"],
   ["Resting {r} kcal (Mifflin-St Jeor), × {f} for {d} training days a week (not set yet, so 1 or 2 is assumed), {goal}.", "आराम में {r} kcal (Mifflin-St Jeor), हफ़्ते में {d} दिन ट्रेनिंग के लिए × {f} (दिन अभी चुने नहीं, इसलिए 1 या 2 माने), {goal}।"],
   // Sign-in and general
+  ["Wrong email or password.", "ईमेल या पासवर्ड गलत है।"],
+  ["Too many attempts. Wait 15 minutes and try again.", "कई बार कोशिश हो चुकी। 15 मिनट बाद फिर कोशिश करें।"],
+  ["Failed to fetch", "इंटरनेट नहीं चल रहा। फिर कोशिश करें।"],
   ["Invalid credentials", "ईमेल या पासवर्ड गलत है"],
   ["Too many failed logins. Try again in 15 minutes.", "कई बार गलत पासवर्ड डाला गया। 15 मिनट बाद फिर कोशिश करें।"],
   ["Session ended. Sign in again.", "लॉगिन खत्म हो गया। फिर से लॉगिन करें।"],

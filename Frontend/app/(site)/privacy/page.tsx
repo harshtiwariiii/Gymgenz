@@ -41,7 +41,7 @@ export default function PrivacyPage() {
         <li>To keep accounts secure and to send password-reset emails.</li>
         <li>To reply to demo requests.</li>
       </ul>
-      <p>We do not sell personal data, show advertising, or use advertising or analytics trackers. The only cookies are the two sign-in cookies needed to keep you logged in.</p>
+      <p>We do not sell personal data, show advertising, or use advertising or analytics trackers. The only cookies are the two sign-in cookies needed to keep you logged in. A member's phone also keeps a copy of their own QR card, so it opens without internet; signing out removes it.</p>
 
       <h2>Who it is shared with</h2>
       <p>Only the service providers needed to run GymFlow (hosting and database, and email for password resets), under contract and only for that purpose, and authorities where Indian law requires it. A gym never sees another gym&apos;s data.</p>

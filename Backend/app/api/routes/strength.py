@@ -1,5 +1,3 @@
-import csv
-import io
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -8,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.api.deps import COACH_ROLES, STAFF_ROLES, Scope, own_member, resolve_member, scope_for
-from app.api.routes.reports import csv_safe
+from app.api.routes.reports import csv_response
 from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.schemas import (
@@ -203,16 +201,6 @@ def set_body_weight(payload: BodyWeightUpdate, db: Session = Depends(get_db), sc
 
 # Downloads ----------------------------------------------------------------------------
 
-def _csv(header: list[str], rows, filename: str) -> Response:
-    buffer = io.StringIO()
-    buffer.write("\ufeff")  # byte order mark: Excel then reads the file as UTF-8
-    writer = csv.writer(buffer)
-    writer.writerow(header)
-    for row in rows:
-        writer.writerow(["" if v is None else csv_safe(v) if isinstance(v, str) else v for v in row])
-    return Response(content=buffer.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename={filename}"})
-
-
 @router.get("/export/workouts.csv")
 def workouts_csv(member_id: str | None = None, db: Session = Depends(get_db), scope: Scope = Depends(tracker_scope)):
     """Every logged set, oldest first, for Excel or Google Sheets. For bodyweight moves
@@ -226,7 +214,7 @@ def workouts_csv(member_id: str | None = None, db: Session = Depends(get_db), sc
         .order_by(W.performed_on, W.created_at, W.id)
     ).all()
     day = gym_today(scope.gym.timezone).isoformat()
-    return _csv(["date", "exercise", "muscle", "equipment", "weight_kg", "reps", "reps_left", "load_kg", "e1rm_kg"],
+    return csv_response(["date", "exercise", "muscle", "equipment", "weight_kg", "reps", "reps_left", "load_kg", "e1rm_kg"],
                 ([r[0].isoformat(), *r[1:]] for r in rows), f"gymflow-workouts-{day}.csv")
 
 
@@ -241,4 +229,4 @@ def body_csv(member_id: str | None = None, db: Session = Depends(get_db), scope:
         .order_by(B.logged_on)
     ).all()
     day = gym_today(scope.gym.timezone).isoformat()
-    return _csv(["date", "weight_kg", "waist_cm", "chest_cm", "arm_cm", "thigh_cm"], ([r[0].isoformat(), *r[1:]] for r in rows), f"gymflow-body-{day}.csv")
+    return csv_response(["date", "weight_kg", "waist_cm", "chest_cm", "arm_cm", "thigh_cm"], ([r[0].isoformat(), *r[1:]] for r in rows), f"gymflow-body-{day}.csv")

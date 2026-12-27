@@ -86,7 +86,8 @@ The front desk (owner or receptionist) can also add a member's photo from Member
 - **Members → a name:** plan, bills, payments, visits, details, photo, app login and QR card on one page. **Bring from Excel** adds many members at once and shows every row before it saves.
 - **Payments:** unpaid bills, a UPI QR for the exact amount, receipts ready for WhatsApp, and the payments members sent from their app. Look for the reference in the gym's bank or UPI app before you confirm one.
 - **Staff attendance:** receptionists and trainers clock in and out; the owner sees days and hours for each month and can correct them.
-- **Memberships:** the owner adds plans, changes names and prices, and switches plans off. **Reports:** money by month and by payment method, and which plans sell.
+- **Memberships:** the owner adds plans, changes names and prices, and switches plans off. **Reports:** money by month and by payment method, and which plans sell. **Payments (Excel)** is the file for the accountant; **Members (Excel)** can be read back in by Bring from Excel.
+- **Without internet:** a member who has opened the app once still gets their QR card at the door.
 
 `APP_BASE_URL` must be the public address of the site, because the joining poster and its QR code point to it. Details: [ADR 0012](docs/adr/0012-front-desk-tools.md).
 

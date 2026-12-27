@@ -1,16 +1,16 @@
 import csv
 import io
 import re
+from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, scope_for
 from app.core.database import get_db
-from app.core.timeutils import gym_today
+from app.core.timeutils import add_months, gym_today
 from app.schemas import MoneyReport
 from app.services.dashboard_service import DashboardService
 from app.services.money_service import MoneyService
@@ -51,15 +51,53 @@ def money_report(months: int = Query(6, ge=1, le=24), db: Session = Depends(get_
     return MoneyService(db).report(scope.gym, months)
 
 
+def csv_response(header: list[str], rows, filename: str) -> Response:
+    buffer = io.StringIO()
+    buffer.write("\ufeff")  # byte order mark: Excel then reads the file as UTF-8, so Hindi names survive
+    writer = csv.writer(buffer)
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow(["" if v is None else csv_safe(v) if isinstance(v, str) else v for v in row])
+    return Response(content=buffer.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f"attachment; filename={filename}"})
+
+
 @router.get("/members.csv")
 def members_csv(db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
-    """CSV export for the owner (opens in Excel). Pro plan."""
+    """Everyone with their last plan and what they owe, for Excel. The column names are the
+    ones Bring from Excel reads, so a gym can leave with its list, or come back with it. Pro plan."""
     check_feature(scope.gym, "reports_export")
-    rows = db.scalars(select(models.Member).where(models.Member.gym_id == scope.gym_id).order_by(models.Member.name))
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(["name", "mobile_number", "email", "join_date", "status"])
-    for m in rows:
-        writer.writerow([csv_safe(v) for v in (m.name, m.mobile_number, m.email or "", m.join_date.isoformat(), m.status)])
-    filename = f"members-{gym_today(scope.gym.timezone).isoformat()}.csv"
-    return StreamingResponse(iter([buffer.getvalue()]), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={filename}"})
+    member, ms, inv = models.Member, models.Membership, models.Invoice
+    last: dict[str, tuple] = {}
+    for member_id, plan, expiry in db.execute(
+        select(ms.member_id, models.MembershipPlan.name, ms.expiry_date).join(models.MembershipPlan, models.MembershipPlan.id == ms.plan_id)
+        .where(ms.gym_id == scope.gym_id, ms.status != "cancelled").order_by(ms.expiry_date)
+    ):
+        last[member_id] = (plan, expiry)
+    due = dict(db.execute(
+        select(inv.member_id, func.sum(inv.due_amount)).where(inv.gym_id == scope.gym_id, inv.status.in_(("pending", "partial"))).group_by(inv.member_id)).all())
+    people = db.scalars(select(member).where(member.gym_id == scope.gym_id, member.erased_at.is_(None)).order_by(member.name))
+
+    def rows():
+        for m in people:
+            plan, expiry = last.get(m.id, (None, None))
+            owed = Decimal(str(due.get(m.id) or 0)).quantize(Decimal("0.01"))
+            yield m.name, m.mobile_number, m.email, m.address, m.join_date.isoformat(), m.status, plan, expiry and expiry.isoformat(), owed or None
+
+    return csv_response(["name", "mobile_number", "email", "address", "join_date", "status", "plan", "expiry_date", "due"], rows(),
+                        f"members-{gym_today(scope.gym.timezone).isoformat()}.csv")
+
+
+@router.get("/payments.csv")
+def payments_csv(months: int = Query(6, ge=1, le=24), db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """Every payment of the last months, this one included, for the accountant. Cancelled
+    entries are listed too, marked void, so the file explains every number. Pro plan."""
+    check_feature(scope.gym, "reports_export")
+    pay, member, inv = models.Payment, models.Member, models.Invoice
+    today = gym_today(scope.gym.timezone)
+    found = db.execute(
+        select(pay.payment_date, member.name, member.mobile_number, pay.paid_amount, pay.payment_method, pay.reference, inv.invoice_number, pay.status, pay.note)
+        .join(member, member.id == pay.member_id).outerjoin(inv, inv.id == pay.invoice_id)
+        .where(pay.gym_id == scope.gym_id, pay.payment_date >= add_months(today.replace(day=1), 1 - months)).order_by(pay.payment_date, pay.created_at)
+    )
+    return csv_response(["date", "name", "mobile_number", "amount", "method", "reference", "invoice", "status", "note"],
+                        ([r[0].isoformat(), *r[1:]] for r in found), f"payments-{today.isoformat()}.csv")

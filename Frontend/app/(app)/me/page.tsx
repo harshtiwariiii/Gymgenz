@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, apiBlobUrl, post } from "@/lib/api";
+import { api, apiBlob, dropCard, keepCard, post } from "@/lib/api";
 import { anek } from "@/lib/fonts";
 import { clock, headline, longDay } from "@/lib/home";
 import { fill, useI18n } from "@/lib/i18n";
@@ -105,19 +105,24 @@ export default function MePage() {
   // The picture's address is released when a new code replaces it and when leaving.
   // Only the newest request counts: a slow answer to an older one is a code that no longer works.
   const latestQr = useRef(0);
+  const ownName = user?.name ?? "";
+  const gymName = user?.gym?.name ?? "";
   const loadQr = useCallback(async () => {
     const mine = ++latestQr.current;
     setQrError("");
     try {
-      const url = await apiBlobUrl("/me/qr.svg");
-      if (mine === latestQr.current) setQr(url);
-      else URL.revokeObjectURL(url);
+      const picture = await apiBlob("/me/qr.svg");
+      const svg = await picture.text();
+      if (mine === latestQr.current) {
+        setQr(URL.createObjectURL(picture));
+        keepCard({ name: ownName, gym: gymName, svg });
+      }
       return true;
     } catch (e) {
       if (mine === latestQr.current) setQrError(errorText(e));
       return false;
     }
-  }, []);
+  }, [ownName, gymName]);
   useEffect(() => {
     loadQr();
   }, [loadQr]);
@@ -127,6 +132,7 @@ export default function MePage() {
 
   async function newCode() {
     await post("/me/qr/rotate", {});
+    dropCard();
     setQr(""); // the old code no longer works
     return loadQr();
   }

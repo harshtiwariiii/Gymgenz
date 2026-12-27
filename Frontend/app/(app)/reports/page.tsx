@@ -15,12 +15,12 @@ import { Button, Card, Chips, ErrorBox, PageHeader, SectionTitle, Table, errorTe
 const words = {
   en: {
     money: "Money received", six: "6 months", twelve: "12 months", span: "How far back", none: "No payments in these months yet.", vs: "{amount} more than {month}", less: "{amount} less than {month}", same: "Same as {month}",
-    month: "Month", total: "Total", joined: "New members", due: "Still to collect", active: "Active members", quiet: "Not seen in 14 days", plans: "Plans people buy", plansText: "Members on each plan today, and sales in the last 90 days.", on: "{n} on it now", sold: "{n} sold", csv: "Members CSV",
+    month: "Month", total: "Total", joined: "New members", due: "Still to collect", active: "Active members", quiet: "Not seen in 14 days", plans: "Plans people buy", plansText: "Members on each plan today, and sales in the last 90 days.", on: "{n} on it now", sold: "{n} sold", csv: "Members (Excel)", payCsv: "Payments (Excel)",
     note: "Cancelled entries and returned money are left out. This month counts up to today.",
   },
   hi: {
     money: "कितने पैसे आए", six: "6 महीने", twelve: "12 महीने", span: "कितने पुराने", none: "इन महीनों में अभी कोई भुगतान नहीं।", vs: "{month} से {amount} ज़्यादा", less: "{month} से {amount} कम", same: "{month} के बराबर",
-    month: "महीना", total: "कुल", joined: "नए सदस्य", due: "अभी लेने बाकी", active: "एक्टिव सदस्य", quiet: "14 दिन से नहीं दिखे", plans: "कौन सा प्लान बिकता है", plansText: "आज हर प्लान पर कितने सदस्य हैं, और पिछले 90 दिन की बिक्री।", on: "अभी {n} सदस्य", sold: "{n} बिके", csv: "सदस्यों की CSV",
+    month: "महीना", total: "कुल", joined: "नए सदस्य", due: "अभी लेने बाकी", active: "एक्टिव सदस्य", quiet: "14 दिन से नहीं दिखे", plans: "कौन सा प्लान बिकता है", plansText: "आज हर प्लान पर कितने सदस्य हैं, और पिछले 90 दिन की बिक्री।", on: "अभी {n} सदस्य", sold: "{n} बिके", csv: "सदस्य (Excel)", payCsv: "भुगतान (Excel)",
     note: "रद्द एंट्री और लौटाए गए पैसे इसमें नहीं हैं। इस महीने का हिसाब आज तक का है।",
   },
 };
@@ -46,7 +46,12 @@ export default function ReportsPage() {
 
   return (
     <section>
-      <PageHeader title={t("reports.title")} sub={t("reports.sub")} action={<Button variant="ghost" onClick={() => downloadFile("/reports/members.csv", "gymflow-members.csv").catch(fail)}><Download size={16} aria-hidden />{w("csv")}</Button>} />
+      <PageHeader title={t("reports.title")} sub={t("reports.sub")} action={(
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => downloadFile(`/reports/payments.csv?months=${span}`, "gymflow-payments.csv").catch(fail)}><Download size={16} aria-hidden />{w("payCsv")}</Button>
+          <Button variant="ghost" onClick={() => downloadFile("/reports/members.csv", "gymflow-members.csv").catch(fail)}><Download size={16} aria-hidden />{w("csv")}</Button>
+        </div>
+      )} />
       <ErrorBox message={error} />
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_400px]">
         <Card className="p-4 sm:p-5">

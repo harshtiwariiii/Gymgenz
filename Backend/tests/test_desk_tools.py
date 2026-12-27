@@ -223,3 +223,32 @@ def test_lists_do_not_ask_the_database_once_per_person(client, gym):
         assert [queries(p) for p in pages] == few
     finally:
         event.remove(engine, "before_cursor_execute", count)
+
+
+def test_a_gym_can_leave_with_its_list_and_come_back(client, gym, make_gym):
+    ends = TODAY + timedelta(days=9)
+    bring(client, gym, f"name,mobile,address,plan,expiry,due\nसीमा देवी,9800000201,Civil Lines,Monthly,{dmy(ends)},250\n=1+1,9800000202,,,,", dry_run=False)
+    r = client.get(f"{API}/reports/members.csv", headers=gym["headers"])
+    assert r.content.startswith(b"\xef\xbb\xbf")  # without it Excel garbles Hindi
+    text = r.content.decode("utf-8")
+    assert "सीमा देवी,9800000201,,Civil Lines," in text
+    assert f",Monthly,{ends.isoformat()},250.00" in text and "'=1+1" in text
+    other = make_gym()
+    back = bring(client, other, text, dry_run=False).json()
+    assert (back["ok"], back["errors"]) == (2, 0)
+    assert client.get(f"{API}/reports/members.csv", headers=other["headers"]).content.decode("utf-8").count(f"Monthly,{ends.isoformat()},250.00") == 1
+
+
+def test_payments_file_for_the_accountant(client, gym, gym_b, auth):
+    h = gym["headers"]
+    ravi = add(client, gym, "Ravi", "9800000301")
+    pay = {"member_id": ravi["id"], "paid_amount": "500", "amount": "500", "payment_method": "upi", "reference": "712300000001", "payment_date": TODAY.isoformat()}
+    first = client.post(f"{API}/payments", headers=h, json=pay)
+    assert first.status_code == 201, first.text
+    client.post(f"{API}/payments", headers=h, json={**pay, "payment_method": "cash", "reference": None, "payment_date": (TODAY - timedelta(days=100)).isoformat()})
+    client.post(f"{API}/payments/{first.json()['id']}/void", headers=h, json={"reason": "typed twice"})
+    lines = client.get(f"{API}/reports/payments.csv?months=1", headers=h).content.decode("utf-8-sig").splitlines()
+    assert len(lines) == 2 and f"{TODAY.isoformat()},Ravi,9800000301,500.00,upi,712300000001,,void" in lines[1]
+    assert len(client.get(f"{API}/reports/payments.csv?months=12", headers=h).text.splitlines()) == 3
+    assert "Ravi" not in client.get(f"{API}/reports/payments.csv?months=12", headers=gym_b["headers"]).text
+    assert client.get(f"{API}/reports/payments.csv", headers=auth("reception@gymflow.example.com")).status_code == 403
