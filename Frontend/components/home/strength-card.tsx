@@ -49,6 +49,8 @@ export function StrengthCard({ strength, today, from, onMove, onClosed }: {
   const done = useRef(onClosed);
   const drag = useRef<{ id: number; scrub: boolean; y: number; lastY: number; at: number; speed: number } | null>(null);
   const [width, setWidth] = useState(0);
+  /** The card is taller than the screen (a phone held sideways): it scrolls instead of following the finger. */
+  const [scrolls, setScrolls] = useState(false);
 
   const points = useMemo(() => weeklyPoints(strength), [strength]);
   const curve = useMemo(() => curveThrough(points), [points]);
@@ -73,7 +75,11 @@ export function StrengthCard({ strength, today, from, onMove, onClosed }: {
     const wide = Math.min(window.innerWidth, 480);
     const left = (window.innerWidth - wide) / 2;
     inner.current.style.width = `${wide}px`;
-    const tall = Math.min(inner.current.offsetHeight, window.innerHeight * 0.94);
+    const most = window.innerHeight * 0.94;
+    const tooTall = inner.current.offsetHeight > most;
+    const tall = Math.min(inner.current.offsetHeight, most);
+    const spare = tooTall ? 0 : 60; // px below the screen, for the bounce
+    setScrolls(tooTall);
     const top = window.innerHeight - tall;
     const mix = (a: number, b: number, p: number) => a + (b - a) * p;
     setWidth(wide - 40);
@@ -82,7 +88,7 @@ export function StrengthCard({ strength, today, from, onMove, onClosed }: {
       el.style.left = `${mix(from.left, left, p)}px`;
       el.style.top = `${mix(from.top, top, p)}px`;
       el.style.width = `${Math.max(40, mix(from.width, wide, p))}px`;
-      el.style.height = `${Math.max(40, mix(from.height, tall + 60, p))}px`; // 60 px spare below, for the bounce
+      el.style.height = `${Math.max(40, mix(from.height, tall + spare, p))}px`;
       if (inner.current) inner.current.style.opacity = String(clamp(p * 1.6 - 0.4, 0, 1));
       if (veil.current) veil.current.style.opacity = String(shown * 0.7);
       onMove(shown);
@@ -140,8 +146,9 @@ export function StrengthCard({ strength, today, from, onMove, onClosed }: {
 
   function down(e: React.PointerEvent<HTMLElement>) {
     if (drag.current || e.button > 0 || (e.target as HTMLElement).closest("button, a")) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
     const onChart = !!chart.current?.contains(e.target as Node) && points.length > 1;
+    if (scrolls && !onChart) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, scrub: onChart, y: e.clientY, lastY: e.clientY, at: e.timeStamp, speed: 0 };
     if (onChart) {
       swell.current?.go(1.9);
@@ -187,7 +194,7 @@ export function StrengthCard({ strength, today, from, onMove, onClosed }: {
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
-        className="absolute touch-none select-none overflow-hidden rounded-[24px] bg-smoke"
+        className={`absolute select-none rounded-[24px] bg-smoke ${scrolls ? "touch-pan-y overflow-y-auto overflow-x-hidden" : "touch-none overflow-hidden"}`}
       >
         <div ref={inner} className="flex flex-col px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-3 opacity-0">
           <span aria-hidden className="mx-auto mb-3 h-[5px] w-11 rounded-full bg-white/30" />
