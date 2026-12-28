@@ -170,7 +170,7 @@ function Money({ member, bills, payments, live, receipt, onReceiptClosed, onPaid
     <Card className="px-4 pb-2 pt-4">
       <SectionTitle side={bills && payments ? <Badge tone={due > 0 ? "warn" : "good"}>{due > 0 ? w("owes", { amount: inr(due) }) : w("clear")}</Badge> : null}>{w("money")}</SectionTitle>
       {receipt ? <div className="pb-3"><ReceiptBox paymentId={receipt} onClose={onReceiptClosed} /></div> : null}
-      {bills?.length ? <List className="border-b border-border">{bills.map((i) => <BillRow key={i.id} invoice={i} onSaved={onPaid} />)}</List> : null}
+      {bills?.length ? <List className="border-b border-border">{bills.map((i) => <BillRow key={i.id} invoice={i} onSaved={onPaid} onClosed={() => onPaid()} />)}</List> : null}
       {payments === null ? <Loading /> : payments.length === 0 ? <p className="pt-3 text-[15px] text-soft">{w("noPay")}</p> : <Short rows={payments} w={w} render={(p) => <PaymentRow key={p.id} payment={p} onChanged={onPaid} />} />}
       {live ? <div className="py-3">{other ? <TakePayment target={{ kind: "other", member_id: member.id, member_name: member.name }} onCancel={() => setOther(false)} onSaved={(p) => { setOther(false); onPaid(p); }} /> : <Button variant="ghost" onClick={() => setOther(true)}>{w("other")}</Button>}</div> : null}
     </Card>

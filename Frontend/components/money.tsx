@@ -20,7 +20,8 @@ const words = {
     collect: "Take payment", bill: "Bill", billed: "{date}", of: "of {amount}", due: "{amount} due", paid: "Paid", receipt: "Receipt", undo: "Undo",
     voided: "Cancelled entry", refunded: "Money returned", collected: "Rest was paid later", restOf: "Rest of an earlier payment",
     whatsapp: "Send on WhatsApp", copy: "Copy", copied: "Copied", noConsent: "They haven't agreed to WhatsApp messages. You can copy the text.",
-    voidTitle: "Undo {amount} from {name}?", voidText: "It stays in the list, crossed out, and stops counting as income.", why: "Reason (kept in the activity log)", whyPlace: "Typed the wrong amount", returned: "Money was given back", voidDo: "Undo this payment",
+    voidTitle: "Undo {amount} from {name}?", voidText: "It stays in the list, crossed out, and stops counting as income.", why: "Reason (kept in the activity log)", whyPlace: "Typed the wrong amount", returned: "Money was given back", backText: "It comes off today's money, and the day it was paid stays as it was.", voidDo: "Undo this payment",
+    offAsk: "Write off", offTitle: "Write off {amount} from {name}?", offText: "Use this when nobody will pay it. It leaves the unpaid bills and can't be brought back. What was already paid stays.", offPlace: "Moved to another city",
     what: "What is it for?", whatPlace: "Personal training, protein, locker…", total: "Full price (₹)",
   },
   hi: {
@@ -29,7 +30,8 @@ const words = {
     collect: "पैसे लें", bill: "बिल", billed: "{date}", of: "{amount} में से", due: "{amount} बाकी", paid: "मिले", receipt: "रसीद", undo: "वापस लें",
     voided: "रद्द की गई एंट्री", refunded: "पैसे लौटाए", collected: "बाकी पैसे बाद में मिले", restOf: "पहले के बाकी पैसे",
     whatsapp: "WhatsApp पर भेजें", copy: "कॉपी करें", copied: "कॉपी हो गया", noConsent: "इन्होंने WhatsApp मैसेज के लिए हाँ नहीं कहा है। आप टेक्स्ट कॉपी कर सकते हैं।",
-    voidTitle: "{name} के {amount} की एंट्री रद्द करें?", voidText: "यह सूची में कटी हुई दिखेगी और कमाई में नहीं गिनी जाएगी।", why: "वजह (एक्टिविटी लॉग में रहेगी)", whyPlace: "गलत रकम लिख दी", returned: "पैसे लौटा दिए", voidDo: "एंट्री रद्द करें",
+    voidTitle: "{name} के {amount} की एंट्री रद्द करें?", voidText: "यह सूची में कटी हुई दिखेगी और कमाई में नहीं गिनी जाएगी।", why: "वजह (एक्टिविटी लॉग में रहेगी)", whyPlace: "गलत रकम लिख दी", returned: "पैसे लौटा दिए", backText: "यह रकम आज के पैसों में से घटेगी। जिस दिन मिली थी, उस दिन का हिसाब वैसा ही रहेगा।", voidDo: "एंट्री रद्द करें",
+    offAsk: "माफ़ करें", offTitle: "{name} के {amount} माफ़ करें?", offText: "जब ये पैसे अब मिलने वाले न हों। बिल बाकी की सूची से हट जाएगा और वापस नहीं आएगा। जो पैसे मिल चुके हैं, वे बने रहेंगे।", offPlace: "दूसरे शहर चले गए",
     what: "किस चीज़ के पैसे?", whatPlace: "पर्सनल ट्रेनिंग, प्रोटीन, लॉकर…", total: "पूरा दाम (₹)",
   },
 };
@@ -147,20 +149,60 @@ export function ReceiptBox({ paymentId, onClose }: { paymentId: string; onClose?
 }
 
 /** One unpaid bill, with the form to take the money right under it. */
-export function BillRow({ invoice: i, name, onSaved }: { invoice: Invoice; name?: boolean; onSaved: (payment: Payment) => void }) {
+export function BillRow({ invoice: i, name, onSaved, onClosed }: { invoice: Invoice; name?: boolean; onSaved: (payment: Payment) => void; onClosed: () => void }) {
   const { lang } = useI18n();
   const w = useMoneyWords();
-  const [open, setOpen] = useState(false);
+  const owner = useSession().user?.role.name === "gym_owner";
+  const [open, setOpen] = useState<"collect" | "off" | null>(null);
   const about = [said(i.description ?? "", lang), i.issued_on ? shortDay(i.issued_on, lang) : ""];
   return (
     <ListRow
       title={name ? <Link href={`/members/${i.member_id}`} className="hover:underline">{i.member_name}</Link> : said(i.description ?? "", lang) || i.invoice_number}
       sub={<>{(name ? about : about.slice(1)).filter(Boolean).join(", ")}, <Link href={`/invoices/${i.id}`} className="underline underline-offset-4">{w("bill")} {i.invoice_number}</Link></>}
       side={<><div className="text-lg font-extrabold tabular-nums">{inr(i.due_amount)}</div>{num(i.due_amount) < num(i.amount) ? <div className="text-soft">{w("of", { amount: inr(i.amount) })}</div> : null}</>}
-      actions={open ? null : <Button variant="ghost" className="max-sm:w-full" onClick={() => setOpen(true)}>{w("collect")}</Button>}
+      actions={open ? null : (
+        <>
+          <Button variant="ghost" className="max-sm:flex-1" onClick={() => setOpen("collect")}>{w("collect")}</Button>
+          {owner ? <Button variant="ghost" className="max-sm:flex-1" onClick={() => setOpen("off")}>{w("offAsk")}</Button> : null}
+        </>
+      )}
     >
-      {open ? <TakePayment target={{ kind: "invoice", invoice: i }} onCancel={() => setOpen(false)} onSaved={(p) => { setOpen(false); onSaved(p); }} /> : null}
+      {open === "collect" ? <TakePayment target={{ kind: "invoice", invoice: i }} onCancel={() => setOpen(null)} onSaved={(p) => { setOpen(null); onSaved(p); }} /> : null}
+      {open === "off" ? <WriteOff invoice={i} onCancel={() => setOpen(null)} onDone={() => { setOpen(null); onClosed(); }} /> : null}
     </ListRow>
+  );
+}
+
+/** Owner only: nobody will pay the rest of this bill. */
+function WriteOff({ invoice: i, onDone, onCancel }: { invoice: Invoice; onDone: () => void; onCancel: () => void }) {
+  const w = useMoneyWords();
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await post(`/invoices/${i.id}/write-off`, { reason });
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-3 rounded-2xl bg-canvas p-4">
+      <SectionTitle>{w("offTitle", { amount: inr(i.due_amount), name: i.member_name })}</SectionTitle>
+      <p className="mb-3 text-[15px] leading-5 text-soft">{w("offText")}</p>
+      <ErrorBox message={error} />
+      <Field label={w("why")}><Input required minLength={2} maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={w("offPlace")} /></Field>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="submit" variant="danger" disabled={busy}>{w("offAsk")}</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{w("cancel")}</Button>
+      </div>
+    </form>
   );
 }
 
@@ -219,7 +261,7 @@ function UndoPayment({ payment, onDone, onCancel }: { payment: Payment; onDone: 
   return (
     <form onSubmit={submit} className="mt-3 rounded-2xl bg-canvas p-4">
       <SectionTitle>{w("voidTitle", { amount: inr(payment.paid_amount), name: payment.member_name })}</SectionTitle>
-      <p className="mb-3 text-[15px] leading-5 text-soft">{w("voidText")}</p>
+      <p className="mb-3 text-[15px] leading-5 text-soft">{refunded ? w("backText") : w("voidText")}</p>
       <ErrorBox message={error} />
       <Field label={w("why")}><Input required minLength={2} maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={w("whyPlace")} /></Field>
       <label className="mt-3 flex min-h-11 items-center gap-3 text-[15px] font-medium"><input type="checkbox" className="size-5" checked={refunded} onChange={(e) => setRefunded(e.target.checked)} />{w("returned")}</label>

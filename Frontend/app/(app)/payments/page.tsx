@@ -6,7 +6,7 @@ import { api, post } from "@/lib/api";
 import { shortDay } from "@/lib/home";
 import { useI18n, useWords } from "@/lib/i18n";
 import type { DayMoney, DeskClaim, Invoice, Member, Payment } from "@/lib/types";
-import { inr } from "@/lib/types";
+import { inr, num } from "@/lib/types";
 import { Avatar } from "@/components/avatar";
 import { List, ListRow, Loading } from "@/components/list";
 import { MemberSearch } from "@/components/member-search";
@@ -19,14 +19,14 @@ const words = {
     why: "What should the member know?", whyPlace: "This reference isn't in our account", send: "Tell the member", cancel: "Cancel", confirmed: "{name}: {amount} saved.", confirmedPlan: "{name}: {amount} saved. The plan runs till {date}.",
     take: "Take a payment", who: "Who is paying?", noBills: "{name} has no unpaid bills.", other: "Something else", change: "Someone else", saved: "{name} paid {amount}.",
     bills: "Unpaid bills", noUnpaid: "Every bill is paid.", all: "Payments", dues: "With money due", none: "No payments yet.", more: "Show older",
-    dayToday: "Money today", dayOn: "Money on {date}", before: "Day before", after: "Day after", entries: "{n} payments", voided: "{n} cancelled, not counted", nothing: "Nothing came in on this day.",
+    dayToday: "Money today", dayOn: "Money on {date}", before: "Day before", after: "Day after", entries: "{n} payments", voided: "{n} cancelled, not counted", back: "{amount} given back", nothing: "Nothing came in on this day.",
   },
   hi: {
     claims: "ये UPI पेमेंट जाँचें", claimsText: "सदस्यों ने ये ऐप से भेजे हैं। पुष्टि से पहले रेफरेंस नंबर जिम के बैंक या UPI ऐप में देख लें।", confirm: "पैसे आ गए", missing: "नहीं मिला",
     why: "सदस्य को क्या बताना है?", whyPlace: "यह रेफरेंस हमारे खाते में नहीं दिखा", send: "सदस्य को बताएँ", cancel: "रद्द करें", confirmed: "{name}: {amount} सेव हो गए।", confirmedPlan: "{name}: {amount} सेव हो गए। प्लान {date} तक चलेगा।",
     take: "पैसे लें", who: "कौन दे रहा है?", noBills: "{name} का कोई बिल बाकी नहीं है।", other: "किसी और चीज़ के पैसे", change: "कोई और", saved: "{name} ने {amount} दिए।",
     bills: "बाकी बिल", noUnpaid: "सब बिल चुका दिए गए हैं।", all: "भुगतान", dues: "जिनमें पैसे बाकी हैं", none: "अभी कोई भुगतान नहीं।", more: "पुराने देखें",
-    dayToday: "आज के पैसे", dayOn: "{date} के पैसे", before: "एक दिन पहले", after: "एक दिन बाद", entries: "{n} भुगतान", voided: "{n} रद्द, गिने नहीं गए", nothing: "इस दिन कुछ नहीं आया।",
+    dayToday: "आज के पैसे", dayOn: "{date} के पैसे", before: "एक दिन पहले", after: "एक दिन बाद", entries: "{n} भुगतान", voided: "{n} रद्द, गिने नहीं गए", back: "{amount} लौटाए", nothing: "इस दिन कुछ नहीं आया।",
   },
 };
 const PAGE = 30;
@@ -96,7 +96,7 @@ export default function PaymentsPage() {
           <NewPayment key={round} onSaved={saved} />
           <Card className="px-4 pb-2 pt-4">
             <SectionTitle>{w("bills")}</SectionTitle>
-            {bills === null ? <Loading /> : bills.length === 0 ? <p className="pb-2 pt-1 text-[15px] text-soft">{w("noUnpaid")}</p> : <List>{bills.map((i) => <BillRow key={i.id} invoice={i} name onSaved={saved} />)}</List>}
+            {bills === null ? <Loading /> : bills.length === 0 ? <p className="pb-2 pt-1 text-[15px] text-soft">{w("noUnpaid")}</p> : <List>{bills.map((i) => <BillRow key={i.id} invoice={i} name onSaved={saved} onClosed={() => saved()} />)}</List>}
           </Card>
         </div>
         <div className="space-y-4">
@@ -143,12 +143,12 @@ function DayCard({ round }: { round: number }) {
         <Button variant="ghost" className="!px-3" aria-label={w("before")} onClick={() => setBack(back + 1)}><ChevronLeft size={20} aria-hidden /></Button>
         <Button variant="ghost" className="!px-3" aria-label={w("after")} disabled={back === 0} onClick={() => setBack(back - 1)}><ChevronRight size={20} aria-hidden /></Button>
       </div>
-      {data.payments ? (
+      {data.payments || num(data.refunded) ? (
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[17px] leading-6">
           {METHODS.filter((k) => data.by_method[k]).map((k) => <div key={k} className="flex gap-2"><dt className="text-soft">{m(k)}</dt><dd className="font-bold tabular-nums">{inr(data.by_method[k])}</dd></div>)}
         </dl>
       ) : null}
-      <p className="mt-1 text-[15px] leading-5 text-muted">{[data.payments ? w("entries", { n: data.payments }) : w("nothing"), data.voided ? w("voided", { n: data.voided }) : ""].filter(Boolean).join(", ")}</p>
+      <p className="mt-1 text-[15px] leading-5 text-muted">{data.payments ? "" : `${w("nothing")} `}{[data.payments ? w("entries", { n: data.payments }) : "", num(data.refunded) ? w("back", { amount: inr(data.refunded) }) : "", data.voided ? w("voided", { n: data.voided }) : ""].filter(Boolean).join(", ")}</p>
     </Card>
   );
 }
@@ -211,7 +211,7 @@ function NewPayment({ onSaved }: { onSaved: (payment: Payment) => void }) {
             <div className="min-w-0 flex-1 break-words text-lg font-bold leading-[22px]">{member.name}</div>
             <Button variant="ghost" onClick={() => setMember(null)}>{w("change")}</Button>
           </div>
-          {bills === null ? (error ? null : <Loading rows={1} />) : bills.length ? <List className="mt-2">{bills.map((i) => <BillRow key={i.id} invoice={i} onSaved={onSaved} />)}</List> : <p className="mt-3 text-[15px] text-soft">{w("noBills", { name: member.name })}</p>}
+          {bills === null ? (error ? null : <Loading rows={1} />) : bills.length ? <List className="mt-2">{bills.map((i) => <BillRow key={i.id} invoice={i} onSaved={onSaved} onClosed={() => pick(member)} />)}</List> : <p className="mt-3 text-[15px] text-soft">{w("noBills", { name: member.name })}</p>}
           {other ? <TakePayment target={{ kind: "other", member_id: member.id, member_name: member.name }} onCancel={() => setOther(false)} onSaved={onSaved} /> : <Button variant="ghost" className="mt-3" onClick={() => setOther(true)}>{w("other")}</Button>}
         </>
       )}

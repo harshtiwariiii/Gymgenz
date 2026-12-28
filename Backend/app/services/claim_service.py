@@ -17,7 +17,7 @@ from app import models
 from app.core.saas import has_feature
 from app.core.timeutils import gym_today, utcnow
 from app.services import audit
-from app.services.billing import check_reference, gst_split, money, record_payment
+from app.services.billing import check_reference, gst_split, money, record_payment, reference_used
 from app.services.locks import lock_row
 from app.services.membership_service import live_memberships, sell
 from app.services.messaging import upi_uri
@@ -31,6 +31,18 @@ USED = "This reference was already sent. Each payment has its own number."
 
 def _bad(detail: str, code: int = status.HTTP_422_UNPROCESSABLE_ENTITY) -> HTTPException:
     return HTTPException(status_code=code, detail=detail)
+
+
+def waiting_by_invoice(db: Session, gym_id: str) -> dict[str, Decimal]:
+    """What members say they paid on each bill and the desk has yet to check."""
+    rows = db.execute(select(Claim.invoice_id, func.sum(Claim.amount)).where(
+        Claim.gym_id == gym_id, Claim.status == "pending", Claim.invoice_id.is_not(None)).group_by(Claim.invoice_id))
+    return {invoice_id: money(str(amount)) for invoice_id, amount in rows}
+
+
+def waiting_for_a_plan(db: Session, gym_id: str) -> set[str]:
+    """Members who say they paid for a new plan."""
+    return set(db.scalars(select(Claim.member_id).where(Claim.gym_id == gym_id, Claim.status == "pending", Claim.plan_id.is_not(None))))
 
 
 class ClaimService:
@@ -103,12 +115,14 @@ class ClaimService:
     def send(self, gym: models.Gym, member: models.Member, data: dict) -> dict:
         invoice, plan, amount = self._target(gym, member, data)
         lock_row(self.db, models.Member, member.id)  # so the count below holds for two taps at once
+        if invoice:
+            lock_row(self.db, models.Invoice, invoice.id)  # the owner may be writing it off right now
+            invoice, plan, amount = self._target(gym, member, data)
         waiting = self.db.scalar(select(func.count()).select_from(Claim).where(Claim.member_id == member.id, Claim.status == "pending"))
         if waiting >= MAX_WAITING:
             raise _bad("The desk still has to check your earlier payments. Please ask there.", status.HTTP_429_TOO_MANY_REQUESTS)
         reference = data["reference"]
-        used = self.db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym.id, models.Payment.reference == reference, models.Payment.status == "ok"))
-        if used:
+        if reference_used(self.db, gym.id, reference):
             raise _bad(USED, status.HTTP_409_CONFLICT)
         claim = Claim(
             gym_id=gym.id, member_id=member.id, invoice_id=invoice.id if invoice else None, plan_id=plan.id if plan else None,

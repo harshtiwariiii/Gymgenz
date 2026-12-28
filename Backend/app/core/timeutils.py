@@ -23,6 +23,11 @@ def gym_today(tz_name: str | None, now: datetime | None = None) -> date:
     return (now or utcnow()).astimezone(gym_zone(tz_name)).date()
 
 
+def gym_date(tz_name: str | None, at: datetime) -> date:
+    """The gym's calendar day of a stored moment (SQLite hands UTC times back without a zone)."""
+    return (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(gym_zone(tz_name)).date()
+
+
 def gym_day_bounds_utc(tz_name: str | None, day: date) -> tuple[datetime, datetime]:
     """UTC start and end of a calendar day in the gym's timezone."""
     zone = gym_zone(tz_name)

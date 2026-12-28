@@ -3,8 +3,9 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.core.timeutils import gym_today
-from app.repositories.domain import AttendanceRepository, DashboardRepository, MembershipRepository, PaymentRepository
+from app.repositories.domain import AttendanceRepository, MembershipRepository, PaymentRepository
 from app.schemas import DashboardSummary
+from app.services.reminder_service import ReminderService
 
 
 class DashboardService:
@@ -16,7 +17,6 @@ class DashboardService:
         self.memberships = MembershipRepository(db)
         self.attendance = AttendanceRepository(db)
         self.payments = PaymentRepository(db)
-        self.dashboard = DashboardRepository(db)
 
     def summary(self, gym: models.Gym) -> DashboardSummary:
         today = gym_today(gym.timezone)
@@ -25,9 +25,9 @@ class DashboardService:
             total_members=count(models.Member.status != "archived"),
             active_members=count(models.Member.status == "active"),
             expiring_memberships=self.memberships.expiring_count(gym.id, today),
-            revenue=self.payments.revenue(gym.id),
-            revenue_this_month=self.payments.revenue(gym.id, since=today.replace(day=1)),
+            revenue=self.payments.revenue(gym),
+            revenue_this_month=self.payments.revenue(gym, today.replace(day=1), today),
             dues_outstanding=self.payments.dues(gym.id),
             todays_attendance=self.attendance.count_on_day(gym.id, gym.timezone, today),
-            inactive_members=self.dashboard.inactive_members(gym.id),
+            inactive_members=len(ReminderService(self.db, gym).missing(until_days=None)),
         )

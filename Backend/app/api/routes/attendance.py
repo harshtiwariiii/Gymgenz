@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, STAFF_ROLES, Scope, get_owned, scope_for
 from app.core.database import get_db
+from app.core.timeutils import gym_day_bounds_utc, gym_today
 from app.repositories.base import BaseRepository
 from app.schemas import AttendanceCheckIn, AttendanceCheckOut, AttendanceOut, CheckInResult
 from app.services.attendance_service import AttendanceService
@@ -15,6 +16,7 @@ router = APIRouter()
 @router.get("", response_model=list[AttendanceOut])
 def list_attendance(
     member_id: str | None = None,
+    inside: bool = Query(False, description="true: only people who came in today and haven't left"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -24,6 +26,9 @@ def list_attendance(
     if member_id:
         get_owned(db, models.Member, member_id, scope.gym_id, "Member")
         filters.append(models.AttendanceRecord.member_id == member_id)
+    if inside:
+        today = gym_day_bounds_utc(scope.gym.timezone, gym_today(scope.gym.timezone))[0]
+        filters += [models.AttendanceRecord.check_out_time.is_(None), models.AttendanceRecord.check_in_time >= today]
     rows = BaseRepository(db, models.AttendanceRecord).list(
         scope.gym_id, limit, offset, order_by=models.AttendanceRecord.check_in_time.desc(), filters=filters
     )

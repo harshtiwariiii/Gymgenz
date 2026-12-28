@@ -9,7 +9,9 @@ One source of truth for what a member owes:
 * Dues outstanding = open invoice dues + dues on unlinked payments.
 
 Nothing is deleted. A wrong or refunded payment is voided: it stays in the
-history, stops counting in revenue, and what it paid is owed again.
+history, and what it paid is owed again. An entry made by mistake never counts as
+income. A refund comes off the day the money was given back, so days already counted
+don't change. The owner writes off an invoice nobody will pay.
 
 GST (when the gym has a GSTIN): invoices store the taxable value and tax. Gyms in
 India usually quote prices including GST, so by default the price is split; a
@@ -20,17 +22,19 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
+from app.core.timeutils import gym_today
 from app.models import new_id
 from app.services import audit
 from app.services.locks import lock_row
 
 CENT = Decimal("0.01")
 SAC_FITNESS = "999723"
+CLOSED = ("void", "cancelled", "written_off")  # an invoice nobody pays any more
 
 
 def money(value) -> Decimal:
@@ -79,14 +83,14 @@ def issue_invoice(db: Session, gym: models.Gym, member_id: str, membership_id: s
     invoice = models.Invoice(
         id=new_id(), gym_id=gym.id, member_id=member_id, membership_id=membership_id,
         invoice_number=next_invoice_number(db, gym, issued_on), issued_on=issued_on,
-        due_amount=parts["amount"], status="pending", description=description, **parts,
+        due_amount=parts["amount"], status="pending" if parts["amount"] > 0 else "paid", description=description, **parts,
     )
     db.add(invoice)
     return invoice
 
 
 def refresh_invoice_status(invoice: models.Invoice) -> None:
-    if invoice.status in ("void", "cancelled"):
+    if invoice.status in CLOSED:
         return
     due, amount = Decimal(invoice.due_amount), Decimal(invoice.amount)
     invoice.status = "paid" if due <= 0 else "pending" if due >= amount else "partial"
@@ -99,9 +103,21 @@ def apply_to_invoice(invoice: models.Invoice | None, paid: Decimal) -> None:
     refresh_invoice_status(invoice)
 
 
+def check_day(gym: models.Gym, day: date) -> None:
+    if day > gym_today(gym.timezone):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
+
+
+def reference_used(db: Session, gym_id: str, reference: str) -> bool:
+    """An entry cancelled as a mistake frees its reference: money saved on the wrong person can
+    be saved again. After a refund that money is gone, so its reference pays for nothing more."""
+    pay = models.Payment
+    return db.scalar(select(pay.id).where(
+        pay.gym_id == gym_id, pay.reference == reference, or_(pay.status == "ok", pay.refunded.is_(True))).limit(1)) is not None
+
+
 def check_reference(db: Session, gym_id: str, reference: str | None) -> None:
-    """A voided payment frees its reference: money saved on the wrong person can be saved again."""
-    if reference and db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym_id, models.Payment.reference == reference, models.Payment.status == "ok")):
+    if reference and reference_used(db, gym_id, reference):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A payment with this reference is already recorded")
 
 
@@ -124,8 +140,8 @@ def record_payment(db: Session, gym_id: str, member: models.Member, invoice: mod
     check_reference(db, gym_id, data.get("reference"))
     if invoice is not None:
         invoice = lock_row(db, models.Invoice, invoice.id) or invoice
-        if invoice.status in ("void", "cancelled"):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Invoice {invoice.invoice_number} is {invoice.status}")
+        if invoice.status in CLOSED:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Invoice {invoice.invoice_number} is {invoice.status.replace('_', ' ')}")
         owed = Decimal(invoice.due_amount)
         if owed <= 0:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Invoice {invoice.invoice_number} is already paid")
@@ -188,7 +204,7 @@ def void_payment(db: Session, gym_id: str, payment: models.Payment, reason: str,
     paid = Decimal(payment.paid_amount)
     if payment.invoice_id:
         invoice = lock_row(db, models.Invoice, payment.invoice_id)
-        if invoice and invoice.status not in ("void", "cancelled"):
+        if invoice and invoice.status not in CLOSED:
             invoice.due_amount = min(Decimal(invoice.amount), Decimal(invoice.due_amount) + paid).quantize(CENT)
             refresh_invoice_status(invoice)
     if payment.settles_payment_id:
@@ -201,15 +217,39 @@ def void_payment(db: Session, gym_id: str, payment: models.Payment, reason: str,
     payment.voided_by = actor.id
     payment.void_reason = reason
     payment.refunded = refunded
+    if not refunded:
+        # Cancelled as a mistake: the member may send the same bank reference again. After a
+        # refund they may not, that money went back.
+        claim = db.scalar(select(models.PaymentClaim).where(models.PaymentClaim.payment_id == payment.id, models.PaymentClaim.status == "confirmed"))
+        if claim:
+            claim.status, claim.reject_reason = "rejected", "The desk cancelled this entry. If you did pay, send it again."
     audit.record(db, gym_id, actor, "payment.refund" if refunded else "payment.void", "payment", payment.id, f"Rs {paid}: {reason}")
     db.commit()
     db.refresh(payment)
     return payment
 
 
-def close_invoice(invoice: models.Invoice | None) -> None:
+def close_invoice(db: Session, membership_id: str) -> None:
     """A cancelled membership owes nothing more. What was already paid stays recorded."""
-    if invoice is None or invoice.status in ("void", "cancelled"):
+    invoice_id = db.scalar(select(models.Invoice.id).where(models.Invoice.membership_id == membership_id))
+    invoice = lock_row(db, models.Invoice, invoice_id) if invoice_id else None  # a payment or write-off may be under way
+    if invoice is None or invoice.status in CLOSED:
         return
     invoice.status = "void" if Decimal(invoice.due_amount) >= Decimal(invoice.amount) else "cancelled"
     invoice.due_amount = Decimal("0.00")
+
+
+def write_off(db: Session, gym_id: str, invoice: models.Invoice, reason: str, actor: models.User) -> models.Invoice:
+    """The owner gives up on what is still due. What was paid stays paid."""
+    invoice = lock_row(db, models.Invoice, invoice.id) or invoice
+    due = Decimal(invoice.due_amount)
+    if invoice.status in CLOSED or due <= 0:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Nothing is due on this bill")
+    claim = models.PaymentClaim
+    if db.scalar(select(claim.id).where(claim.invoice_id == invoice.id, claim.status == "pending").limit(1)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A UPI payment for this bill waits to be checked. Answer it first.")
+    invoice.status, invoice.due_amount = "written_off", Decimal("0.00")
+    audit.record(db, gym_id, actor, "invoice.write_off", "invoice", invoice.id, f"Rs {due} of {invoice.invoice_number}, {invoice.member.name}: {reason}")
+    db.commit()
+    db.refresh(invoice)
+    return invoice

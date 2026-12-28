@@ -11,6 +11,7 @@ from app import models
 from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, scope_for
 from app.core.database import get_db
 from app.core.timeutils import add_months, gym_today
+from app.repositories.domain import PaymentRepository
 from app.schemas import MoneyReport
 from app.services.dashboard_service import DashboardService
 from app.services.money_service import MoneyService
@@ -90,14 +91,20 @@ def members_csv(db: Session = Depends(get_db), scope: Scope = Depends(scope_for(
 @router.get("/payments.csv")
 def payments_csv(months: int = Query(6, ge=1, le=24), db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
     """Every payment of the last months, this one included, for the accountant. Cancelled
-    entries are listed too, marked void, so the file explains every number. Pro plan."""
+    entries are listed too, marked void, and money given back has a line of its own on the day
+    it went out, so the file explains every number. Pro plan."""
     check_feature(scope.gym, "reports_export")
     pay, member, inv = models.Payment, models.Member, models.Invoice
     today = gym_today(scope.gym.timezone)
-    found = db.execute(
-        select(pay.payment_date, member.name, member.mobile_number, pay.paid_amount, pay.payment_method, pay.reference, inv.invoice_number, pay.status, pay.note)
+    first = add_months(today.replace(day=1), 1 - months)
+    found = [(r[0], *r[1:7], "ok" if r.refunded else r.status, r.note) for r in db.execute(
+        select(pay.payment_date, member.name, member.mobile_number, pay.paid_amount, pay.payment_method, pay.reference, inv.invoice_number,
+               pay.status, pay.note, pay.refunded)
         .join(member, member.id == pay.member_id).outerjoin(inv, inv.id == pay.invoice_id)
-        .where(pay.gym_id == scope.gym_id, pay.payment_date >= add_months(today.replace(day=1), 1 - months)).order_by(pay.payment_date, pay.created_at)
-    )
+        .where(pay.gym_id == scope.gym_id, pay.payment_date >= first).order_by(pay.payment_date, pay.created_at)
+    )]
+    found += [(day, p.member.name, p.member.mobile_number, -p.paid_amount, p.payment_method, p.reference, p.invoice and p.invoice.invoice_number, "refund", p.void_reason)
+              for day, p in PaymentRepository(db).refunds(scope.gym, first, today)]
+    found.sort(key=lambda r: r[0])  # keeps the order inside a day
     return csv_response(["date", "name", "mobile_number", "amount", "method", "reference", "invoice", "status", "note"],
                         ([r[0].isoformat(), *r[1:]] for r in found), f"payments-{today.isoformat()}.csv")

@@ -29,7 +29,7 @@ export default function InvoicePage() {
   return (
     <section className="mx-auto max-w-3xl">
       <div className="mb-4 flex items-center justify-between print:hidden">
-        <Badge tone={inv.status === "paid" ? "good" : inv.status === "pending" || inv.status === "partial" ? "warn" : "neutral"}>{inv.status}</Badge>
+        <Badge tone={inv.status === "paid" ? "good" : inv.status === "pending" || inv.status === "partial" ? "warn" : "neutral"}>{inv.status.replace("_", " ")}</Badge>
         <Button onClick={() => window.print()}><Printer size={16} />Print or save as PDF</Button>
       </div>
       <article className="print-paper rounded-xl border border-border bg-panel p-8 text-[15px] print:rounded-none print:border-0 print:p-0">

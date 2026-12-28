@@ -81,7 +81,7 @@ def my_notifications(limit: int = Query(30, ge=1, le=100), db: Session = Depends
     member = resolve_member(db, scope, None)
     return BaseRepository(db, models.Notification).list(
         scope.gym_id, limit, 0, order_by=models.Notification.created_at.desc(),
-        filters=[models.Notification.member_id == member.id, models.Notification.status != "dismissed"],
+        filters=[models.Notification.member_id == member.id, models.Notification.status.not_in(("dismissed", "withdrawn"))],
     )
 
 

@@ -33,6 +33,16 @@ const words = {
   },
 };
 
+/** The API hands out at most 200 rows at a time. */
+async function everyoneInside() {
+  const rows: Attendance[] = [];
+  for (;;) {
+    const page = await api<Attendance[]>(`/attendance?inside=true&limit=200&offset=${rows.length}`);
+    rows.push(...page);
+    if (page.length < 200) return rows;
+  }
+}
+
 export default function AttendancePage() {
   const { lang } = useI18n();
   const w = useWords(words);
@@ -42,12 +52,16 @@ export default function AttendancePage() {
   const [camera, setCamera] = useState(false);
   const [result, setResult] = useState<CheckInResult | null>(null);
   const [rows, setRows] = useState<Attendance[] | null>(null);
+  const [inside, setInside] = useState<Attendance[]>([]);
   const [show, setShow] = useState<"inside" | "all">("inside");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      setRows(await api<Attendance[]>("/attendance?limit=100"));
+      // Asked for on its own: on a busy day someone still inside is not among the last 100 visits.
+      const [now, all] = await Promise.all([everyoneInside(), api<Attendance[]>("/attendance?limit=100")]);
+      setInside(now);
+      setRows(all);
     } catch (e) {
       setError(errorText(e));
     }
@@ -75,7 +89,6 @@ export default function AttendancePage() {
     }
   }
 
-  const inside = (rows ?? []).filter((r) => !r.check_out_time);
   const shown = show === "inside" ? inside : rows ?? [];
 
   return (

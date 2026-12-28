@@ -12,7 +12,7 @@ For the first paying gyms. Items marked **(you)** need a decision or an account 
 
 ## Infrastructure
 
-- [ ] Domain with HTTPS for the website/app and the API on the same site (for example `gymflow.in` and `api.gymflow.in`), `COOKIE_DOMAIN=.gymflow.in` (cookies are `Secure` automatically outside dev).
+- [ ] Domain with HTTPS for the website/app and the API on the same site (for example `gymflow.in` and `api.gymflow.in`), `COOKIE_DOMAIN=.gymflow.in` (cookies are `Secure` automatically outside dev; leave `COOKIE_SECURE` empty, and the API refuses to start in production with `COOKIE_SECURE=false`).
 - [ ] `.env` from `.env.example` with real values: `APP_ENV=prod`, a 32+ character `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `SEED_DEMO=false` (the API refuses to start otherwise), `CORS_ORIGINS`, `APP_BASE_URL`, `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SITE_URL`.
 - [ ] First admin: `BOOTSTRAP_ADMIN_EMAIL` and a 12+ character `BOOTSTRAP_ADMIN_PASSWORD` for the first start, then remove them; or `docker compose run --rm backend python -m app.cli create-admin you@domain`.
 - [ ] SMTP for password-reset email (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`). Without it, reset requests are accepted but no email is sent (logged as a warning).

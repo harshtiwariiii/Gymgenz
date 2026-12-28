@@ -2,14 +2,22 @@ import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app import models
-from app.core.timeutils import gym_day_bounds_utc, utcnow
+from app.core.timeutils import gym_date, gym_day_bounds_utc
 from app.repositories.base import BaseRepository
 
 PHONE_MARKS = re.compile(r"[\s()+-]")
+
+
+def not_renewed():
+    """True in SQL for a membership with no later one of the same member after it."""
+    later = aliased(models.Membership)
+    return ~select(later.id).where(
+        later.gym_id == models.Membership.gym_id, later.member_id == models.Membership.member_id,
+        later.status == "active", later.expiry_date > models.Membership.expiry_date).exists()
 
 
 class UserRepository(BaseRepository[models.User]):
@@ -81,10 +89,12 @@ class MembershipRepository(BaseRepository[models.Membership]):
         return current, ends
 
     def expiring_count(self, gym_id: str, today: date, days: int = 7) -> int:
+        """Plans that end soon and that nobody has renewed yet."""
         stmt = select(func.count()).select_from(models.Membership).where(
             models.Membership.gym_id == gym_id,
             models.Membership.status == "active",
             models.Membership.expiry_date.between(today, today + timedelta(days=days)),
+            not_renewed(),
         )
         return int(self.db.scalar(stmt) or 0)
 
@@ -108,11 +118,12 @@ class MembershipRepository(BaseRepository[models.Membership]):
         self.db.commit()
         return len(rows)
 
-    def expiring_on(self, gym_id: str, day: date) -> list[models.Membership]:
+    def expiring_between(self, gym_id: str, first: date, last: date) -> list[models.Membership]:
         return list(self.db.scalars(select(models.Membership).where(
             models.Membership.gym_id == gym_id,
             models.Membership.status == "active",
-            models.Membership.expiry_date == day,
+            models.Membership.expiry_date.between(first, last),
+            not_renewed(),
         )))
 
 
@@ -162,12 +173,30 @@ class PaymentRepository(BaseRepository[models.Payment]):
     def __init__(self, db: Session):
         super().__init__(db, models.Payment)
 
-    def revenue(self, gym_id: str, since: date | None = None) -> Decimal:
-        """Money actually received. Voided (wrong or refunded) payments don't count."""
-        stmt = select(func.coalesce(func.sum(models.Payment.paid_amount), 0)).where(models.Payment.gym_id == gym_id, models.Payment.status == "ok")
-        if since:
-            stmt = stmt.where(models.Payment.payment_date >= since)
-        return Decimal(str(self.db.scalar(stmt) or 0)).quantize(Decimal("0.01"))
+    @staticmethod
+    def came_in():
+        """True in SQL for money that really arrived: a refunded payment did, on its own day.
+        An entry cancelled as a mistake never did."""
+        return or_(models.Payment.status == "ok", models.Payment.refunded.is_(True))
+
+    def refunds(self, gym: models.Gym, first: date, last: date) -> list[tuple[date, models.Payment]]:
+        """Money given back in these days, each with the gym's calendar day it went out on."""
+        start, end = gym_day_bounds_utc(gym.timezone, first)[0], gym_day_bounds_utc(gym.timezone, last)[1]
+        rows = self.db.scalars(select(models.Payment).where(
+            models.Payment.gym_id == gym.id, models.Payment.refunded.is_(True), models.Payment.voided_at >= start, models.Payment.voided_at < end,
+        ).order_by(models.Payment.voided_at))
+        return [(gym_date(gym.timezone, p.voided_at), p) for p in rows]
+
+    def revenue(self, gym: models.Gym, first: date | None = None, last: date | None = None) -> Decimal:
+        """Money received less money given back: in these days, or since the start."""
+        paid = select(func.coalesce(func.sum(models.Payment.paid_amount), 0)).where(models.Payment.gym_id == gym.id)
+        back = Decimal(0)
+        if first and last:
+            paid = paid.where(self.came_in(), models.Payment.payment_date.between(first, last))
+            back = sum((Decimal(p.paid_amount) for _, p in self.refunds(gym, first, last)), Decimal(0))
+        else:
+            paid = paid.where(models.Payment.status == "ok")
+        return (Decimal(str(self.db.scalar(paid) or 0)) - back).quantize(Decimal("0.01"))
 
     def dues(self, gym_id: str) -> Decimal:
         """What members still owe: open invoice dues plus dues on payments that have no invoice.
@@ -180,21 +209,3 @@ class PaymentRepository(BaseRepository[models.Payment]):
         )
         total = Decimal(str(self.db.scalar(invoices) or 0)) + Decimal(str(self.db.scalar(loose) or 0))
         return total.quantize(Decimal("0.01"))
-
-
-class DashboardRepository:
-    def __init__(self, db: Session):
-        self.db = db
-
-    def inactive_members(self, gym_id: str, days: int = 14) -> int:
-        cutoff = utcnow() - timedelta(days=days)
-        recent = select(models.AttendanceRecord.member_id).where(
-            models.AttendanceRecord.gym_id == gym_id,
-            models.AttendanceRecord.check_in_time >= cutoff,
-        )
-        stmt = select(func.count()).select_from(models.Member).where(
-            models.Member.gym_id == gym_id,
-            models.Member.status == "active",
-            models.Member.id.not_in(recent),
-        )
-        return int(self.db.scalar(stmt) or 0)

@@ -81,7 +81,7 @@ export default function PayPage() {
               {waiting(() => true) ? <p className="text-[15px] leading-5 text-soft">{w("waiting")}</p> : null}
               <List>
                 {bill.claims.map((c) => (
-                  <ListRow key={c.id} title={`${inr(c.amount)}, ${c.what}`} sub={[shortDay(c.paid_on, lang), `UPI ${c.reference}`, c.reject_reason ?? ""].filter(Boolean).join(", ")} side={<Badge tone={TONE[c.status]}>{w(c.status)}</Badge>} />
+                  <ListRow key={c.id} title={`${inr(c.amount)}, ${c.what}`} sub={[shortDay(c.paid_on, lang), `UPI ${c.reference}`, said(c.reject_reason ?? "", lang)].filter(Boolean).join(", ")} side={<Badge tone={TONE[c.status]}>{w(c.status)}</Badge>} />
                 ))}
               </List>
             </Card>

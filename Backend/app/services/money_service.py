@@ -8,27 +8,36 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.core.timeutils import add_months, gym_today
+from app.repositories.domain import PaymentRepository
+
+CENT = Decimal("0.01")
 
 
 class MoneyService:
     def __init__(self, db: Session):
         self.db = db
+        self.payments = PaymentRepository(db)
 
     def day(self, gym: models.Gym, day: date | None) -> dict:
         today = gym_today(gym.timezone)
         day = day or today
         pay = models.Payment
         by_method, count, voided = {}, 0, 0
-        for state, method, amount, n in self.db.execute(
-            select(pay.status, pay.payment_method, func.sum(pay.paid_amount), func.count())
-            .where(pay.gym_id == gym.id, pay.payment_date == day).group_by(pay.status, pay.payment_method)
+        for arrived, method, amount, n in self.db.execute(
+            select(self.payments.came_in(), pay.payment_method, func.sum(pay.paid_amount), func.count())
+            .where(pay.gym_id == gym.id, pay.payment_date == day).group_by(self.payments.came_in(), pay.payment_method)
         ):
-            if state == "ok":
-                by_method[method] = Decimal(str(amount)).quantize(Decimal("0.01"))
+            if arrived:
+                by_method[method] = Decimal(str(amount)).quantize(CENT)
                 count += n
             else:
                 voided += n
-        return {"day": day, "today": today, "total": sum(by_method.values(), Decimal("0.00")), "by_method": by_method, "payments": count, "voided": voided}
+        # Money given back leaves the box today, whenever it came in.
+        refunded = Decimal("0.00")
+        for _, p in self.payments.refunds(gym, day, day):
+            by_method[p.payment_method] = by_method.get(p.payment_method, Decimal("0.00")) - Decimal(p.paid_amount)
+            refunded += Decimal(p.paid_amount)
+        return {"day": day, "today": today, "total": sum(by_method.values(), Decimal("0.00")), "by_method": by_method, "payments": count, "voided": voided, "refunded": refunded}
 
     def report(self, gym: models.Gym, months: int) -> dict:
         today = gym_today(gym.timezone)
@@ -40,10 +49,13 @@ class MoneyService:
         # Grouped by day in SQL and by month here: the same query runs on SQLite and PostgreSQL.
         for day, method, amount in self.db.execute(
             select(pay.payment_date, pay.payment_method, func.sum(pay.paid_amount))
-            .where(pay.gym_id == gym.id, pay.status == "ok", pay.payment_date >= first, pay.payment_date <= today).group_by(pay.payment_date, pay.payment_method)
+            .where(pay.gym_id == gym.id, self.payments.came_in(), pay.payment_date >= first, pay.payment_date <= today).group_by(pay.payment_date, pay.payment_method)
         ):
             month = totals[day.strftime("%Y-%m")]
-            month[method] = month.get(method, Decimal("0.00")) + Decimal(str(amount)).quantize(Decimal("0.01"))
+            month[method] = month.get(method, Decimal("0.00")) + Decimal(str(amount)).quantize(CENT)
+        for day, p in self.payments.refunds(gym, first, today):
+            month = totals[day.strftime("%Y-%m")]
+            month[p.payment_method] = month.get(p.payment_method, Decimal("0.00")) - Decimal(p.paid_amount)
         for day, n in self.db.execute(
             select(member.join_date, func.count()).where(member.gym_id == gym.id, member.join_date >= first, member.join_date <= today).group_by(member.join_date)
         ):

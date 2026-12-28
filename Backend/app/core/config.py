@@ -7,7 +7,9 @@ LOCAL_ENVS = {"dev", "test"}
 
 
 def _bool(name: str, default: bool) -> bool:
-    return os.getenv(name, "true" if default else "false").strip().lower() == "true"
+    """Empty counts as not set: docker compose passes "" for a name missing from .env."""
+    value = os.getenv(name, "").strip().lower()
+    return value == "true" if value else default
 
 
 class Settings:
@@ -78,6 +80,8 @@ class Settings:
             return
         if self.jwt_secret_key == DEFAULT_DEV_SECRET or len(self.jwt_secret_key) < 32:
             raise RuntimeError("JWT_SECRET_KEY must be set to a random value of 32+ characters outside dev/test")
+        if not self.cookie_secure:
+            raise RuntimeError("COOKIE_SECURE=false is only for local dev: over plain http a login can be stolen. Leave it empty and serve GymFlow over https")
         if self.seed_demo:
             raise RuntimeError("SEED_DEMO must be false outside dev/test: the demo logins have a published password")
         if self.bootstrap_admin_password and len(self.bootstrap_admin_password) < 12:

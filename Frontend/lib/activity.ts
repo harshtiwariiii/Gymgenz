@@ -38,6 +38,7 @@ const ACTIVITY: Record<string, { en: string; hi: string }> = {
   "member.photo_set": { en: "Member photo added", hi: "सदस्य की फ़ोटो लगाई" },
   "member.qr_rotate": { en: "New QR code", hi: "नया QR कोड" },
   "member.self_update": { en: "Member changed their details", hi: "सदस्य ने अपनी जानकारी बदली" },
+  "invoice.write_off": { en: "Unpaid bill written off", hi: "बाकी बिल माफ़ किया" },
   "member.staff_link": { en: "Staff started their own training log", hi: "स्टाफ ने अपनी ट्रेनिंग लिखना शुरू किया" },
   "member.staff_unlink": { en: "Staff stopped their own training log", hi: "स्टाफ ने अपनी ट्रेनिंग लिखना बंद किया" },
   "member.update": { en: "Member details changed", hi: "सदस्य की जानकारी बदली" },

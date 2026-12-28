@@ -10,10 +10,11 @@ from app.core.database import get_db
 from app.core.timeutils import gym_today
 from app.models import new_id
 from app.repositories.base import BaseRepository
+from app.repositories.domain import not_renewed
 from app.schemas import MembershipCancel, MembershipCreate, MembershipDetail, MembershipFreeze, MembershipOut, PlanCreate, PlanOut, PlanUpdate
 from app.services import audit
 from app.services.billing import close_invoice
-from app.services.locks import lock_gym
+from app.services.locks import lock_gym, lock_row
 from app.services.membership_service import check_plan_name, live_memberships, sell
 
 router = APIRouter()
@@ -80,7 +81,7 @@ def list_memberships(
     elif not include_cancelled:
         stmt = stmt.where(models.Membership.status != "cancelled")
     if expiring_within_days is not None:
-        stmt = stmt.where(models.Membership.status == "active", models.Membership.expiry_date.between(today, today + timedelta(days=expiring_within_days)))
+        stmt = stmt.where(models.Membership.status == "active", models.Membership.expiry_date.between(today, today + timedelta(days=expiring_within_days)), not_renewed())
     order = [models.Membership.expiry_date, models.Membership.id]
     if cancelled:
         order = [models.Membership.cancelled_on.desc(), models.Membership.id]
@@ -104,6 +105,8 @@ def create_membership(payload: MembershipCreate, db: Session = Depends(get_db), 
     plan = get_owned(db, models.MembershipPlan, payload.plan_id, scope.gym_id, "Plan")
     if payload.discount and scope.role == "receptionist":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can give a discount")
+    if payload.expiry_date and scope.role == "receptionist":  # more days for the same price is a discount too
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can choose the end date")
     ms, _ = sell(db, scope.gym, member, plan, scope.user, start_date=payload.start_date, expiry_date=payload.expiry_date, discount=payload.discount)
     db.commit()
     db.refresh(ms)
@@ -112,6 +115,9 @@ def create_membership(payload: MembershipCreate, db: Session = Depends(get_db), 
 
 def _owned_active(db: Session, scope: Scope, membership_id: str) -> models.Membership:
     ms = get_owned(db, models.Membership, membership_id, scope.gym_id, "Membership")
+    # The member first, as a sale does: two desks changing one plan at once line up here.
+    lock_row(db, models.Member, ms.member_id)
+    ms = lock_row(db, models.Membership, ms.id)
     if ms.status != "active":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"This membership is {ms.status}")
     return ms
@@ -126,7 +132,7 @@ def cancel_membership(membership_id: str, payload: MembershipCancel, db: Session
     ms.status = "cancelled"
     ms.cancelled_on = today
     ms.cancel_reason = payload.reason
-    close_invoice(db.scalar(select(models.Invoice).where(models.Invoice.membership_id == ms.id)))
+    close_invoice(db, ms.id)
     audit.record(db, scope.gym_id, scope.user, "membership.cancel", "membership", ms.id, f"{ms.member.name}: {payload.reason}")
     db.commit()
     db.refresh(ms)
@@ -141,6 +147,8 @@ def freeze_membership(membership_id: str, payload: MembershipFreeze, db: Session
     if ms.frozen_until and ms.frozen_until >= today:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Already frozen until {ms.frozen_until}")
     start = payload.start_date or today
+    if start < ms.start_date:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"This plan starts on {ms.start_date}. It can't be frozen before that.")
     if start < today or start > ms.expiry_date:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"The freeze must start between today and {ms.expiry_date}")
     if any(m.start_date > ms.expiry_date for m in live_memberships(db, scope.gym_id, ms.member_id, exclude_id=ms.id)):

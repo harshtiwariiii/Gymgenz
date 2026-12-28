@@ -1,7 +1,7 @@
 // Money and other decimals arrive as strings (exact Decimal on the server). Use num() to do maths.
 export type Dec = string;
 export const num = (v: Dec | number | null | undefined) => Number(v ?? 0);
-export const inr = (v: Dec | number | null | undefined) => `₹${num(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+export const inr = (v: Dec | number | null | undefined) => `${num(v) < 0 ? "-" : ""}₹${Math.abs(num(v)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 export type Role = "super_admin" | "gym_owner" | "receptionist" | "trainer" | "member";
 
@@ -143,7 +143,7 @@ export type Invoice = {
   issued_on: string | null;
   amount: Dec;
   due_amount: Dec;
-  status: "pending" | "partial" | "paid" | "void" | "cancelled";
+  status: "pending" | "partial" | "paid" | "void" | "cancelled" | "written_off";
   member_name: string;
   gst_rate: Dec | null;
   taxable_amount: Dec | null;
@@ -378,7 +378,7 @@ export type Receipt = { message: string; whatsapp_link: string | null };
 export type TodayReason = { kind: "ended" | "ending" | "due" | "missing"; on: string | null; amount: Dec | null };
 export type TodayPerson = { member_id: string; name: string; mobile_number: string; photo_id: string | null; reasons: TodayReason[]; whatsapp_link: string | null };
 export type TodayBoard = { today: string; people: TodayPerson[]; people_total: number; join_requests: number; payment_claims: number; on_duty: { user_id: string; name: string; role: Role; since: string }[] };
-export type DayMoney = { day: string; today: string; total: Dec; by_method: Record<string, Dec>; payments: number; voided: number };
+export type DayMoney = { day: string; today: string; total: Dec; by_method: Record<string, Dec>; payments: number; voided: number; refunded: Dec };
 export type MoneyReport = { months: { month: string; total: Dec; by_method: Record<string, Dec>; joined: number }[]; plans: { plan_id: string; name: string; active_members: number; sold_90_days: number }[] };
 
 export type ImportResult = {
