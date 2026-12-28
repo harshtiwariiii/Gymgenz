@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -108,9 +108,16 @@ def check_day(gym: models.Gym, day: date) -> None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Date can't be in the future")
 
 
+def reference_used(db: Session, gym_id: str, reference: str) -> bool:
+    """An entry cancelled as a mistake frees its reference: money saved on the wrong person can
+    be saved again. After a refund that money is gone, so its reference pays for nothing more."""
+    pay = models.Payment
+    return db.scalar(select(pay.id).where(
+        pay.gym_id == gym_id, pay.reference == reference, or_(pay.status == "ok", pay.refunded.is_(True))).limit(1)) is not None
+
+
 def check_reference(db: Session, gym_id: str, reference: str | None) -> None:
-    """A voided payment frees its reference: money saved on the wrong person can be saved again."""
-    if reference and db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym_id, models.Payment.reference == reference, models.Payment.status == "ok")):
+    if reference and reference_used(db, gym_id, reference):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A payment with this reference is already recorded")
 
 
@@ -222,8 +229,10 @@ def void_payment(db: Session, gym_id: str, payment: models.Payment, reason: str,
     return payment
 
 
-def close_invoice(invoice: models.Invoice | None) -> None:
+def close_invoice(db: Session, membership_id: str) -> None:
     """A cancelled membership owes nothing more. What was already paid stays recorded."""
+    invoice_id = db.scalar(select(models.Invoice.id).where(models.Invoice.membership_id == membership_id))
+    invoice = lock_row(db, models.Invoice, invoice_id) if invoice_id else None  # a payment or write-off may be under way
     if invoice is None or invoice.status in CLOSED:
         return
     invoice.status = "void" if Decimal(invoice.due_amount) >= Decimal(invoice.amount) else "cancelled"

@@ -400,3 +400,45 @@ def test_inside_now_lists_only_todays_open_visits(client, gym):
         db.commit()
     rows = client.get(f"{API}/attendance?inside=true", headers=gym["headers"]).json()
     assert [r["member_name"] for r in rows] == ["Early"]
+
+
+# Found by the review of the fixes themselves --------------------------------------------
+
+def test_a_refunded_reference_is_not_used_again(client, gym):
+    member, ref = add(client, gym), f"{640000000000 + next(numbers)}"
+    void(client, gym, pay(client, gym, member, method="upi", reference=ref).json(), refunded=True)
+    assert pay(client, gym, member, method="upi", reference=ref).status_code == 409
+
+
+def together(*actions):
+    barrier = threading.Barrier(len(actions))
+
+    def run(action):
+        barrier.wait()
+        action()
+
+    threads = [threading.Thread(target=run, args=(a,)) for a in actions]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+
+
+@pytest.mark.skipif(engine.dialect.name != "postgresql", reason="SQLite has no row locks")
+def test_a_write_off_lines_up_with_claims_and_cancellations(client, gym):
+    h, why = gym["headers"], {"reason": "Moved away"}
+    for _ in range(12):
+        member = add(client, gym)
+        ms = sold(client, gym, member)
+        me = app_login(client, gym, member)
+        bill = client.get(f"{API}/me/billing", headers=me).json()["invoices"][0]["id"]
+        claim = {"invoice_id": bill, "reference": f"{650000000000 + next(numbers)}"}
+        together(lambda: client.post(f"{API}/invoices/{bill}/write-off", headers=h, json=why), lambda: client.post(f"{API}/me/payment-claims", headers=me, json=claim))  # noqa: B023
+        waiting = [c for c in client.get(f"{API}/payment-claims", headers=h).json() if c["invoice_id"] == bill]
+        status = client.get(f"{API}/invoices/{bill}", headers=h).json()["status"]
+        assert (status, len(waiting)) in {("written_off", 0), ("pending", 1)}
+        if waiting:
+            client.post(f"{API}/payment-claims/{waiting[0]['id']}/reject", headers=h, json=why)
+            codes = []
+            together(lambda: codes.append(client.post(f"{API}/invoices/{bill}/write-off", headers=h, json=why).status_code),  # noqa: B023
+                     lambda: client.post(f"{API}/memberships/{ms['id']}/cancel", headers=h, json=why))  # noqa: B023
+            status = client.get(f"{API}/invoices/{bill}", headers=h).json()["status"]
+            assert (codes[0], status) in {(200, "written_off"), (409, "void")}

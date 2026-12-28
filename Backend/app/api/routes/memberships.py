@@ -132,7 +132,7 @@ def cancel_membership(membership_id: str, payload: MembershipCancel, db: Session
     ms.status = "cancelled"
     ms.cancelled_on = today
     ms.cancel_reason = payload.reason
-    close_invoice(db.scalar(select(models.Invoice).where(models.Invoice.membership_id == ms.id)))
+    close_invoice(db, ms.id)
     audit.record(db, scope.gym_id, scope.user, "membership.cancel", "membership", ms.id, f"{ms.member.name}: {payload.reason}")
     db.commit()
     db.refresh(ms)

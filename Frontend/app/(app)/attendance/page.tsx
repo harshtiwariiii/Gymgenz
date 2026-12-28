@@ -33,6 +33,16 @@ const words = {
   },
 };
 
+/** The API hands out at most 200 rows at a time. */
+async function everyoneInside() {
+  const rows: Attendance[] = [];
+  for (;;) {
+    const page = await api<Attendance[]>(`/attendance?inside=true&limit=200&offset=${rows.length}`);
+    rows.push(...page);
+    if (page.length < 200) return rows;
+  }
+}
+
 export default function AttendancePage() {
   const { lang } = useI18n();
   const w = useWords(words);
@@ -49,7 +59,7 @@ export default function AttendancePage() {
   const load = useCallback(async () => {
     try {
       // Asked for on its own: on a busy day someone still inside is not among the last 100 visits.
-      const [now, all] = await Promise.all([api<Attendance[]>("/attendance?inside=true&limit=200"), api<Attendance[]>("/attendance?limit=100")]);
+      const [now, all] = await Promise.all([everyoneInside(), api<Attendance[]>("/attendance?limit=100")]);
       setInside(now);
       setRows(all);
     } catch (e) {
