@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.saas import has_feature
 from app.core.timeutils import gym_today
-from app.services.messaging import DUES_TEMPLATES, ENDED_TEMPLATES, MISSING_TEMPLATES, RENEWAL_TEMPLATES, rupees, whatsapp_link
+from app.services.claim_service import waiting_by_invoice, waiting_for_a_plan
+from app.services.messaging import DUES_TEMPLATES, ENDED_TEMPLATES, MISSING_TEMPLATES, renewal_text, rupees, whatsapp_link
 from app.services.reminder_service import DUES_DAYS, ReminderService
 from app.services.staff_attendance_service import StaffAttendanceService
 
@@ -56,21 +57,30 @@ class TodayService:
         return sorted(people, key=lambda p: (ORDER[p["reasons"][0]["kind"]], -len(p["reasons"]), p["name"].lower()))
 
     def _plans_to_renew(self):
-        """Each member's last plan, when it ended lately or ends in a few days."""
+        """Each member's last plan, when it ended lately or ends in a few days. Someone whose
+        UPI payment for the next one waits for the desk is not asked again."""
+        paid = waiting_for_a_plan(self.db, self.gym.id)
         ms = models.Membership
         last = func.max(ms.expiry_date)
-        return self.db.execute(
+        rows = self.db.execute(
             select(ms.member_id, last).where(ms.gym_id == self.gym.id, ms.status != "cancelled").group_by(ms.member_id)
             .having(last.between(self.today - timedelta(days=ENDED_DAYS), self.today + timedelta(days=ENDING_DAYS)))
         ).all()
+        return [(member_id, day) for member_id, day in rows if member_id not in paid]
 
     def _late_dues(self):
+        """What each member owes on old bills, less what they already sent by UPI."""
         inv = models.Invoice
-        rows = self.db.execute(
-            select(inv.member_id, func.sum(inv.due_amount)).where(
+        sent = waiting_by_invoice(self.db, self.gym.id)
+        owed: dict[str, Decimal] = {}
+        for invoice_id, member_id, due in self.db.execute(
+            select(inv.id, inv.member_id, inv.due_amount).where(
                 inv.gym_id == self.gym.id, inv.status.in_(("pending", "partial")), inv.due_amount > 0, inv.issued_on <= self.today - timedelta(days=DUES_DAYS[0]))
-            .group_by(inv.member_id)).all()
-        return [(member_id, Decimal(str(total)).quantize(Decimal("0.01"))) for member_id, total in rows]
+        ):
+            left = Decimal(due) - sent.get(invoice_id, 0)
+            if left > 0:
+                owed[member_id] = owed.get(member_id, Decimal("0.00")) + left
+        return list(owed.items())
 
     def _message(self, member: models.Member, reason: dict) -> str:
         def text(templates: dict, **values) -> str:
@@ -83,5 +93,4 @@ class TodayService:
             return text(MISSING_TEMPLATES, date=day)
         if reason["kind"] == "ended":
             return text(ENDED_TEMPLATES, date=day)
-        days = (reason["on"] - self.today).days
-        return text(RENEWAL_TEMPLATES, plan="gym" if self.gym.language == "en" else "जिम", date=day, days=days, s="" if days == 1 else "s")
+        return renewal_text(self.gym, member.name, "gym" if self.gym.language == "en" else "जिम", reason["on"], self.today)

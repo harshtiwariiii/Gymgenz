@@ -186,13 +186,13 @@ class ImportService:
             if not plan:
                 raise RowError(f"No plan called \"{wanted[:40]}\". Add it in Memberships, or correct the name." if wanted else "Pick which plan to use for rows without one")
         return {"name": name, "mobile": mobile, "email": email, "address": cell.get("address") or None, "joined": joined, "expiry": expiry,
-                "plan": plan, "due": parse_due(cell.get("due", ""))}
+                "plan": plan, "due": parse_due(cell.get("due", "")), "status": "inactive" if cell.get("status", "").lower() == "inactive" else "active"}
 
     def _save(self, gym: models.Gym, row: dict, consent: bool, today: date) -> None:
         start = add_months(row["expiry"] + timedelta(days=1), -row["plan"].duration_months) if row["expiry"] else None
         member = models.Member(
             id=new_id(), gym_id=gym.id, name=row["name"], mobile_number=row["mobile"], email=row["email"], address=row["address"],
-            join_date=row["joined"] or min(start or today, today), status="active", whatsapp_consent=consent)
+            join_date=row["joined"] or min(start or today, today), status=row["status"], whatsapp_consent=consent)
         self.db.add(member)
         self.db.flush()
         if row["expiry"]:

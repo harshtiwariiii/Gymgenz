@@ -10,8 +10,8 @@ from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, get_owned, scop
 from app.core.database import get_db
 from app.core.saas import has_feature
 from app.repositories.base import BaseRepository
-from app.schemas import DayMoney, InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, Receipt, UpiLink
-from app.services.billing import SAC_FITNESS, record_payment, settle, void_payment
+from app.schemas import DayMoney, InvoiceDetail, InvoiceOut, InvoiceWriteOff, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, Receipt, UpiLink
+from app.services.billing import SAC_FITNESS, check_day, record_payment, settle, void_payment, write_off
 from app.services.messaging import receipt_text, upi_uri, whatsapp_link
 from app.services.money_service import MoneyService
 from app.services.qr import qr_svg
@@ -62,6 +62,7 @@ def create_payment(payload: PaymentCreate, db: Session = Depends(get_db), scope:
     """With invoice_id (or a membership_id that has an invoice) the payment reduces that
     invoice and can't exceed what is due on it. Without one, amount - paid_amount stays
     due on the payment itself."""
+    check_day(scope.gym, payload.payment_date)
     member = get_owned(db, models.Member, payload.member_id, scope.gym_id, "Member")
     invoice = None
     if payload.invoice_id:
@@ -79,6 +80,7 @@ def create_payment(payload: PaymentCreate, db: Session = Depends(get_db), scope:
 @router.post("/{payment_id}/settle", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
 def settle_due(payment_id: str, payload: PaymentSettle, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
     """Collect the due left on an earlier payment that has no invoice."""
+    check_day(scope.gym, payload.payment_date)
     original = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
     return settle(db, scope.gym_id, original, payload.model_dump(), scope.user)
 
@@ -86,7 +88,8 @@ def settle_due(payment_id: str, payload: PaymentSettle, db: Session = Depends(ge
 @router.post("/{payment_id}/void", response_model=PaymentOut)
 def void(payment_id: str, payload: PaymentVoid, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
     """Owner only. A payment entered by mistake, or money given back (refunded=true).
-    It stays in the history but no longer counts; what it paid is due again."""
+    It stays in the history and what it paid is due again. A mistake stops counting; a
+    refund comes off today's money, not off the day it was paid."""
     payment = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
     return void_payment(db, scope.gym_id, payment, payload.reason, payload.refunded, scope.user)
 
@@ -170,3 +173,10 @@ def get_invoice(invoice_id: str, db: Session = Depends(get_db), scope: Scope = D
     """Everything a printable (GST) invoice needs."""
     inv = get_owned(db, models.Invoice, invoice_id, scope.gym_id, "Invoice")
     return invoice_detail(db, scope.gym, inv)
+
+
+@invoice_router.post("/{invoice_id}/write-off", response_model=InvoiceOut)
+def write_off_invoice(invoice_id: str, payload: InvoiceWriteOff, db: Session = Depends(get_db), scope: Scope = Depends(scope_for("gym_owner"))):
+    """Owner only: nobody will pay the rest of this bill, so it leaves the dues."""
+    inv = get_owned(db, models.Invoice, invoice_id, scope.gym_id, "Invoice")
+    return invoice_out(write_off(db, scope.gym_id, inv, payload.reason, scope.user))

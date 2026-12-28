@@ -31,7 +31,9 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Empty: HTTPS-only cookies everywhere except APP_ENV=dev or test.
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
       PLATFORM_UPI_ID: ${PLATFORM_UPI_ID:-}
       # Pilot: pricing off (every gym gets everything, free). The website reads the same value.
       PRICING_ENABLED: ${PRICING_ENABLED:-false}

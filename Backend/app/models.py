@@ -258,7 +258,7 @@ class Invoice(Base, TimestampMixin):
     issued_on: Mapped[date | None] = mapped_column(Date)
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     due_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
-    status: Mapped[str] = mapped_column(String(30), default="pending")  # pending | partial | paid | void
+    status: Mapped[str] = mapped_column(String(30), default="pending")  # pending | partial | paid | void | cancelled | written_off
     # GST snapshot at issue time (None when the gym had no GSTIN). amount = taxable + tax.
     gst_rate: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     taxable_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
@@ -285,8 +285,8 @@ class Payment(Base, TimestampMixin):
     note: Mapped[str | None] = mapped_column(Text)
     # Set on a payment that clears (part of) an earlier payment's due.
     settles_payment_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("payments.id"), index=True)
-    # A wrong or refunded payment is voided, never deleted: it stays in the history but
-    # no longer counts in revenue or dues.
+    # A wrong or refunded payment is voided, never deleted: it stays in the history. A
+    # refund counts as money out on the day of voided_at; a mistake doesn't count at all.
     status: Mapped[str] = mapped_column(String(20), default="ok", server_default="ok", nullable=False)  # ok | void
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     voided_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
@@ -345,7 +345,7 @@ class Notification(Base, TimestampMixin):
     notification_type: Mapped[str] = mapped_column(String(60), nullable=False)
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(String(30), default="pending")
+    status: Mapped[str] = mapped_column(String(30), default="pending")  # pending | sent | failed | dismissed (by a person) | withdrawn (by the daily job)
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set by scheduled jobs so a re-run never creates the same reminder twice.
     dedupe_key: Mapped[str | None] = mapped_column(String(160), unique=True)

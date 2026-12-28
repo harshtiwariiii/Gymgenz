@@ -20,7 +20,7 @@ export function MoneyChart({ months, label }: { months: MoneyReport["months"]; l
   const [on, setOn] = useState(months.length - 1);
   const name = (month: string, style: "short" | "long") => calendarDay(`${month}-01`).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", style === "long" ? { month: "long", year: "numeric" } : { month: "short" });
   const top = Math.max(...months.map((m) => num(m.total)), 1);
-  const used = METHODS.filter((k) => months.some((m) => num(m.by_method[k]) > 0));
+  const used = METHODS.filter((k) => months.some((m) => num(m.by_method[k]) !== 0));
   const now = months[Math.min(on, months.length - 1)];
 
   return (
@@ -40,7 +40,7 @@ export function MoneyChart({ months, label }: { months: MoneyReport["months"]; l
         {months.map((m, i) => (
           <button key={m.month} type="button" onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} aria-label={`${name(m.month, "long")}: ${inr(m.total)}`} className="group min-w-0 flex-1 rounded-lg text-center">
             <span className="flex items-end justify-center border-b border-[#3B3B44]" style={{ height: HEIGHT }}>
-              <span className={cn("flex w-full max-w-9 flex-col-reverse gap-0.5 overflow-hidden rounded-t transition-opacity", i === on ? "" : "opacity-55 group-hover:opacity-100")} style={{ height: `${(num(m.total) / top) * 100}%` }}>
+              <span className={cn("flex w-full max-w-9 flex-col-reverse gap-0.5 overflow-hidden rounded-t transition-opacity", i === on ? "" : "opacity-55 group-hover:opacity-100")} style={{ height: `${(Math.max(0, num(m.total)) / top) * 100}%` }}>
                 {METHODS.map((k) => (num(m.by_method[k]) > 0 ? <span key={k} className="block min-h-0.5" style={{ background: COLOR[k], flex: `${num(m.by_method[k])} 1 0` }} /> : null))}
               </span>
             </span>

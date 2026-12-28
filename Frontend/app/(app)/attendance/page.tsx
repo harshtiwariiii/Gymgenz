@@ -42,12 +42,16 @@ export default function AttendancePage() {
   const [camera, setCamera] = useState(false);
   const [result, setResult] = useState<CheckInResult | null>(null);
   const [rows, setRows] = useState<Attendance[] | null>(null);
+  const [inside, setInside] = useState<Attendance[]>([]);
   const [show, setShow] = useState<"inside" | "all">("inside");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      setRows(await api<Attendance[]>("/attendance?limit=100"));
+      // Asked for on its own: on a busy day someone still inside is not among the last 100 visits.
+      const [now, all] = await Promise.all([api<Attendance[]>("/attendance?inside=true&limit=200"), api<Attendance[]>("/attendance?limit=100")]);
+      setInside(now);
+      setRows(all);
     } catch (e) {
       setError(errorText(e));
     }
@@ -75,7 +79,6 @@ export default function AttendancePage() {
     }
   }
 
-  const inside = (rows ?? []).filter((r) => !r.check_out_time);
   const shown = show === "inside" ? inside : rows ?? [];
 
   return (

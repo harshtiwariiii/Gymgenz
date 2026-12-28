@@ -33,6 +33,18 @@ def _bad(detail: str, code: int = status.HTTP_422_UNPROCESSABLE_ENTITY) -> HTTPE
     return HTTPException(status_code=code, detail=detail)
 
 
+def waiting_by_invoice(db: Session, gym_id: str) -> dict[str, Decimal]:
+    """What members say they paid on each bill and the desk has yet to check."""
+    rows = db.execute(select(Claim.invoice_id, func.sum(Claim.amount)).where(
+        Claim.gym_id == gym_id, Claim.status == "pending", Claim.invoice_id.is_not(None)).group_by(Claim.invoice_id))
+    return {invoice_id: money(str(amount)) for invoice_id, amount in rows}
+
+
+def waiting_for_a_plan(db: Session, gym_id: str) -> set[str]:
+    """Members who say they paid for a new plan."""
+    return set(db.scalars(select(Claim.member_id).where(Claim.gym_id == gym_id, Claim.status == "pending", Claim.plan_id.is_not(None))))
+
+
 class ClaimService:
     def __init__(self, db: Session):
         self.db = db

@@ -663,6 +663,10 @@ class PaymentSettle(BaseModel):
     note: str | None = None
 
 
+class InvoiceWriteOff(BaseModel):
+    reason: Reason
+
+
 class InvoiceOut(ORMModel):
     id: str
     member_id: str
@@ -935,6 +939,7 @@ class DayMoney(BaseModel):
     by_method: dict[str, Decimal]
     payments: int
     voided: int  # entries for this day that were cancelled
+    refunded: Decimal  # given back on this day; already taken off total and by_method
 
 
 class PlanShare(BaseModel):

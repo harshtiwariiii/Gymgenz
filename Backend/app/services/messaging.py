@@ -10,6 +10,7 @@
 """
 
 import re
+from datetime import date
 from decimal import Decimal
 from urllib.parse import quote, urlencode
 
@@ -44,6 +45,11 @@ RENEWAL_TEMPLATES = {
     "hi": "नमस्ते {name}, {gym} में आपकी {plan} सदस्यता {date} को समाप्त हो रही है ({days} दिन बाकी)। ट्रेनिंग जारी रखने के लिए डेस्क पर या UPI से रिन्यू करें।",
 }
 
+RENEWAL_TODAY_TEMPLATES = {
+    "en": "Hi {name}, your {plan} membership at {gym} ends today, {date}. Renew at the desk or pay by UPI to keep training.",
+    "hi": "नमस्ते {name}, {gym} में आपकी {plan} सदस्यता आज, {date} को समाप्त हो रही है। ट्रेनिंग जारी रखने के लिए डेस्क पर या UPI से रिन्यू करें।",
+}
+
 DUES_TEMPLATES = {
     "en": "Hi {name}, Rs {due} is still due at {gym} for {what}. You can pay at the desk or by UPI. If you already paid, please tell us.",
     "hi": "नमस्ते {name}, {gym} में {what} के ₹{due} बाकी हैं। डेस्क पर या UPI से दे सकते हैं। अगर दे चुके हैं तो हमें बता दें।",
@@ -58,6 +64,13 @@ MISSING_TEMPLATES = {
     "en": "Hi {name}, we haven't seen you at {gym} since {date}. Is everything okay? Come in this week and we'll help you start again.",
     "hi": "नमस्ते {name}, {date} के बाद आप {gym} नहीं आए। सब ठीक है? इस हफ्ते आ जाइए, हम फिर से शुरू कराने में मदद करेंगे।",
 }
+
+
+def renewal_text(gym, name: str, plan: str, ends: date, today: date) -> str:
+    days = (ends - today).days
+    templates = RENEWAL_TEMPLATES if days > 0 else RENEWAL_TODAY_TEMPLATES
+    return templates.get(gym.language, templates["en"]).format(gym=gym.name, name=name, plan=plan, date=ends.strftime("%d %b %Y"), days=days, s="" if days == 1 else "s")
+
 
 RECEIPT_WORDS = {
     "en": {"title": "Receipt from {gym}", "paid": "{name} paid Rs {paid} on {date} ({method}).", "ref": "Reference: {reference}", "bill": "Bill: {invoice}, {what}",

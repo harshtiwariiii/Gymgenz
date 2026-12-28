@@ -49,7 +49,7 @@ def test_daily_job_reminders_are_idempotent():
     ms = models.Membership(gym_id=gym.id, member_id=member.id, plan_id=plan.id, start_date=today, expiry_date=today + timedelta(days=3), status="active")
     db.add(ms)
     db.commit()
-    key = f"renewal:{ms.id}:3"
+    key = f"renewal:{ms.id}:{ms.expiry_date}:3"
     db.close()
 
     daily.run()
