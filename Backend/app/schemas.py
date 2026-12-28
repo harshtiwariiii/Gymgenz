@@ -1,8 +1,8 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
 Money = Annotated[Decimal, Field(max_digits=10, decimal_places=2, ge=0)]
 Grams = Annotated[Decimal, Field(gt=0, le=5000, max_digits=7, decimal_places=1)]
@@ -11,8 +11,19 @@ Muscle = Literal["chest", "back", "shoulders", "biceps", "triceps", "forearms", 
 Meal = Literal["breakfast", "lunch", "dinner", "snack"]
 PaymentMethod = Literal["cash", "upi", "card", "bank"]
 MemberStatus = Literal["active", "inactive", "archived"]
-PlanName = Literal["Monthly", "Quarterly", "Half Yearly", "Annual"]
+PlanName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 Password = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+def _reference(value: str | None) -> str | None:
+    """The same bank number typed as "7123 4567 8901" or "712345678901" is one reference,
+    so a payment can't be saved twice by spacing. Blank means none."""
+    parts = (value or "").split()
+    return ("" if all(p.isdigit() for p in parts) else " ").join(parts) or None
+
+
+Reference = Annotated[str | None, Field(max_length=120), AfterValidator(_reference)]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=255)]
 # GSTIN: 2-digit state code, 10-character PAN, entity number, Z, check character.
 GSTIN_PATTERN = r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
 
@@ -180,6 +191,7 @@ class GymOut(ORMModel):
     gst_rate: Decimal = Decimal("18.00")
     prices_include_gst: bool = True
     block_expired_checkin: bool = False
+    join_enabled: bool = False
 
 
 class GymStats(GymOut):
@@ -218,7 +230,7 @@ class SubscriptionPaymentCreate(BaseModel):
     months: int = Field(ge=1, le=24)
     amount: Money
     paid_on: date
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Reference = None
 
 
 class SubscriptionPaymentOut(ORMModel):
@@ -239,8 +251,8 @@ class MemberBase(BaseModel):
     name: str = Field(min_length=1, max_length=140)
     mobile_number: str = Field(min_length=6, max_length=30)
     email: EmailStr | None = None
-    address: str | None = None
-    emergency_contact: str | None = None
+    address: str | None = Field(default=None, max_length=1000)
+    emergency_contact: str | None = Field(default=None, max_length=80)
     join_date: date
     status: MemberStatus = "active"
     whatsapp_consent: bool = False
@@ -262,8 +274,8 @@ class MemberUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=140)
     mobile_number: str | None = Field(default=None, min_length=6, max_length=30)
     email: EmailStr | None = None
-    address: str | None = None
-    emergency_contact: str | None = None
+    address: str | None = Field(default=None, max_length=1000)
+    emergency_contact: str | None = Field(default=None, max_length=80)
     join_date: date | None = None
     status: MemberStatus | None = None
     whatsapp_consent: bool | None = None
@@ -305,6 +317,148 @@ class MemberOut(ORMModel, MemberBase):
     erased_at: datetime | None = None
 
 
+# --- Bringing members over from Excel --------------------------------------------
+
+class ImportRequest(BaseModel):
+    """text: a CSV file, or cells copied from Excel. dry_run only checks it."""
+
+    text: str = Field(min_length=1, max_length=500_000)
+    dry_run: bool = True
+    default_plan_id: str | None = None
+    whatsapp_consent: bool = False
+
+
+class ImportRow(BaseModel):
+    line: int
+    name: str
+    mobile_number: str
+    plan: str | None
+    expiry_date: date | None
+    due: Decimal | None
+    status: Literal["ok", "duplicate", "error"]
+    message: str | None
+
+
+class ImportResult(BaseModel):
+    columns: list[str]
+    ignored_columns: list[str]
+    rows: list[ImportRow]
+    ok: int
+    duplicates: int
+    errors: int
+    saved: bool
+
+
+# --- Joining form --------------------------------------------------------------
+
+class JoinPlan(ORMModel):
+    id: str
+    name: str
+    duration_months: int
+    price: Decimal
+
+
+class JoinForm(BaseModel):
+    """What anyone with the gym's poster can see."""
+
+    gym_name: str
+    city: str | None
+    language: str
+    plans: list[JoinPlan]
+
+
+class JoinSubmit(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=140)]
+    mobile_number: str = Field(max_length=20, pattern=r"^[0-9+\-\s()]+$")
+    address: str | None = Field(default=None, max_length=300)
+    emergency_contact: str | None = Field(default=None, max_length=80)
+    weight_goal: Literal["gain", "lose", "maintain"] | None = None
+    plan_id: str | None = None
+    whatsapp_consent: bool = False
+    # Both or neither: the login for the member app.
+    email: EmailStr | None = None
+    password: Password | None = None
+    accept_privacy: Literal[True]
+    # Honeypot: hidden on the page, so only bots fill it.
+    website: str | None = Field(default=None, max_length=200)
+
+    @field_validator("mobile_number")
+    @classmethod
+    def ten_digits(cls, v: str) -> str:
+        digits = "".join(c for c in v if c.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
+        if len(digits) != 10:
+            raise ValueError("Enter a 10-digit mobile number")
+        return digits
+
+    @field_validator("address", "emergency_contact")
+    @classmethod
+    def blank_is_none(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+    @model_validator(mode="after")
+    def login_is_whole(self):
+        if (self.email is None) != (self.password is None):
+            raise ValueError("To make a login, give both an email and a password")
+        return self
+
+
+class JoinRequestOut(ORMModel):
+    id: str
+    name: str
+    mobile_number: str
+    address: str | None
+    emergency_contact: str | None
+    weight_goal: str | None
+    plan_id: str | None
+    whatsapp_consent: bool
+    email: str | None
+    created_at: datetime
+    # Warnings for the desk: this mobile already belongs to a member, this email to a login.
+    existing_member_id: str | None = None
+    existing_member_name: str | None = None
+    email_taken: bool = False
+
+
+class JoinApprove(BaseModel):
+    """plan_id sells the membership; paid_amount also records the money taken now."""
+
+    name: str | None = Field(default=None, min_length=2, max_length=140)
+    plan_id: str | None = None
+    start_date: date | None = None
+    create_login: bool = True
+    paid_amount: Money | None = None
+    payment_method: PaymentMethod = "cash"
+    reference: Reference = None
+
+    @model_validator(mode="after")
+    def paid_needs_plan(self):
+        if self.paid_amount and not self.plan_id:
+            raise ValueError("Pick a plan to record a payment for it")
+        return self
+
+
+class JoinApproved(BaseModel):
+    member: MemberOut
+    login_created: bool
+    invoice_id: str | None = None
+    due_amount: Decimal | None = None
+
+
+class JoinSettings(BaseModel):
+    enabled: bool
+    code: str | None
+    url: str | None
+    pending: int
+
+
+class JoinSettingsUpdate(BaseModel):
+    enabled: bool
+
+
 # --- Plans and memberships ---------------------------------------------------
 
 class PlanCreate(BaseModel):
@@ -312,6 +466,21 @@ class PlanCreate(BaseModel):
     duration_months: int = Field(ge=1, le=24)
     price: Money
     is_active: bool = True
+
+
+class PlanUpdate(BaseModel):
+    """Fields left out stay as they are."""
+
+    name: PlanName | None = None
+    price: Money | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def not_null(self):
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
 
 
 class PlanOut(ORMModel, PlanCreate):
@@ -326,6 +495,8 @@ class MembershipCreate(BaseModel):
     plan_id: str
     start_date: date | None = None
     expiry_date: date | None = None
+    # Rupees off the plan's price; only the owner can give one.
+    discount: Money | None = None
 
 
 class MembershipCancel(BaseModel):
@@ -360,8 +531,17 @@ class MembershipDetail(MembershipOut):
 # --- Attendance --------------------------------------------------------------
 
 class AttendanceCheckIn(BaseModel):
-    qr_token: str
+    """The scanned card, or the member picked by name when the phone was left at home."""
+
+    qr_token: str | None = Field(default=None, min_length=1, max_length=80)
+    member_id: str | None = None
     source_type: Literal["qr_code", "manual", "kiosk"] = "qr_code"
+
+    @model_validator(mode="after")
+    def one_of(self):
+        if (self.qr_token is None) == (self.member_id is None):
+            raise ValueError("Give qr_token or member_id")
+        return self
 
 
 class AttendanceCheckOut(BaseModel):
@@ -387,6 +567,63 @@ class CheckInResult(AttendanceOut):
     expiry_date: date | None
 
 
+class StaffShiftOut(ORMModel):
+    id: str
+    user_id: str
+    day: date  # the gym's calendar day it started on
+    started_at: datetime
+    ended_at: datetime | None
+    minutes: int | None
+    missed_out: bool
+    source: str
+
+
+class StaffShiftCreate(BaseModel):
+    """The owner adds a shift somebody forgot to clock. Times are on the gym's clock; an end
+    earlier than the start means the shift ran past midnight."""
+
+    user_id: str
+    day: date
+    start: time
+    end: time
+
+
+class StaffShiftUpdate(BaseModel):
+    day: date | None = None
+    start: time | None = None
+    end: time | None = None
+
+
+class StaffMonth(BaseModel):
+    user_id: str
+    name: str
+    role: str
+    photo_id: str | None = None
+    is_active: bool
+    days: int
+    minutes: int
+    shifts: int
+    missed_outs: int
+    open_shift: StaffShiftOut | None = None
+
+
+class StaffBoard(BaseModel):
+    month: str  # YYYY-MM
+    today: date
+    staff: list[StaffMonth]
+
+
+class MyShifts(BaseModel):
+    month: str
+    today: date
+    open_shift: StaffShiftOut | None
+    minutes_today: int
+    days: int
+    minutes: int
+    missed_outs: int
+    shifts: list[StaffShiftOut]
+
+
 # --- Payments ----------------------------------------------------------------
 
 class PaymentCreate(BaseModel):
@@ -399,7 +636,7 @@ class PaymentCreate(BaseModel):
     paid_amount: Money
     payment_date: date
     payment_method: PaymentMethod
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Reference = None
     note: str | None = None
 
     @model_validator(mode="after")
@@ -412,7 +649,7 @@ class PaymentCreate(BaseModel):
 class PaymentVoid(BaseModel):
     """refunded=true when the money was given back; false when it was entered by mistake."""
 
-    reason: str = Field(min_length=2, max_length=255)
+    reason: Reason
     refunded: bool = False
 
 
@@ -422,7 +659,7 @@ class PaymentSettle(BaseModel):
     paid_amount: Money = Field(gt=0)
     payment_date: date
     payment_method: PaymentMethod
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Reference = None
     note: str | None = None
 
 
@@ -490,12 +727,113 @@ class PaymentOut(ORMModel):
     void_reason: str | None = None
     refunded: bool = False
     voided_at: datetime | None = None
+    member_name: str
+
+
+class Receipt(BaseModel):
+    """whatsapp_link is empty without the member's consent; the message can still be copied."""
+
+    message: str
+    whatsapp_link: str | None
 
 
 class UpiLink(BaseModel):
     upi_uri: str
+    qr_svg: str
     amount: Decimal
     payee: str
+
+
+class BillInvoice(ORMModel):
+    id: str
+    invoice_number: str
+    issued_on: date | None
+    description: str | None
+    amount: Decimal
+    due_amount: Decimal
+
+
+class BillPlan(BaseModel):
+    """amount is what the member pays, with GST added when the gym adds it on top."""
+
+    id: str
+    name: str
+    duration_months: int
+    amount: Decimal
+    starts_on: date
+
+
+class ClaimOut(ORMModel):
+    id: str
+    invoice_id: str | None
+    plan_id: str | None
+    what: str
+    amount: Decimal
+    reference: str
+    paid_on: date
+    status: str
+    reject_reason: str | None
+    created_at: datetime | None
+
+
+class DeskClaim(ClaimOut):
+    member_id: str
+    member_name: str
+    mobile_number: str
+
+
+class MyBilling(BaseModel):
+    """can_pay is false when the gym has no UPI id: the member pays at the desk."""
+
+    can_pay: bool
+    due: Decimal
+    invoices: list[BillInvoice]
+    plans: list[BillPlan]
+    claims: list[ClaimOut]
+
+
+class PayTarget(BaseModel):
+    """What the member wants to pay for. amount: part of an invoice; the server sets it for a plan."""
+
+    invoice_id: str | None = None
+    plan_id: str | None = None
+    amount: Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)] | None = None
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if (self.invoice_id is None) == (self.plan_id is None):
+            raise ValueError("Give invoice_id or plan_id")
+        return self
+
+
+class PayLink(BaseModel):
+    upi_uri: str
+    qr_svg: str
+    amount: Decimal
+    payee: str
+    upi_id: str
+
+
+class ClaimCreate(PayTarget):
+    reference: str = Field(max_length=30)
+
+    @field_validator("reference")
+    @classmethod
+    def twelve_digits(cls, v: str) -> str:
+        digits = "".join(v.split())
+        if not (digits.isascii() and digits.isdigit() and len(digits) == 12):
+            raise ValueError("The UPI reference (UTR) has 12 digits. Your UPI app shows it on the payment.")
+        return digits
+
+
+class ClaimReject(BaseModel):
+    reason: Reason
+
+
+class ClaimConfirmed(BaseModel):
+    claim: DeskClaim
+    payment: PaymentOut
+    membership_ends: date | None = None
 
 
 # --- Notifications -----------------------------------------------------------
@@ -542,11 +880,73 @@ class DashboardSummary(BaseModel):
     total_members: int
     active_members: int
     expiring_memberships: int
-    revenue: Decimal
-    revenue_this_month: Decimal
-    dues_outstanding: Decimal
+    # Empty for trainers: the gym's money is the owner's and the front desk's business.
+    revenue: Decimal | None
+    revenue_this_month: Decimal | None
+    dues_outstanding: Decimal | None
     todays_attendance: int
     inactive_members: int
+
+
+class TodayReason(BaseModel):
+    kind: Literal["ended", "ending", "due", "missing"]
+    on: date | None = None  # ended, ending: the plan's last day; missing: the last visit
+    amount: Decimal | None = None
+
+
+class TodayPerson(BaseModel):
+    member_id: str
+    name: str
+    mobile_number: str
+    photo_id: str | None
+    reasons: list[TodayReason]
+    whatsapp_link: str | None
+
+
+class OnDuty(BaseModel):
+    user_id: str
+    name: str
+    role: str
+    since: datetime
+
+
+class TodayBoard(BaseModel):
+    today: date
+    people: list[TodayPerson]
+    people_total: int
+    join_requests: int
+    payment_claims: int
+    on_duty: list[OnDuty]
+
+
+class MoneyMonth(BaseModel):
+    month: str  # YYYY-MM
+    total: Decimal
+    by_method: dict[str, Decimal]
+    joined: int
+
+
+class DayMoney(BaseModel):
+    """One day's money, to count the cash box against."""
+
+    day: date
+    today: date
+    total: Decimal
+    by_method: dict[str, Decimal]
+    payments: int
+    voided: int  # entries for this day that were cancelled
+
+
+class PlanShare(BaseModel):
+    plan_id: str
+    name: str
+    active_members: int
+    sold_90_days: int
+
+
+class MoneyReport(BaseModel):
+    months: list[MoneyMonth]
+    plans: list[PlanShare]
 
 
 # --- Member self-service (B12) -------------------------------------------------

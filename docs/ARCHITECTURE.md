@@ -69,6 +69,10 @@ erDiagram
   MEMBER ||--o{ WORKOUT_SET : lifts
   EXERCISE ||--o{ WORKOUT_SET : of
   USER |o--o| MEMBER : "member login"
+  USER ||--o{ STAFF_SHIFT : works
+  GYM ||--o{ JOIN_REQUEST : receives
+  MEMBER ||--o{ PAYMENT_CLAIM : "says they paid"
+  PAYMENT_CLAIM |o--o| PAYMENT : confirmed_as
 ```
 
 `FOOD` and `EXERCISE` rows with `gym_id = NULL` are the shared catalogue every gym sees; a gym can add its own. Money is `Numeric(10,2)` and `Decimal` in Python. Times are stored in UTC; "today" is computed in the gym's timezone (default `Asia/Kolkata`).
@@ -110,6 +114,10 @@ One ledger, so the dashboard and the invoices always agree. See [ADR 0005](adr/0
 - Leave `start_date` empty to renew: the new membership starts the day after the current one ends. Two active memberships of a member may not overlap (409).
 - `freeze` (1–90 days) pauses a membership and pushes its end date out; `unfreeze` ends the pause early and gives back the unused days. Check-in during a freeze says so.
 - `cancel` (owner, with a reason) ends a membership and closes its invoice as above.
+
+## Front desk
+
+Joining forms, staff attendance, payments from the member app, import from Excel and today's list: how they work and why is in [ADR 0012](adr/0012-front-desk-tools.md). The one public write among them, `POST /public/join/{code}`, is rate-limited per IP, capped per gym and creates only a request that a person has to accept.
 
 ## Scheduled work
 

@@ -28,10 +28,10 @@ class AttendanceService:
         self.members = MemberRepository(db)
         self.memberships = MembershipRepository(db)
 
-    def check_in(self, gym: models.Gym, qr_token: str, source_type: str = "qr_code") -> dict:
-        member = self.members.by_qr_token(gym.id, qr_token)
-        if not member or member.status == "archived":
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="QR token not found")
+    def check_in(self, gym: models.Gym, qr_token: str | None, source_type: str = "qr_code", member_id: str | None = None) -> dict:
+        member = self.members.get(member_id) if member_id else self.members.by_qr_token(gym.id, qr_token)
+        if not member or member.gym_id != gym.id or member.status == "archived":
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found" if member_id else "QR token not found")
         today = gym_today(gym.timezone)
         membership, paid_until = self.memberships.on_day(gym.id, member.id, today)
         membership_status = membership_state(membership, today)

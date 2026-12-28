@@ -66,7 +66,7 @@ export default function AdminPage() {
         <Table head={pricing ? ["Gym", "City", "Plan", "Paid until", "Members", "Active memberships", "Status", ""] : ["Gym", "City", "Joined", "Members", "Active memberships", "Status", ""]} minWidth={pricing ? 920 : 760}>
           {gyms.map((g) => (
             <tr key={g.id} className="border-t border-border">
-              <td className="p-3 font-semibold">{g.name}<div className="text-xs font-normal text-muted">{g.owner_name} · {g.mobile}</div></td>
+              <td className="p-3 font-semibold">{g.name}<div className="text-sm font-normal text-muted">{g.owner_name}, {g.mobile}</div></td>
               <td className="p-3">{g.city ?? "—"}</td>
               {pricing ? (
                 <>
@@ -75,16 +75,16 @@ export default function AdminPage() {
                       <option value="free">Starter</option><option value="basic">Basic</option><option value="pro">Pro</option>
                     </Select>
                   </td>
-                  <td className="p-3 text-xs">{g.subscription_valid_until ?? (g.subscription_tier === "free" ? "—" : "No end date")}</td>
+                  <td className="p-3 text-sm">{g.subscription_valid_until ?? (g.subscription_tier === "free" ? "—" : "No end date")}</td>
                 </>
-              ) : <td className="p-3 text-xs">{g.created_at ? new Date(g.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "—"}</td>}
+              ) : <td className="p-3 text-sm">{g.created_at ? new Date(g.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "—"}</td>}
               <td className="p-3">{g.member_count}</td>
               <td className="p-3">{g.active_memberships}</td>
               <td className="p-3"><Badge tone={g.status === "active" ? "good" : "bad"}>{g.status}</Badge></td>
               <td className="p-3 text-right">
-                {pricing ? <Button variant="ghost" className="mr-1 h-8 px-2 text-xs" onClick={() => setPaying(g)}><IndianRupee size={14} />Payment</Button> : null}
-                <Button variant="ghost" className="mr-1 h-8 px-2 text-xs" onClick={() => setResetting(g)} aria-label={`Reset owner password for ${g.name}`}><KeyRound size={14} />Owner password</Button>
-                <Button variant={g.status === "active" ? "danger" : "ghost"} className="h-8 px-2 text-xs" onClick={async () => { await patch(`/gyms/${g.id}/status?status=${g.status === "active" ? "suspended" : "active"}`, {}).catch((err) => setError(errorText(err))); load(); }}>
+                {pricing ? <Button variant="ghost" className="mr-1 h-8 px-2 text-sm" onClick={() => setPaying(g)}><IndianRupee size={14} />Payment</Button> : null}
+                <Button variant="ghost" className="mr-1 h-8 px-2 text-sm" onClick={() => setResetting(g)} aria-label={`Reset owner password for ${g.name}`}><KeyRound size={14} />Owner password</Button>
+                <Button variant={g.status === "active" ? "danger" : "ghost"} className="h-8 px-2 text-sm" onClick={async () => { await patch(`/gyms/${g.id}/status?status=${g.status === "active" ? "suspended" : "active"}`, {}).catch((err) => setError(errorText(err))); load(); }}>
                   {g.status === "active" ? "Suspend" : "Reactivate"}
                 </Button>
               </td>
@@ -181,11 +181,11 @@ function Leads({ onError }: { onError: (m: string) => void }) {
         <Table head={["When", "Gym", "Contact", "Members", "Message", "Status"]} minWidth={900}>
           {leads.map((l) => (
             <tr key={l.id} className="border-t border-border align-top">
-              <td className="p-3 text-xs">{new Date(l.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</td>
-              <td className="p-3 font-semibold">{l.gym_name}<div className="text-xs font-normal text-muted">{l.city}</div></td>
-              <td className="p-3">{l.name}<div className="text-xs text-muted">{l.phone}{l.email ? ` · ${l.email}` : ""}</div></td>
+              <td className="p-3 text-sm">{new Date(l.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</td>
+              <td className="p-3 font-semibold">{l.gym_name}<div className="text-sm font-normal text-muted">{l.city}</div></td>
+              <td className="p-3">{l.name}<div className="text-sm text-muted">{l.phone}{l.email ? `, ${l.email}` : ""}</div></td>
               <td className="p-3">{l.members ?? "—"}</td>
-              <td className="max-w-xs p-3 text-sm">{l.message ?? "—"}</td>
+              <td className="max-w-xs p-3 text-[15px]">{l.message ?? "—"}</td>
               <td className="p-3">
                 <div className="flex items-center gap-2">
                   <Badge tone={LEAD_TONE[l.status]}>{l.status}</Badge>
@@ -197,7 +197,7 @@ function Leads({ onError }: { onError: (m: string) => void }) {
             </tr>
           ))}
         </Table>
-      ) : <div className="p-4 text-sm text-muted">No requests yet. They arrive from the website&apos;s contact page.</div>}
+      ) : <div className="p-4 text-[15px] text-muted">No requests yet. They arrive from the website&apos;s contact page.</div>}
     </Card>
   );
 }

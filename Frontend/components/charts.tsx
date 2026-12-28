@@ -9,25 +9,26 @@
  * series colour; a crosshair tooltip that keyboard arrows drive too; and every chart
  * sits beside a table or list with the same numbers, so hover is never the only way
  * to read a value. Colours were checked with the data-viz validator on the card
- * colour #0e1013: the blue/orange pair (categorical) and the lime ramp (ordinal) pass.
+ * colour #18181C: the blue/orange pair (categorical) and the ember ramp (ordinal) pass.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, CircleArrowUp, Minus } from "lucide-react";
 import { cn } from "@/components/ui";
+import { useTr } from "@/lib/hindi";
 
 export const VIZ = {
-  surface: "#0e1013",
-  grid: "#1f2329",
-  axis: "#2f353d",
-  ink: "#f3f4f6",
-  muted: "#9ca3af",
-  accent: "#c4f04d",
-  context: "#71717a",
+  surface: "#18181C",
+  grid: "#2A2A31",
+  axis: "#3B3B44",
+  ink: "#ffffff",
+  muted: "#ABAEB8",
+  accent: "#FF4A26",
+  context: "#7E7E89",
   series1: "#338ced",
   series2: "#e76624",
-  ramp: ["#3d4c1a", "#5f7a22", "#8fb535", "#c4f04d"],
-  empty: "#1b1f25",
+  ramp: ["#8a2a18", "#b83a20", "#ea4a29", "#ff8a70"],
+  empty: "#26262C",
   good: "#0aac23",
   warning: "#fbb315",
   upGood: "#53c556",
@@ -153,7 +154,7 @@ export function TrendChart({
       <svg
         width={width}
         height={height}
-        className="block touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+        className="block touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ember/60"
         role="img"
         aria-label={ariaLabel}
         tabIndex={0}
@@ -204,7 +205,7 @@ export function TrendChart({
         ) : null}
       </svg>
       {a ? (
-        <div className="pointer-events-none absolute z-10 w-[180px] rounded-lg border border-border bg-raised px-3 py-2 text-xs shadow-soft" style={{ left: tipLeft, top: dotName || reference ? 28 : 0 }} aria-live="polite">
+        <div className="pointer-events-none absolute z-10 w-[180px] rounded-lg border border-border bg-raised px-3 py-2 text-xs" style={{ left: tipLeft, top: dotName || reference ? 28 : 0 }} aria-live="polite">
           <div className="text-muted">{a.title ?? a.label}</div>
           {a.line != null ? <TipRow value={`${fmt(a.line)} ${unit}`} name={lineName} kind="line" /> : null}
           {dotName && a.dot != null ? <TipRow value={`${fmt(a.dot)} ${unit}`} name={dotName} kind="dot" /> : null}
@@ -242,10 +243,14 @@ const bucketColor = (sets: number) => {
 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const parseDay = (s: string) => new Date(`${s}T00:00:00Z`);
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** Short month or weekday name in the language the page is showing. */
+const calendarName = (day: Date, part: "month" | "weekday") =>
+  day.toLocaleDateString(document.documentElement.lang === "hi" ? "hi-IN" : "en-US", { [part]: "short", timeZone: "UTC" });
+const MONDAY = Date.UTC(2024, 0, 1);
+const DAYS = [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(MONDAY + i * 86400000));
 
 export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string; today: string; days: { day: string; sets: number }[]; ariaLabel: string }) {
+  const tr = useTr();
   const [wrap, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<string | null>(null);
   const byDay = useMemo(() => new Map(days.map((d) => [d.day, d.sets])), [days]);
@@ -271,9 +276,10 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
       if (d > end) continue;
       const key = iso(d);
       cells.push({ day: key, col: c, row: r, sets: byDay.get(key) ?? 0 });
-      if (r === 0 && (c === 0 || d.getUTCDate() <= 7)) months.push({ col: c, text: MONTHS[d.getUTCMonth()] });
+      if (r === 0 && (c === 0 || d.getUTCDate() <= 7)) months.push({ col: c, text: calendarName(d, "month") });
     }
   }
+  if (months.length > 1 && months[1].col - months[0].col < 3) months.shift(); // two names would overlap
   const move = (deltaDays: number) => {
     const base = parseDay(active ?? today);
     const next = new Date(base.getTime() + deltaDays * 86400000);
@@ -289,7 +295,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
         width={Math.min(svgW, width)}
         height={svgH}
         viewBox={`0 0 ${svgW} ${svgH}`}
-        className="block outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+        className="block outline-none focus-visible:ring-2 focus-visible:ring-ember/60"
         role="img"
         aria-label={ariaLabel}
         tabIndex={0}
@@ -308,7 +314,7 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
           const nearEnd = labelW + m.col * step + 24 > svgW; // keep the last month's name inside the chart
           return <text key={`${m.col}${m.text}`} x={nearEnd ? svgW : labelW + m.col * step} y={10} fontSize={10} fill={VIZ.muted} textAnchor={nearEnd ? "end" : "start"}>{m.text}</text>;
         })}
-        {[0, 2, 4].map((r) => <text key={r} x={0} y={top + r * step + cell - 1} fontSize={9} fill={VIZ.muted}>{DAYS[r]}</text>)}
+        {[0, 2, 4].map((r) => <text key={r} x={0} y={top + r * step + cell - 1} fontSize={9} fill={VIZ.muted}>{calendarName(DAYS[r], "weekday")}</text>)}
         {cells.map((c) => (
           <rect
             key={c.day}
@@ -325,19 +331,19 @@ export function CalendarHeatmap({ from, today, days, ariaLabel }: { from: string
       </svg>
       {a && activeDate ? (
         <div
-          className="pointer-events-none absolute z-10 rounded-lg border border-border bg-raised px-3 py-2 text-xs shadow-soft"
+          className="pointer-events-none absolute z-10 rounded-lg border border-border bg-raised px-3 py-2 text-xs"
           style={{ left: Math.min(Math.max(labelW + a.col * step - 60, 0), Math.max(0, Math.min(svgW, width) - 130)), top: top + a.row * step + cell + 6 }}
           aria-live="polite"
         >
-          <span className="font-semibold text-ink">{activeSets ? `${activeSets} sets` : "Rest day"}</span>{" "}
-          <span className="text-muted">{DAYS[(activeDate.getUTCDay() + 6) % 7]} {activeDate.getUTCDate()} {MONTHS[activeDate.getUTCMonth()]}</span>
+          <span className="font-semibold text-ink">{activeSets ? tr("{n} sets", { n: activeSets }) : tr("Rest day")}</span>{" "}
+          <span className="text-muted">{calendarName(activeDate, "weekday")} {activeDate.getUTCDate()} {calendarName(activeDate, "month")}</span>
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-        <span>Rest</span>
+        <span>{tr("Rest")}</span>
         <span className="h-3 w-3 rounded-[2px]" style={{ background: VIZ.empty }} aria-hidden />
         {BUCKETS.map((b, i) => <span key={b.label} className="h-3 w-3 rounded-[2px]" style={{ background: VIZ.ramp[i] }} title={b.label} aria-hidden />)}
-        <span>More sets</span>
+        <span>{tr("More sets")}</span>
         <span className="sr-only">Colour steps: {BUCKETS.map((b) => b.label).join(", ")}</span>
       </div>
     </div>
@@ -355,13 +361,14 @@ const STATUS = {
 };
 
 export function MeterList({ rows, target, unit }: { rows: MeterRow[]; target: [number, number]; unit: string }) {
+  const tr = useTr();
   const max = Math.max(target[1] + 5, ...rows.map((r) => r.value));
   const pct = (v: number) => `${(v / max) * 100}%`;
   return (
     <div>
       <div className="mb-2 flex items-center gap-1.5 text-xs text-muted">
         <svg width="16" height="10" aria-hidden><line x1="1" x2="15" y1="5" y2="5" stroke={VIZ.muted} strokeWidth="1.5" strokeDasharray="4 3" /></svg>
-        Target {target[0]}–{target[1]} {unit}
+        {tr("Target")} {target[0]}–{target[1]} {unit}
       </div>
       <ul className="space-y-2.5">
         {rows.map((r) => {
@@ -373,12 +380,12 @@ export function MeterList({ rows, target, unit }: { rows: MeterRow[]; target: [n
                 <div className="text-xs text-muted">{r.secondary}</div>
               </div>
               <div className="relative col-span-3 row-start-2 h-2 rounded-full bg-white/[0.06] sm:col-span-1 sm:row-start-auto" aria-hidden>
-                <div className="absolute inset-y-[-4px] border-x-[1.5px] border-dashed border-zinc-400/70 bg-brand/[0.07]" style={{ left: pct(target[0]), width: pct(target[1] - target[0]) }} />
+                <div className="absolute inset-y-[-4px] border-x-[1.5px] border-dashed border-zinc-400/70 bg-ember/[0.07]" style={{ left: pct(target[0]), width: pct(target[1] - target[0]) }} />
                 {r.value > 0 ? <div className="absolute inset-y-0 left-0 rounded-r-[4px]" style={{ width: pct(r.value), background: VIZ.accent }} /> : null}
               </div>
               <div className="text-right text-sm font-semibold text-ink" style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(r.value)}</div>
               <div className="flex items-center gap-1 text-xs text-zinc-300">
-                {s ? <><s.icon size={14} color={s.color} aria-hidden />{s.word}</> : <span className="text-muted">—</span>}
+                {s ? <><s.icon size={14} color={s.color} aria-hidden />{tr(s.word)}</> : <span className="text-muted">—</span>}
               </div>
             </li>
           );
@@ -434,7 +441,7 @@ export function StatTile({ label, value, delta, sub }: { label: string; value: s
 export function TableToggle({ children, label = "Show the numbers" }: { children: React.ReactNode; label?: string }) {
   return (
     <details className="group mt-3">
-      <summary className="cursor-pointer select-none text-xs font-semibold text-brand hover:text-brand-hover">{label}</summary>
+      <summary className="cursor-pointer select-none text-xs font-semibold text-ember-text hover:text-ember">{label}</summary>
       <div className="mt-2">{children}</div>
     </details>
   );

@@ -39,7 +39,7 @@ export function Avatar({ name, photoId, memberId, size = 36, className, alt = ""
   }
   return (
     <span style={{ ...box, fontSize: Math.max(11, Math.round(size * 0.36)) }} aria-hidden={alt ? undefined : true} role={alt ? "img" : undefined} aria-label={alt || undefined}
-      className={cn("flex shrink-0 select-none items-center justify-center rounded-full bg-gradient-to-br from-brand to-accent font-bold text-brand-ink", className)}>
+      className={cn("flex shrink-0 select-none items-center justify-center rounded-full bg-raised font-bold text-ink ring-1 ring-white/10", className)}>
       {initialsOf(name)}
     </span>
   );

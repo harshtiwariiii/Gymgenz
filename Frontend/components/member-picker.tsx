@@ -38,7 +38,7 @@ export function MemberPicker({ members, value, onChange, selfId }: { members: Me
     <div className="w-full sm:w-72">
       <Select aria-label={t("pickMember")} value={value} onChange={(e) => onChange(e.target.value)}>
         {members.length === 0 ? <option value="">{t("noData")}</option> : null}
-        {members.map((m) => <option key={m.id} value={m.id}>{m.id === selfId ? `${t("you")} · ${m.name}` : `${m.name} · ${m.mobile_number}`}</option>)}
+        {members.map((m) => <option key={m.id} value={m.id}>{m.id === selfId ? `${t("you")}, ${m.name}` : `${m.name}, ${m.mobile_number}`}</option>)}
       </Select>
     </div>
   );

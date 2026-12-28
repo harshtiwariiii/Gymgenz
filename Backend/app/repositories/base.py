@@ -16,8 +16,9 @@ class BaseRepository(Generic[ModelT]):
     def get(self, id: str) -> ModelT | None:
         return self.db.get(self.model, id)
 
-    def list(self, gym_id: str | None = None, limit: int = 50, offset: int = 0, order_by=None, filters: list | None = None) -> list[ModelT]:
-        stmt = select(self.model)
+    def list(self, gym_id: str | None = None, limit: int = 50, offset: int = 0, order_by=None, filters: list | None = None,
+             options: tuple = ()) -> list[ModelT]:
+        stmt = select(self.model).options(*options)
         if gym_id is not None and hasattr(self.model, "gym_id"):
             stmt = stmt.where(self.model.gym_id == gym_id)
         for condition in filters or []:

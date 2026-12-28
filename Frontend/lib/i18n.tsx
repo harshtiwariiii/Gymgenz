@@ -5,6 +5,15 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 export type Lang = "en" | "hi";
 
 const en = {
+  "nav.joining": "Joining forms",
+  "nav.staff": "Staff attendance",
+  "nav.staffShort": "My hours",
+  "nav.pay": "Pay",
+  "role.super_admin": "Platform admin",
+  "role.gym_owner": "Owner",
+  "role.receptionist": "Front desk",
+  "role.trainer": "Trainer",
+  "role.member": "Member",
   "nav.dashboard": "Dashboard",
   "nav.members": "Members",
   "nav.memberships": "Memberships",
@@ -46,18 +55,18 @@ const en = {
   "dashboard.title": "Dashboard",
   "dashboard.sub": "Today's picture of your gym.",
   "members.title": "Members",
-  "members.sub": "Search, add and manage every member.",
+  "members.sub": "Tap a name for their plan, payments and visits.",
   "members.new": "New member",
   "memberships.title": "Memberships",
   "memberships.sub": "Plans, renewals and who is about to expire.",
   "attendance.title": "Attendance",
   "attendance.sub": "Scan or type a member's QR token to check them in.",
   "payments.title": "Payments",
-  "payments.sub": "Record cash, UPI, card or bank payments and share UPI links.",
+  "payments.sub": "Unpaid bills, and everything that was paid.",
   "notifications.title": "Reminders",
-  "notifications.sub": "Renewal reminders. Tap WhatsApp to send each one.",
+  "notifications.sub": "Messages written for you. Open each one in WhatsApp and send.",
   "reports.title": "Reports",
-  "reports.sub": "What needs your attention, and member export.",
+  "reports.sub": "What the gym earned, and which plans sell.",
   "nutrition.title": "Calorie tracker",
   "nutrition.sub": "Log what you eat by the bowl. Change the grams any time.",
   "nutrition.addFood": "Add food",
@@ -266,6 +275,15 @@ const en = {
 type Key = keyof typeof en;
 
 const hi: Record<Key, string> = {
+  "nav.joining": "जॉइनिंग फॉर्म",
+  "nav.staff": "स्टाफ की हाज़िरी",
+  "nav.staffShort": "मेरे घंटे",
+  "nav.pay": "पेमेंट",
+  "role.super_admin": "प्लेटफ़ॉर्म एडमिन",
+  "role.gym_owner": "मालिक",
+  "role.receptionist": "रिसेप्शन",
+  "role.trainer": "ट्रेनर",
+  "role.member": "मेंबर",
   "nav.dashboard": "डैशबोर्ड",
   "nav.members": "सदस्य",
   "nav.memberships": "सदस्यता",
@@ -307,18 +325,18 @@ const hi: Record<Key, string> = {
   "dashboard.title": "डैशबोर्ड",
   "dashboard.sub": "आज आपके जिम की तस्वीर।",
   "members.title": "सदस्य",
-  "members.sub": "हर सदस्य को खोजें, जोड़ें और संभालें।",
+  "members.sub": "प्लान, भुगतान और विज़िट देखने के लिए नाम पर टैप करें।",
   "members.new": "नया सदस्य",
   "memberships.title": "सदस्यता",
   "memberships.sub": "प्लान, रिन्यूअल और किसकी सदस्यता खत्म होने वाली है।",
   "attendance.title": "हाज़िरी",
   "attendance.sub": "चेक-इन के लिए सदस्य का QR स्कैन करें या टाइप करें।",
   "payments.title": "भुगतान",
-  "payments.sub": "नकद, UPI, कार्ड या बैंक भुगतान दर्ज करें और UPI लिंक भेजें।",
+  "payments.sub": "बाकी बिल, और जो पैसे आ चुके हैं।",
   "notifications.title": "रिमाइंडर",
-  "notifications.sub": "रिन्यूअल रिमाइंडर। हर एक को भेजने के लिए WhatsApp दबाएँ।",
+  "notifications.sub": "आपके लिए लिखे हुए मैसेज। WhatsApp में खोलें और भेजें।",
   "reports.title": "रिपोर्ट",
-  "reports.sub": "किस पर ध्यान देना है, और सदस्यों की सूची डाउनलोड करें।",
+  "reports.sub": "जिम की कमाई, और कौन से प्लान बिकते हैं।",
   "nutrition.title": "कैलोरी ट्रैकर",
   "nutrition.sub": "कटोरी के हिसाब से खाना दर्ज करें। ग्राम कभी भी बदलें।",
   "nutrition.addFood": "खाना जोड़ें",
@@ -551,6 +569,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const saved = window.localStorage.getItem("gymflow_lang");
     if (saved === "en" || saved === "hi") setLangState(saved);
+    else if (window.navigator.language.toLowerCase().startsWith("hi")) setLangState("hi");
   }, []);
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -565,3 +584,10 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
 export const useI18n = () => useContext(I18nContext);
 export const hasSavedLanguage = () => typeof window !== "undefined" && !!window.localStorage.getItem("gymflow_lang");
+
+/** A page's own words, in both languages. Typing the Hindi against the English means a
+ * missing translation is a build error. Words used on many pages live in the lists above. */
+export function useWords<K extends string>(words: { en: Record<K, string>; hi: Record<NoInfer<K>, string> }) {
+  const { lang } = useI18n();
+  return useCallback((key: K, values?: Record<string, string | number>) => (values ? fill(words[lang][key], values) : words[lang][key]), [lang, words]);
+}

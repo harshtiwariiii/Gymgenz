@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -7,6 +8,8 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.timeutils import gym_day_bounds_utc, utcnow
 from app.repositories.base import BaseRepository
+
+PHONE_MARKS = re.compile(r"[\s()+-]")
 
 
 class UserRepository(BaseRepository[models.User]):
@@ -26,11 +29,18 @@ class MemberRepository(BaseRepository[models.Member]):
         stmt = stmt.where(models.Member.status == status) if status else stmt.where(models.Member.status != "archived")
         if q:
             like = f"%{q.lower()}%"
-            stmt = stmt.where(
+            match = (
                 func.lower(models.Member.name).like(like)
                 | func.lower(models.Member.mobile_number).like(like)
                 | func.lower(func.coalesce(models.Member.email, "")).like(like)
             )
+            # "+91 98765-43210" and "9876543210" are the same phone.
+            digits = PHONE_MARKS.sub("", q)
+            if len(digits) >= 3 and digits.isdigit():
+                digits = digits[-10:]  # without 91 or 0 in front
+                number = func.replace(func.replace(models.Member.mobile_number, " ", ""), "-", "")
+                match = match | number.like(f"%{digits}%")
+            stmt = stmt.where(match)
         stmt = stmt.order_by(models.Member.name).limit(min(limit, 200)).offset(offset)
         return list(self.db.scalars(stmt).all())
 

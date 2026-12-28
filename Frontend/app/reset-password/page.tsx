@@ -7,8 +7,10 @@ import { AuthCard } from "@/components/auth-card";
 import { PasswordInput, PasswordMeter } from "@/components/password-input";
 import { Button, ErrorBox, Field, Notice, errorText } from "@/components/ui";
 import { publicPost } from "@/lib/api";
+import { useTr } from "@/lib/hindi";
 
 function ResetForm() {
+  const tr = useTr();
   const token = useSearchParams().get("token") ?? "";
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -18,7 +20,7 @@ function ResetForm() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (password !== again) return setError("The two passwords are different.");
+    if (password !== again) return setError(tr("The two passwords are different."));
     setBusy(true);
     setError("");
     try {
@@ -31,12 +33,12 @@ function ResetForm() {
     }
   }
 
-  if (!token) return <ErrorBox message="This link is incomplete. Open the link from the email again, or ask for a new one." />;
+  if (!token) return <ErrorBox message={tr("This link is incomplete. Open the link from the email again, or ask for a new one.")} />;
   if (done) {
     return (
       <>
-        <Notice message="Password changed. You were signed out on every other device." />
-        <Link href="/login" className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-brand font-semibold text-brand-ink hover:bg-brand-hover">Sign in</Link>
+        <Notice message={tr("Password changed. You were signed out on every other device.")} />
+        <Link href="/login" className="inline-flex h-12 w-full items-center justify-center rounded-full bg-brand font-semibold text-brand-ink hover:bg-brand-hover">{tr("Sign in")}</Link>
       </>
     );
   }
@@ -45,19 +47,20 @@ function ResetForm() {
       <ErrorBox message={error} />
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <Field label="New password (8+ characters)"><PasswordInput autoComplete="new-password" minLength={8} maxLength={128} required autoFocus className="h-12" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          <Field label={tr("New password (8+ characters)")}><PasswordInput autoComplete="new-password" minLength={8} maxLength={128} required autoFocus className="h-12" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           <PasswordMeter password={password} />
         </div>
-        <Field label="Type it again"><PasswordInput autoComplete="new-password" minLength={8} maxLength={128} required className="h-12" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
-        <Button className="h-12 w-full text-base" disabled={busy}>{busy ? "Saving…" : "Set new password"}</Button>
+        <Field label={tr("Type it again")}><PasswordInput autoComplete="new-password" minLength={8} maxLength={128} required className="h-12" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
+        <Button className="h-12 w-full text-base" disabled={busy}>{busy ? tr("Saving…") : tr("Set new password")}</Button>
       </form>
     </>
   );
 }
 
 export default function ResetPasswordPage() {
+  const tr = useTr();
   return (
-    <AuthCard title="Choose a new password" sub="नया पासवर्ड चुनें">
+    <AuthCard title={tr("Choose a new password")} sub={tr("Use it the next time you sign in.")}>
       <Suspense fallback={null}>
         <ResetForm />
       </Suspense>

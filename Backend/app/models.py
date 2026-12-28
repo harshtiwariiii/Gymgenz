@@ -44,6 +44,10 @@ class Gym(Base, TimestampMixin):
     # GST rules: invoice numbers run in one series per financial year (April to March), at most 16 characters.
     invoice_fy: Mapped[str | None] = mapped_column(String(5))
     invoice_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # The gym's own joining form at /join/<join_code>. The code is on a poster, not a secret;
+    # a new one makes old posters stop working.
+    join_code: Mapped[str | None] = mapped_column(String(12))
+    join_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
 
 
 class Role(Base):
@@ -151,6 +155,28 @@ class Member(Base, TimestampMixin):
         return self.own_photo_id
 
 
+class JoinRequest(Base):
+    """A joining form somebody filled in on their own phone, waiting for the front desk.
+    Approving makes the member and deletes this row; rejecting deletes it; the daily job
+    deletes what nobody answered. So personal details of people who never joined don't pile up."""
+
+    __tablename__ = "join_requests"
+    __table_args__ = (Index("ix_join_requests_gym_created", "gym_id", "created_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(140), nullable=False)
+    mobile_number: Mapped[str] = mapped_column(String(30), nullable=False)
+    address: Mapped[str | None] = mapped_column(String(300))
+    emergency_contact: Mapped[str | None] = mapped_column(String(80))
+    weight_goal: Mapped[str | None] = mapped_column(String(10))
+    plan_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("membership_plans.id"))
+    whatsapp_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # The login they chose for the member app; made only when the desk approves.
+    email: Mapped[str | None] = mapped_column(String(180))
+    password_hash: Mapped[str | None] = mapped_column(String(220))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
+
+
 class MembershipPlan(Base, TimestampMixin):
     __tablename__ = "membership_plans"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -193,6 +219,29 @@ class AttendanceRecord(Base, TimestampMixin):
     # Closed by the system because the member never checked out (duration unknown).
     auto_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     member = relationship("Member")
+
+
+class StaffShift(Base, TimestampMixin):
+    """One stretch of work by a receptionist or trainer. A day can hold several (morning and
+    evening batches); it belongs to the gym's calendar day it started on."""
+
+    __tablename__ = "staff_shifts"
+    __table_args__ = (
+        # A person can be on duty only once, whatever two taps at the same moment do.
+        Index("ux_staff_shifts_one_open", "user_id", unique=True, sqlite_where=text("ended_at IS NULL"), postgresql_where=text("ended_at IS NULL")),
+        Index("ix_staff_shifts_gym_started", "gym_id", "started_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), index=True, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # None while open, and when nobody clocked out (missed_out): the hours are unknown, not zero.
+    minutes: Mapped[int | None] = mapped_column(Integer)
+    missed_out: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # self = tapped by the person; owner = typed or corrected by the owner.
+    source: Mapped[str] = mapped_column(String(10), default="self", server_default="self", nullable=False)
+    user = relationship("User")
 
 
 # --- Money -------------------------------------------------------------------
@@ -245,6 +294,44 @@ class Payment(Base, TimestampMixin):
     refunded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     member = relationship("Member")
     invoice = relationship("Invoice")
+
+    @property
+    def member_name(self) -> str:
+        return self.member.name
+
+
+class PaymentClaim(Base, TimestampMixin):
+    """A member paid the gym by UPI from their app and typed the 12-digit reference. The money
+    is already in the gym's bank; the desk checks it there and confirms, which records the
+    payment (and, for a plan, the membership). It counts for nothing until then."""
+
+    __tablename__ = "payment_claims"
+    __table_args__ = (
+        CheckConstraint("(invoice_id IS NULL) <> (plan_id IS NULL)", name="ck_payment_claims_one_target"),
+        # One live claim per bank reference in a gym; a rejected one can be sent again.
+        Index("ux_payment_claims_reference", "gym_id", "reference", unique=True,
+              sqlite_where=text("status <> 'rejected'"), postgresql_where=text("status <> 'rejected'")),
+        Index("ix_payment_claims_gym_status", "gym_id", "status", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    gym_id: Mapped[str] = mapped_column(String(36), ForeignKey("gyms.id"), nullable=False)
+    member_id: Mapped[str] = mapped_column(String(36), ForeignKey("members.id"), index=True, nullable=False)
+    # What it pays for: an open invoice, or a new membership on a plan.
+    invoice_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("invoices.id"))
+    plan_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("membership_plans.id"))
+    # The plan's price when the member paid: a later price change doesn't touch them.
+    plan_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", nullable=False)  # pending | confirmed | rejected
+    reject_reason: Mapped[str | None] = mapped_column(String(255))
+    payment_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("payments.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    member = relationship("Member")
+    invoice = relationship("Invoice")
+    plan = relationship("MembershipPlan")
 
 
 # --- Notifications and audit ----------------------------------------------
@@ -492,6 +579,7 @@ class Device(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False)
 
 
+Index("ux_gyms_join_code", Gym.join_code, unique=True)
 Index("ix_members_gym_search", Member.gym_id, Member.name, Member.mobile_number, Member.email)
 Index("ix_memberships_gym_expiry", Membership.gym_id, Membership.expiry_date, Membership.status)
 Index("ix_attendance_gym_checkin", AttendanceRecord.gym_id, AttendanceRecord.check_in_time)
@@ -503,7 +591,9 @@ Index("ix_payments_member_date", Payment.member_id, Payment.payment_date)
 Index("ix_notifications_gym_member", Notification.gym_id, Notification.member_id)
 Index("ix_food_logs_gym_member_date", FoodLog.gym_id, FoodLog.member_id, FoodLog.log_date)
 Index("ix_login_failures_key_time", LoginFailure.key, LoginFailure.failed_at)
-Index("ix_payments_gym_reference", Payment.gym_id, Payment.reference, unique=True)
+# A bank reference counts once per gym; a voided payment frees it.
+Index("ux_payments_gym_reference", Payment.gym_id, Payment.reference, unique=True,
+      sqlite_where=text("status <> 'void'"), postgresql_where=text("status <> 'void'"))
 Index("ix_invoices_gym_number", Invoice.gym_id, Invoice.invoice_number, unique=True)
 Index("ix_payments_gym_status", Payment.gym_id, Payment.status)
 Index("ix_workout_sets_gym_member_date", WorkoutSet.gym_id, WorkoutSet.member_id, WorkoutSet.performed_on)

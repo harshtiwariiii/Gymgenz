@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Input, cn } from "@/components/ui";
+import { useTr } from "@/lib/hindi";
 
 /** Password box with a show / hide button (people type on small phone keyboards). */
 export function PasswordInput({ className, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const tr = useTr();
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
@@ -14,7 +16,7 @@ export function PasswordInput({ className, ...props }: Omit<React.InputHTMLAttri
         type="button"
         onClick={() => setShow((s) => !s)}
         className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted transition hover:text-ink"
-        aria-label={show ? "Hide password" : "Show password"}
+        aria-label={show ? tr("Hide password") : tr("Show password")}
         aria-pressed={show}
       >
         {show ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -34,16 +36,17 @@ export function passwordScore(pw: string): number {
 }
 
 const LABELS = ["", "Too short", "Okay", "Good", "Strong"];
-const COLORS = ["bg-white/10", "bg-red-400", "bg-amber-300", "bg-brand", "bg-accent"];
+const COLORS = ["bg-white/10", "bg-red-400", "bg-amber-300", "bg-good/60", "bg-good"];
 
 export function PasswordMeter({ password }: { password: string }) {
+  const tr = useTr();
   const score = passwordScore(password);
   return (
     <div className="mt-2" aria-live="polite">
       <div className="flex gap-1" aria-hidden>
         {[1, 2, 3, 4].map((i) => <div key={i} className={cn("h-1 flex-1 rounded-full transition", i <= score ? COLORS[score] : "bg-white/10")} />)}
       </div>
-      {password ? <div className="mt-1 text-xs text-muted">{LABELS[score]}{score < 2 ? " · use 8 or more characters" : score < 4 ? " · longer, with numbers and symbols, is stronger" : ""}</div> : null}
+      {password ? <div className="mt-1 text-xs text-muted">{[LABELS[score], score < 2 ? "use 8 or more characters" : score < 4 ? "longer, with numbers and symbols, is stronger" : ""].filter(Boolean).map((part) => tr(part)).join(", ")}</div> : null}
     </div>
   );
 }

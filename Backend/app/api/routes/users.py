@@ -18,6 +18,7 @@ from app.schemas import UserOut
 from app.services import audit
 from app.services.auth_service import AuthService
 from app.services.locks import lock_gym
+from app.services.staff_attendance_service import StaffAttendanceService
 
 router = APIRouter()
 
@@ -109,6 +110,8 @@ def update_staff(user_id: str, payload: StaffUpdate, db: Session = Depends(get_d
             _check_staff_limit(db, scope.gym)
         user.is_active = data["is_active"]
         end_sessions = not data["is_active"]
+        if end_sessions:
+            StaffAttendanceService(db).end_for(scope.gym_id, user.id)
         changes.append("enabled" if data["is_active"] else "disabled")
     if data.get("password"):
         user.password_hash = hash_password(data["password"])

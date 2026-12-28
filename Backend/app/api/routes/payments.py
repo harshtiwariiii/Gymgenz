@@ -3,15 +3,18 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.api.deps import FRONT_DESK_ROLES, Scope, check_feature, get_owned, scope_for
 from app.core.database import get_db
+from app.core.saas import has_feature
 from app.repositories.base import BaseRepository
-from app.schemas import InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, UpiLink
+from app.schemas import DayMoney, InvoiceDetail, InvoiceOut, PaymentCreate, PaymentOut, PaymentSettle, PaymentVoid, Receipt, UpiLink
 from app.services.billing import SAC_FITNESS, record_payment, settle, void_payment
-from app.services.messaging import upi_uri
+from app.services.messaging import receipt_text, upi_uri, whatsapp_link
+from app.services.money_service import MoneyService
+from app.services.qr import qr_svg
 
 router = APIRouter()
 invoice_router = APIRouter()
@@ -42,8 +45,15 @@ def list_payments(
         filters += [models.Payment.due_amount > 0, models.Payment.status == "ok"]
     if not include_void:
         filters.append(models.Payment.status == "ok")
-    return BaseRepository(db, models.Payment).list(
-        scope.gym_id, limit, offset, order_by=[models.Payment.payment_date.desc(), models.Payment.created_at.desc()], filters=filters
+    return list(
+        db.scalars(
+            select(models.Payment)
+            .where(models.Payment.gym_id == scope.gym_id, *filters)
+            .options(joinedload(models.Payment.member))  # the names, in the same query
+            .order_by(models.Payment.payment_date.desc(), models.Payment.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
     )
 
 
@@ -81,13 +91,31 @@ def void(payment_id: str, payload: PaymentVoid, db: Session = Depends(get_db), s
     return void_payment(db, scope.gym_id, payment, payload.reason, payload.refunded, scope.user)
 
 
+@router.get("/day", response_model=DayMoney)
+def day_money(day: date | None = None, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """What came in on one day and how, to count the cash box against. Today if no day is given."""
+    return MoneyService(db).day(scope.gym, day)
+
+
+@router.get("/{payment_id}/receipt", response_model=Receipt)
+def receipt(payment_id: str, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
+    """A short receipt in the gym's language, with a WhatsApp link that has it typed in."""
+    payment = get_owned(db, models.Payment, payment_id, scope.gym_id, "Payment")
+    if payment.status != "ok":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This payment was voided, so it has no receipt")
+    message = receipt_text(payment, scope.gym)
+    allowed = payment.member.whatsapp_consent and has_feature(scope.gym, "whatsapp_reminders")
+    return Receipt(message=message, whatsapp_link=whatsapp_link(payment.member.mobile_number, message) if allowed else None)
+
+
 @router.get("/upi-link", response_model=UpiLink)
 def upi_link(member_id: str, amount: Decimal = Query(..., gt=0, le=Decimal("1000000")), db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES))):
     check_feature(scope.gym, "upi_links")
     member = get_owned(db, models.Member, member_id, scope.gym_id, "Member")
     if not scope.gym.upi_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Set the gym's UPI id in Settings first")
-    return UpiLink(upi_uri=upi_uri(scope.gym.upi_id, scope.gym.name, amount, f"GymFlow {member.name}"), amount=amount, payee=scope.gym.name)
+    uri = upi_uri(scope.gym.upi_id, scope.gym.name, amount, f"GymFlow {member.name}")
+    return UpiLink(upi_uri=uri, qr_svg=qr_svg(uri, scale=6).decode(), amount=amount, payee=scope.gym.name)
 
 
 def invoice_out(inv: models.Invoice) -> InvoiceOut:
@@ -112,7 +140,9 @@ def list_invoices(
         filters.append(models.Invoice.member_id == member_id)
     if unpaid:
         filters += [models.Invoice.due_amount > 0, models.Invoice.status.in_(("pending", "partial"))]
-    rows = BaseRepository(db, models.Invoice).list(scope.gym_id, limit, offset, order_by=models.Invoice.created_at.desc(), filters=filters)
+    rows = BaseRepository(db, models.Invoice).list(
+        scope.gym_id, limit, offset, order_by=models.Invoice.created_at.desc(), filters=filters, options=(joinedload(models.Invoice.member),)
+    )
     return [invoice_out(inv) for inv in rows]
 
 

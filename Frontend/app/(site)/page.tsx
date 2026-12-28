@@ -9,7 +9,7 @@ import { INCLUDED, PLANS, SITE, START_HREF } from "@/lib/site";
 const pilot = !SITE.pricingEnabled;
 
 export const metadata: Metadata = {
-  title: { absolute: "GymFlow · Gym software for small-city gyms in India" },
+  title: { absolute: "GymFlow, Gym software for small-city gyms in India" },
   description: pilot
     ? "Run your gym from your phone: members, renewals, UPI and dues, WhatsApp reminders, QR check-in, GST invoices, plus calorie and strength trackers for your members. Free during our pilot with local gyms."
     : "Run your gym from your phone: members, renewals, UPI and dues, WhatsApp reminders, QR check-in, GST invoices, plus calorie and strength trackers for your members. Free for up to 50 members.",
@@ -57,7 +57,7 @@ export default function LandingPage() {
         <div className="bg-grid pointer-events-none absolute inset-0" aria-hidden />
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:pb-28 lg:pt-20">
           <div className="animate-fade-up">
-            <Link href={START_HREF} className="inline-flex items-center gap-2 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand/15">
+            <Link href={START_HREF} className="inline-flex items-center gap-2 rounded-full border border-ember/30 bg-ember/10 px-3 py-1 text-xs font-semibold text-ember-text transition hover:bg-ember/15">
               <Sparkles size={14} aria-hidden />
               {pilot ? "Free pilot for gyms in small cities" : "Free for up to 50 members"}
               <ArrowRight size={13} aria-hidden />
@@ -70,7 +70,7 @@ export default function LandingPage() {
               Members, renewals, UPI and dues in one place. WhatsApp reminders that write themselves. And a calorie and strength tracker your members will actually open.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href={START_HREF} className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3.5 font-semibold text-brand-ink shadow-glow transition hover:bg-brand-hover">
+              <Link href={START_HREF} className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3.5 font-semibold text-brand-ink shadow-lift transition hover:bg-brand-hover">
                 {SITE.signupEnabled ? "Create your gym free" : "Book a free demo"} <ArrowRight size={18} aria-hidden />
               </Link>
               {SITE.signupEnabled ? (
@@ -84,7 +84,7 @@ export default function LandingPage() {
                 ? ["Free during the pilot", "Every feature included", "No card or UPI needed", "Hindi and English"]
                 : ["Free for up to 50 members", "Paid plans from ₹299 a month", "No card needed to start", "Hindi and English"]
               ).map((item) => (
-                <li key={item} className="flex items-center gap-2"><Check size={16} className="shrink-0 text-brand" aria-hidden />{item}</li>
+                <li key={item} className="flex items-center gap-2"><Check size={16} className="shrink-0 text-ember-text" aria-hidden />{item}</li>
               ))}
             </ul>
           </div>
@@ -109,8 +109,8 @@ export default function LandingPage() {
         <SectionHead kicker="For the front desk" title="Everything the desk does, in one app" text="The owner sees money and renewals. The front desk checks people in and takes payments. Nothing is lost in a notebook again." />
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (
-            <div key={f.title} className="group rounded-2xl border border-border bg-panel p-6 transition hover:-translate-y-0.5 hover:border-brand/40">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/20 transition group-hover:bg-brand group-hover:text-brand-ink">
+            <div key={f.title} className="group rounded-2xl border border-border bg-panel p-6 transition hover:-translate-y-0.5 hover:border-ember/40">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-ember/10 text-ember-text ring-1 ring-ember/20 transition group-hover:bg-brand group-hover:text-brand-ink">
                 <f.icon size={22} aria-hidden />
               </div>
               <h3 className="mt-4 font-bold text-ink">{f.title}</h3>
@@ -126,12 +126,12 @@ export default function LandingPage() {
           <SectionHead kicker="For your members" title="A reason to open the app every day" text="Members who track their food and see their strength go up stay longer. GymFlow gives them both, free with their membership." />
           <div className="mt-10 grid gap-4 lg:grid-cols-2">
             <div className="rounded-2xl border border-border bg-panel p-6">
-              <div className="flex items-center gap-3"><Apple className="text-brand" aria-hidden /><h3 className="text-lg font-bold text-ink">Calorie tracker by bowl grams</h3></div>
+              <div className="flex items-center gap-3"><Apple className="text-ember-text" aria-hidden /><h3 className="text-lg font-bold text-ink">Calorie tracker by bowl grams</h3></div>
               <p className="mt-2 text-sm leading-6 text-muted">Dal, roti, rice or paneer, logged by the grams in their own bowl. Calories, protein, carbs and fat, and a daily target. Edit the grams any time.</p>
               <FoodPreview />
             </div>
             <div className="rounded-2xl border border-border bg-panel p-6">
-              <div className="flex items-center gap-3"><Dumbbell className="text-brand" aria-hidden /><h3 className="text-lg font-bold text-ink">Strength tracker, per muscle, per week</h3></div>
+              <div className="flex items-center gap-3"><Dumbbell className="text-ember-text" aria-hidden /><h3 className="text-lg font-bold text-ink">Strength tracker, per muscle, per week</h3></div>
               <p className="mt-2 text-sm leading-6 text-muted">Every exercise and every muscle, week by week: estimated one-rep max, volume and the average gain per week from a best-fit trend line.</p>
               <StrengthPreview />
             </div>
@@ -161,10 +161,10 @@ export default function LandingPage() {
         <div>
           <SectionHead kicker="Built for India" title="Made for the phones and networks you have" />
           <ul className="mt-8 space-y-5 text-muted">
-            <li className="flex gap-4"><Smartphone className="mt-0.5 shrink-0 text-brand" size={22} aria-hidden /><span>Install it from the browser to the home screen. Android and iPhone apps are planned, with the same login.</span></li>
-            <li className="flex gap-4"><WifiOff className="mt-0.5 shrink-0 text-brand" size={22} aria-hidden /><span>Light pages that load on slow 4G. If the network drops, you see a clear offline screen, not a broken page.</span></li>
-            <li className="flex gap-4"><Languages className="mt-0.5 shrink-0 text-brand" size={22} aria-hidden /><span>Owners, staff and members each pick Hindi or English.</span></li>
-            <li className="flex gap-4"><ShieldCheck className="mt-0.5 shrink-0 text-brand" size={22} aria-hidden /><span>Members can download their data or ask for it to be deleted, as the DPDP Act expects.</span></li>
+            <li className="flex gap-4"><Smartphone className="mt-0.5 shrink-0 text-ember-text" size={22} aria-hidden /><span>Install it from the browser to the home screen. Android and iPhone apps are planned, with the same login.</span></li>
+            <li className="flex gap-4"><WifiOff className="mt-0.5 shrink-0 text-ember-text" size={22} aria-hidden /><span>Light pages that load on slow 4G. If the network drops, you see a clear offline screen, not a broken page.</span></li>
+            <li className="flex gap-4"><Languages className="mt-0.5 shrink-0 text-ember-text" size={22} aria-hidden /><span>Owners, staff and members each pick Hindi or English.</span></li>
+            <li className="flex gap-4"><ShieldCheck className="mt-0.5 shrink-0 text-ember-text" size={22} aria-hidden /><span>Members can download their data or ask for it to be deleted, as the DPDP Act expects.</span></li>
           </ul>
         </div>
         <div>
@@ -185,13 +185,13 @@ export default function LandingPage() {
 
       {/* Final call to action */}
       <section className="mx-auto max-w-6xl px-4 pb-20">
-        <div className="relative overflow-hidden rounded-3xl border border-brand/25 bg-glow px-6 py-14 text-center">
+        <div className="relative overflow-hidden rounded-3xl border border-ember/25 bg-glow px-6 py-14 text-center">
           <div className="bg-grid pointer-events-none absolute inset-0" aria-hidden />
           <div className="relative">
             <h2 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Put your gym&apos;s register in your pocket</h2>
             <p className="mx-auto mt-3 max-w-xl text-muted">{SITE.signupEnabled ? "Create your gym in two minutes, or book a call and we set it up with you." : "A 20-minute call on your phone. We set up your plans and first members with you."}</p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Link href={START_HREF} className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3.5 font-semibold text-brand-ink shadow-glow transition hover:bg-brand-hover">
+              <Link href={START_HREF} className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3.5 font-semibold text-brand-ink shadow-lift transition hover:bg-brand-hover">
                 {SITE.signupEnabled ? "Create your gym free" : "Book a free demo"} <ArrowRight size={18} aria-hidden />
               </Link>
               {SITE.signupEnabled ? <Link href="/contact" className="inline-flex items-center rounded-xl border border-border px-6 py-3.5 font-semibold text-ink transition hover:border-white/25">Book a demo call</Link> : null}
@@ -206,7 +206,7 @@ export default function LandingPage() {
 function SectionHead({ kicker, title, text }: { kicker: string; title: string; text?: string }) {
   return (
     <div className="max-w-2xl">
-      <div className="text-xs font-bold uppercase tracking-[0.18em] text-brand">{kicker}</div>
+      <div className="text-xs font-bold uppercase tracking-[0.18em] text-ember-text">{kicker}</div>
       <h2 className="mt-2 text-3xl font-bold tracking-tight text-ink sm:text-4xl">{title}</h2>
       {text ? <p className="mt-3 text-lg leading-8 text-muted">{text}</p> : null}
     </div>
@@ -223,15 +223,15 @@ function PilotOffer() {
             Join the pilot <ArrowRight size={18} aria-hidden />
           </Link>
         </div>
-        <div className="rounded-2xl border border-brand/30 bg-panel p-6 shadow-glow">
+        <div className="rounded-2xl border border-ember/30 bg-panel p-6 shadow-lift">
           <div className="flex items-baseline justify-between">
             <div className="font-bold text-ink">Pilot gym</div>
-            <div className="text-3xl font-extrabold text-brand">Free</div>
+            <div className="text-3xl font-extrabold text-ember-text">Free</div>
           </div>
-          <div className="mt-1 text-sm text-muted">Unlimited members · unlimited staff logins</div>
+          <div className="mt-1 text-sm text-muted">Unlimited members, unlimited staff logins</div>
           <ul className="mt-5 grid gap-2.5 text-sm text-zinc-300 sm:grid-cols-2">
             {[...INCLUDED, "WhatsApp renewal reminders", "UPI payment links", "Excel (CSV) export"].map((item) => (
-              <li key={item} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand" aria-hidden />{item}</li>
+              <li key={item} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-ember-text" aria-hidden />{item}</li>
             ))}
           </ul>
         </div>
@@ -246,14 +246,14 @@ function PricingTeaser() {
       <div className="mx-auto max-w-6xl px-4 py-20">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <SectionHead kicker="Pricing" title="Simple monthly pricing" text="Every plan has members, check-in, payments, GST invoices, and the calorie and strength trackers." />
-          <Link href="/pricing" className="font-semibold text-brand underline">Compare plans</Link>
+          <Link href="/pricing" className="font-semibold text-ember-text underline">Compare plans</Link>
         </div>
         <div className="mt-8 grid gap-4 md:grid-cols-3">
           {PLANS.map((p) => (
-            <div key={p.code} className={`rounded-2xl border bg-panel p-6 ${p.code === "basic" ? "border-brand/50 shadow-glow" : "border-border"}`}>
+            <div key={p.code} className={`rounded-2xl border bg-panel p-6 ${p.code === "basic" ? "border-ember/50 shadow-lift" : "border-border"}`}>
               <div className="font-bold text-ink">{p.name}</div>
               <div className="mt-2 text-3xl font-extrabold text-ink">{p.price ? `₹${p.price}` : "Free"}<span className="text-base font-normal text-muted">{p.price ? " / month" : ""}</span></div>
-              <div className="mt-1 text-sm text-muted">{p.members} · {p.staff}</div>
+              <div className="mt-1 text-sm text-muted">{p.members}, {p.staff}</div>
             </div>
           ))}
         </div>
@@ -272,16 +272,16 @@ function HeroPreview() {
   ];
   return (
     <figure className="relative mx-auto w-full max-w-md animate-fade-up [animation-delay:120ms] lg:max-w-none" aria-label="Example of the GymFlow owner dashboard">
-      <div className="absolute -inset-6 rounded-[2.5rem] bg-brand/10 blur-3xl" aria-hidden />
-      <div className="relative rounded-3xl border border-white/10 bg-panel/90 p-4 shadow-soft backdrop-blur">
+      <div className="absolute -inset-6 rounded-[2.5rem] bg-ember/10 blur-3xl" aria-hidden />
+      <div className="relative rounded-3xl border border-white/10 bg-panel/90 p-4 backdrop-blur">
         <div className="flex items-center gap-1.5 px-1 pb-3" aria-hidden>
           <span className="h-2.5 w-2.5 rounded-full bg-white/15" /><span className="h-2.5 w-2.5 rounded-full bg-white/15" /><span className="h-2.5 w-2.5 rounded-full bg-white/15" />
-          <span className="ml-3 text-xs text-zinc-400">Dashboard · Your gym</span>
+          <span className="ml-3 text-xs text-zinc-400">Dashboard, Your gym</span>
         </div>
         <div className="grid grid-cols-2 gap-3">
           {tiles.map((t) => (
             <div key={t.label} className="rounded-2xl border border-border bg-raised p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-muted">{t.label}<t.icon size={15} className="text-brand" aria-hidden /></div>
+              <div className="flex items-center justify-between text-xs font-medium text-muted">{t.label}<t.icon size={15} className="text-ember-text" aria-hidden /></div>
               <div className="mt-2 text-2xl font-bold text-ink">{t.value}</div>
             </div>
           ))}
@@ -292,7 +292,7 @@ function HeroPreview() {
             <span className="rounded-full bg-[#25D366]/15 px-2 py-0.5 text-[11px] font-semibold text-[#5ee08f]">WhatsApp ready</span>
           </div>
           <ul className="mt-3 space-y-2 text-sm">
-            {[["Rahul S.", "Quarterly · ends Thu"], ["Priya K.", "Monthly · ends Fri"], ["Aman V.", "Annual · ends Sat"]].map(([name, plan]) => (
+            {[["Rahul S.", "Quarterly, ends Thu"], ["Priya K.", "Monthly, ends Fri"], ["Aman V.", "Annual, ends Sat"]].map(([name, plan]) => (
               <li key={name} className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3 py-2">
                 <span className="text-ink">{name}</span><span className="text-xs text-muted">{plan}</span>
               </li>
@@ -310,14 +310,14 @@ function FoodPreview() {
     <div className="mt-5 rounded-xl border border-border bg-raised p-4" aria-label="Example food log">
       <div className="flex items-center justify-between">
         <div className="text-sm font-semibold text-ink">Today&apos;s food</div>
-        <span className="rounded-full bg-brand/15 px-2 py-0.5 text-xs font-semibold text-brand">1,420 / 2,200 kcal</span>
+        <span className="rounded-full bg-ember/15 px-2 py-0.5 text-xs font-semibold text-ember-text">1,420 / 2,200 kcal</span>
       </div>
-      <div className="mt-3 h-2 rounded-full bg-white/5"><div className="h-2 w-[65%] rounded-full bg-gradient-to-r from-brand to-accent" /></div>
+      <div className="mt-3 h-2 rounded-full bg-white/5"><div className="h-2 w-[65%] rounded-full bg-gradient-to-r from-brand to-ember" /></div>
       <ul className="mt-3 space-y-2 text-sm">
         {[["Dal (toor)", "180 g", "209 kcal"], ["Roti", "120 g", "356 kcal"], ["Paneer bhurji", "150 g", "389 kcal"]].map(([food, g, kcal]) => (
           <li key={food} className="flex items-center justify-between rounded-lg bg-white/[0.03] px-3 py-2">
             <span className="text-ink">{food}</span>
-            <span className="text-xs text-muted">{g} · {kcal}</span>
+            <span className="text-xs text-muted">{g}, {kcal}</span>
           </li>
         ))}
       </ul>
@@ -330,21 +330,21 @@ function StrengthPreview() {
   return (
     <div className="mt-5 rounded-xl border border-border bg-raised p-4" aria-label="Example strength chart">
       <div className="flex items-center justify-between">
-        <div className="text-sm font-semibold text-ink">Chest · Bench press</div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-brand/15 px-2 py-0.5 text-xs font-semibold text-brand"><TrendingUp size={12} aria-hidden />+1.2 kg / week</span>
+        <div className="text-sm font-semibold text-ink">Chest, Bench press</div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-ember/15 px-2 py-0.5 text-xs font-semibold text-ember-text"><TrendingUp size={12} aria-hidden />+1.2 kg / week</span>
       </div>
       <div className="mt-1 text-xs text-muted">Estimated one-rep max, last 7 weeks</div>
       <svg viewBox="0 0 240 80" className="mt-3 w-full" role="img" aria-label="Example line rising week by week">
         <defs>
           <linearGradient id="hero-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#c4f04d" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#c4f04d" stopOpacity="0" />
+            <stop offset="0%" stopColor="#FF4A26" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#FF4A26" stopOpacity="0" />
           </linearGradient>
         </defs>
         <line x1="0" y1="74" x2="240" y2="74" stroke="#252a31" strokeWidth="1" />
         <path d="M8 62 L48 58 L88 52 L128 48 L168 40 L208 33 L232 28 L232 74 L8 74 Z" fill="url(#hero-area)" />
-        <polyline points="8,62 48,58 88,52 128,48 168,40 208,33 232,28" fill="none" stroke="#c4f04d" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="232" cy="28" r="4.5" fill="#c4f04d" stroke="#0e1013" strokeWidth="2" />
+        <polyline points="8,62 48,58 88,52 128,48 168,40 208,33 232,28" fill="none" stroke="#FF4A26" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="232" cy="28" r="4.5" fill="#FF4A26" stroke="#0e1013" strokeWidth="2" />
       </svg>
       <div className="mt-1 text-center text-[11px] text-zinc-400">Sample numbers</div>
     </div>

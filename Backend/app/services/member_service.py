@@ -43,6 +43,14 @@ class MemberService:
         return self.repo.search(gym_id, q, status_filter, limit, offset)
 
     def create(self, gym: models.Gym, data: dict, actor: models.User) -> models.Member:
+        member = self.add(gym, data, actor)
+        self.db.commit()
+        self.db.refresh(member)
+        self._log_weight(gym, member, data)
+        return member
+
+    def add(self, gym: models.Gym, data: dict, actor: models.User) -> models.Member:
+        """The new member, within the plan's limit; the caller commits."""
         lock_gym(self.db, gym.id)  # two desks adding members at once can't pass the limit together
         tier = effective_tier(gym, gym_today(gym.timezone))
         if tier.member_limit is not None and self.repo.count(gym.id) >= tier.member_limit:
@@ -52,8 +60,9 @@ class MemberService:
             )
         member_id = new_id()
         audit.record(self.db, gym.id, actor, "member.create", "member", member_id, data.get("name"))
-        member = self.repo.create({**data, "id": member_id, "gym_id": gym.id})
-        self._log_weight(gym, member, data)
+        member = models.Member(**data, id=member_id, gym_id=gym.id)
+        self.db.add(member)
+        self.db.flush()
         return member
 
     def _log_weight(self, gym: models.Gym, member: models.Member, data: dict) -> None:
@@ -75,7 +84,9 @@ class MemberService:
         member = self._get(gym_id, member_id)
         if member.erased_at:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This member's data was erased")
-        audit.record(self.db, gym_id, actor, "member.update", "member", member.id, ", ".join(sorted(data)))
+        changed = [field.replace("_", " ") for field in sorted(data) if getattr(member, field) != data[field]]
+        if changed:
+            audit.record(self.db, gym_id, actor, "member.update", "member", member.id, f"{member.name}: {', '.join(changed)}")
         if data.get("status") == "archived":
             self._disable_login(member)
         member = self.repo.update(member, data)
@@ -112,14 +123,19 @@ class MemberService:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This member already has a login. Reset the password instead.")
         if UserRepository(self.db).by_email(email):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
-        role = self.db.scalar(select(models.Role).where(models.Role.name == "member"))
-        user = models.User(id=new_id(), gym_id=gym_id, role=role, name=member.name, email=email.lower(), password_hash=hash_password(password))
-        self.db.add(user)
-        member.user_id = user.id
-        audit.record(self.db, gym_id, actor, "member.login.create", "member", member.id, email.lower())
+        self.add_login(member, email, hash_password(password), actor)
         self.db.commit()
         self.db.refresh(member)
         return member
+
+    def add_login(self, member: models.Member, email: str, password_hash: str, actor: models.User) -> None:
+        """The caller has checked that the email is free, and commits."""
+        role = self.db.scalar(select(models.Role).where(models.Role.name == "member"))
+        user = models.User(id=new_id(), gym_id=member.gym_id, role=role, name=member.name, email=email.lower(), password_hash=password_hash)
+        self.db.add(user)
+        self.db.flush()
+        member.user_id = user.id
+        audit.record(self.db, member.gym_id, actor, "member.login.create", "member", member.id, email.lower())
 
     def update_login(self, gym_id: str, member_id: str, password: str | None, is_active: bool | None, actor: models.User) -> models.Member:
         member = self._get(gym_id, member_id)
@@ -175,6 +191,7 @@ class MemberService:
                                 lambda m: {"plan": m.plan.name}),
             "invoices": rows(M.Invoice, M.Invoice.issued_on, ("invoice_number", "issued_on", "amount", "due_amount", "status")),
             "payments": rows(M.Payment, M.Payment.payment_date, ("payment_date", "amount", "paid_amount", "due_amount", "payment_method", "reference", "status")),
+            "upi_payments_sent": rows(M.PaymentClaim, M.PaymentClaim.created_at, ("paid_on", "amount", "reference", "status", "reject_reason")),
             "attendance": rows(M.AttendanceRecord, M.AttendanceRecord.check_in_time, ("check_in_time", "check_out_time", "duration_minutes")),
             "food_logs": rows(M.FoodLog, M.FoodLog.log_date, ("log_date", "meal", "grams", "extra_oil_tsp", "kcal", "protein_g", "carbs_g", "fat_g"),
                               lambda f: {"food": f.food.name}),
@@ -234,7 +251,7 @@ class MemberService:
         if member.erased_at:
             return member
         now = datetime.now(UTC)
-        for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification):
+        for model in (models.FoodLog, models.WorkoutSet, models.BodyLog, models.Notification, models.PaymentClaim):
             self.db.execute(delete(model).where(model.gym_id == gym_id, model.member_id == member.id))
         # The owner's notice of her request names her. Older notices have no key; their text is exact.
         N = models.Notification
@@ -325,7 +342,7 @@ class MemberService:
         for field in changed:
             setattr(member, field, data[field])
         if changed:
-            detail = ", ".join(changed)
+            detail = f"{member.name}: {', '.join(changed).replace('_', ' ')}"
             if "whatsapp_consent" in changed:
                 detail += f" (WhatsApp reminders {'on' if member.whatsapp_consent else 'off'})"
             audit.record(self.db, gym.id, actor, "member.self_update", "member", member.id, detail[:255])

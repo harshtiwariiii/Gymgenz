@@ -152,12 +152,12 @@ export function ExerciseSheet({ exercises, currentId, coach, memberId, onPick, o
                   >
                     <span className="min-w-0">
                       <span className="block text-[19px] font-bold leading-6">{ex.name}</span>
-                      <span className="block text-sm font-medium leading-[18px] text-soft">
+                      <span className="block text-[15px] font-medium leading-[18px] text-soft">
                         {muscleName(ex.primary_muscle)}, {equipmentName(ex.equipment).toLowerCase()}
                       </span>
                     </span>
                     {ex.member_id ? (
-                      <span className="flex-none rounded-full bg-key px-2.5 pb-0.5 pt-1 text-sm font-bold text-white">{coach ? t("log.theirs") : t("log.yours")}</span>
+                      <span className="flex-none rounded-full bg-key px-2.5 pb-0.5 pt-1 text-[15px] font-bold text-white">{coach ? t("log.theirs") : t("log.yours")}</span>
                     ) : null}
                   </button>
                   {ex.member_id ? (
@@ -200,7 +200,7 @@ export function ExerciseSheet({ exercises, currentId, coach, memberId, onPick, o
               </label>
               <Chips label={t("log.mainMuscle")} options={MUSCLES} value={muscle} onChange={setMuscle} nameOf={muscleName} />
               <Chips label={t("log.equipment")} options={EQUIPMENT} value={equipment} onChange={setEquipment} nameOf={equipmentName} />
-              <p className="mt-auto text-sm leading-[19px] text-soft">{mode === "edit" ? t("log.editNote") : coach ? t("log.gymNote") : t("log.ownNote")}</p>
+              <p className="mt-auto text-[15px] leading-[19px] text-soft">{mode === "edit" ? t("log.editNote") : coach ? t("log.gymNote") : t("log.ownNote")}</p>
             </div>
             {mode === "edit" || error ? (
               <div className="flex flex-none items-center justify-between gap-3">

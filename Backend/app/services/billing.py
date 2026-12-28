@@ -72,8 +72,10 @@ def gst_split(gym: models.Gym, price: Decimal) -> dict:
     return {"amount": amount, "gst_rate": rate, "taxable_amount": taxable, "tax_amount": tax, "gstin": gym.gstin}
 
 
-def issue_invoice(db: Session, gym: models.Gym, member_id: str, membership_id: str | None, price: Decimal, issued_on: date, description: str | None = None) -> models.Invoice:
-    parts = gst_split(gym, price)
+def issue_invoice(db: Session, gym: models.Gym, member_id: str, membership_id: str | None, price: Decimal, issued_on: date, description: str | None = None,
+                  old_balance: bool = False) -> models.Invoice:
+    """old_balance: money owed from before GymFlow. Its GST was on the old bill, so none is added here."""
+    parts = gst_split(gym, price) if not old_balance else {"amount": money(price), "gst_rate": None, "taxable_amount": None, "tax_amount": None, "gstin": None}
     invoice = models.Invoice(
         id=new_id(), gym_id=gym.id, member_id=member_id, membership_id=membership_id,
         invoice_number=next_invoice_number(db, gym, issued_on), issued_on=issued_on,
@@ -98,7 +100,8 @@ def apply_to_invoice(invoice: models.Invoice | None, paid: Decimal) -> None:
 
 
 def check_reference(db: Session, gym_id: str, reference: str | None) -> None:
-    if reference and db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym_id, models.Payment.reference == reference)):
+    """A voided payment frees its reference: money saved on the wrong person can be saved again."""
+    if reference and db.scalar(select(models.Payment.id).where(models.Payment.gym_id == gym_id, models.Payment.reference == reference, models.Payment.status == "ok")):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A payment with this reference is already recorded")
 
 
@@ -114,7 +117,9 @@ def commit_payment(db: Session, payment: models.Payment) -> models.Payment:
     return payment
 
 
-def record_payment(db: Session, gym_id: str, member: models.Member, invoice: models.Invoice | None, data: dict, actor: models.User) -> models.Payment:
+def record_payment(db: Session, gym_id: str, member: models.Member, invoice: models.Invoice | None, data: dict, actor: models.User,
+                   claim: models.PaymentClaim | None = None) -> models.Payment:
+    """Adds the payment and commits everything pending with it. claim: the member's UPI payment it confirms."""
     paid = money(data["paid_amount"])
     check_reference(db, gym_id, data.get("reference"))
     if invoice is not None:
@@ -138,6 +143,9 @@ def record_payment(db: Session, gym_id: str, member: models.Member, invoice: mod
         payment_date=data["payment_date"], payment_method=data["payment_method"], reference=data.get("reference"), note=data.get("note"),
     )
     db.add(payment)
+    if claim is not None:
+        db.flush()
+        claim.payment_id = payment.id
     apply_to_invoice(invoice, paid)
     where = f", invoice {invoice.invoice_number}" if invoice else ""
     audit.record(db, gym_id, actor, "payment.create", "payment", payment.id, f"Rs {paid} of {amount} from {member.name}{where}")

@@ -1,6 +1,6 @@
 # GymFlow
 
-Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp renewal reminders, a calorie tracker, and a strength and body tracker (type a workout as plain text, records and next targets for every exercise, weekly sets per muscle, a training calendar, body weight and tape trends against a goal), a self-service account page (optional photo, signed-in devices, own details and training profile), member photos the front desk can add and check-in shows, in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, gym sign-up, demo requests, privacy, terms, account deletion; pricing is closed during the pilot), in a black and volt-lime theme.
+Gym management SaaS for small-city gyms in India: members, memberships (renew, freeze, cancel), QR attendance, payments with UPI links, voids and refunds, GST invoices, WhatsApp reminders for renewals, dues and missing members, a joining form behind a QR poster, UPI payments sent from the member app, staff attendance, import from Excel, a calorie tracker, and a strength and body tracker (type a workout as plain text, records and next targets for every exercise, weekly sets per muscle, a training calendar, body weight and tape trends against a goal), a self-service account page (optional photo, signed-in devices, own details and training profile), member photos the front desk can add and check-in shows, in English and Hindi. One deployment serves many gyms; each gym sees only its own data. The same Next.js app serves the public website (landing, gym sign-up, demo requests, privacy, terms, account deletion; pricing is closed during the pilot), in the "Night gym" look (black, plate red, ember orange).
 
 - **Backend:** FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, PostgreSQL 16 (SQLite for local dev and tests)
 - **Frontend:** Next.js 16, React 18, TypeScript, Tailwind, installable as a PWA
@@ -76,7 +76,20 @@ Ctrl+Enter saves. "Repeat last workout" fills in your last session. **Progress**
 
 Every login can add a photo (optional; it is re-drawn as a square image, so phone location data never gets stored), change their language (saved to the login), see every signed-in phone and computer and sign any of them out, and change the password. People who train also edit their own phone number, address, emergency contact and WhatsApp consent, and fill in an optional training profile: height, birth year, sex, experience and training days a week. That profile gives suggested daily calories and protein, strength levels on Records, and a streak measured against their own weekly target. Workouts and weigh-ins download as CSV for Excel or Google Sheets. Details: [ADR 0010](docs/adr/0010-my-account-photos-devices-train-here.md).
 
-The front desk (owner or receptionist) can also add a member's photo from Members (the camera button), with the member's OK, including members without a login. It is one photo per member: the member sees the same one on My account and can change or remove it there. Check-in shows it next to the membership status, and the attendance list shows it on every visit, so the desk can match the face to the QR card. Staff add their own photo on My account. Details: [ADR 0011](docs/adr/0011-member-photos-from-the-front-desk.md).
+The front desk (owner or receptionist) can also add a member's photo from Members (open the member, then Photo), with the member's OK, including members without a login. It is one photo per member: the member sees the same one on My account and can change or remove it there. Check-in shows it next to the membership status, and the attendance list shows it on every visit, so the desk can match the face to the QR card. Staff add their own photo on My account. Details: [ADR 0011](docs/adr/0011-member-photos-from-the-front-desk.md).
+
+### At the front desk
+
+- **Dashboard:** who to talk to today and why (plan ended or ending, money due, stopped coming), joining forms and UPI payments that wait, and who is on duty.
+- **Joining forms:** the owner switches the form on and prints its QR poster. A new person fills it in on their own phone, and can choose their own email and password. The desk accepts it, picks the plan and takes the money in one step.
+- **Attendance:** scan with the phone's camera, a USB scanner, or find the person by name. The camera needs `https` (or `localhost`).
+- **Members → a name:** plan, bills, payments, visits, details, photo, app login and QR card on one page. A mobile number is found however it was typed, and a number already in use gets a warning. **Bring from Excel** adds many members at once and shows every row before it saves.
+- **Payments:** the day's money by cash, UPI, card and bank to count the cash box against, unpaid bills, a UPI QR for the exact amount, receipts ready for WhatsApp, and the payments members sent from their app. Look for the reference in the gym's bank or UPI app before you confirm one.
+- **Staff attendance:** receptionists and trainers clock in and out; the owner sees days and hours for each month and can correct them.
+- **Memberships:** the owner adds plans, changes names and prices, and switches plans off. **Reports:** money by month and by payment method, and which plans sell. **Payments (Excel)** is the file for the accountant; **Members (Excel)** can be read back in by Bring from Excel.
+- **Without internet:** a member who has opened the app once still gets their QR card at the door.
+
+`APP_BASE_URL` must be the public address of the site, because the joining poster and its QR code point to it. Details: [ADR 0012](docs/adr/0012-front-desk-tools.md).
 
 ## Run with Docker
 
@@ -106,9 +119,9 @@ GymFlow starts with pricing switched off for the pilot with local gyms: every gy
 `python -m app.jobs.daily` does these things in each gym's timezone, each gym on its own so one failure doesn't stop the rest:
 
 - marks lapsed memberships expired;
-- queues renewal reminders 7, 3 and 1 days before expiry;
+- queues reminders: 7, 3 and 1 days before a plan ends, for money still due, and for members who stopped coming;
 - moves gyms whose paid plan has ended back to Starter;
-- closes visits nobody checked out of before today.
+- closes visits and staff shifts nobody checked out of before today.
 
 Then it clears failed-login rows older than a day, expired sign-in sessions and old reset links.
 

@@ -62,6 +62,7 @@ async function request(path: string, options: RequestInit, retry: boolean): Prom
   const response = await fetch(`${API_BASE}${path}`, { ...options, credentials: "include", headers: headers(options.headers) });
   if (response.status === 401 && retry && (await refreshSession())) return request(path, options, false);
   if (response.status === 401 && isBrowser() && !window.location.pathname.startsWith("/login") && path !== "/auth/me") {
+    dropCard();
     window.location.href = "/login";
   }
   if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, await response.text()));
@@ -93,10 +94,23 @@ export function api<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 /** For SVG (QR codes) and CSV downloads, which need the session cookie too. */
-export async function apiBlobUrl(path: string): Promise<string> {
-  const response = await request(path, {}, true);
-  return URL.createObjectURL(await response.blob());
+export async function apiBlob(path: string): Promise<Blob> {
+  return (await request(path, {}, true)).blob();
 }
+export const apiBlobUrl = async (path: string) => URL.createObjectURL(await apiBlob(path));
+
+/** The member's own QR card, kept on their phone so it opens at the gym's door without
+ * internet (public/offline.js shows it). Only the picture, their name and the gym's name;
+ * signing out removes it. */
+const CARD_KEY = "gymflow_card";
+export function keepCard(card: { name: string; gym: string; svg: string }) {
+  try {
+    window.localStorage.setItem(CARD_KEY, JSON.stringify(card));
+  } catch {
+    // storage full or blocked: the card just won't open offline
+  }
+}
+export const dropCard = () => window.localStorage.removeItem(CARD_KEY);
 
 /** Saves a file the API serves (CSV export, JSON data export) under the given name. */
 export async function downloadFile(path: string, filename: string): Promise<void> {
@@ -129,7 +143,10 @@ export async function login(email: string, password: string): Promise<void> {
 /** Ends the session on every device and clears the cookies. */
 export async function logout(): Promise<void> {
   await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "include", headers: headers() }).catch(() => undefined);
-  if (isBrowser()) window.localStorage.removeItem(GYM_KEY);
+  if (isBrowser()) {
+    window.localStorage.removeItem(GYM_KEY);
+    dropCard();
+  }
 }
 
 /** Every member matching the query (e.g. "status=active"), fetched 200 at a time, the API's page size. */

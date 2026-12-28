@@ -575,7 +575,7 @@ export function LogWorkout({ memberId, coach, version, ready, recentSets, record
         <div ref={tableBox} className="mt-1 max-h-[184px] overflow-y-auto rounded-[18px] bg-smoke pb-1.5">
           <table className="w-full border-separate border-spacing-0 text-lg">
             <thead className="sticky top-0 z-[1] bg-smoke">
-              <tr className="text-left text-sm text-soft">
+              <tr className="text-left text-[15px] text-soft">
                 <th scope="col" className="w-[22%] pb-0.5 pl-4 pt-2 font-medium">{t("log.colSet")}</th>
                 <th scope="col" className="w-[39%] pb-0.5 pt-2 font-medium">{t("log.colLast")}</th>
                 <th scope="col" className="w-[39%] pb-0.5 pt-2 font-medium">{t("log.colToday")}</th>

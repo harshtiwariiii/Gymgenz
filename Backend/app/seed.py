@@ -11,8 +11,9 @@ Food values are approximate per-100 g figures for common Indian home-style dishe
 Gyms can add their own foods or correct a value for their area.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -231,6 +232,18 @@ def seed_demo(db: Session, roles: dict[str, models.Role], password: str) -> None
         waist, chest, arm, thigh = (Decimal(v) for v in tape[back]) if back in tape else (None,) * 4
         db.add(models.BodyLog(gym_id=gym.id, member_id=members[0].id, logged_on=today - timedelta(days=back), weight_kg=weight,
                               waist_cm=waist, chest_cm=chest, arm_cm=arm, thigh_cm=thigh))
+
+    # The desk's newer lists: someone who filled in the joining form, a UPI payment to check,
+    # and a week of staff attendance (the receptionist forgot to clock out once).
+    gym.join_code, gym.join_enabled = "demogym234", True
+    db.add(models.JoinRequest(gym_id=gym.id, name="Imran Ali", mobile_number="9876544444", address="Izzatnagar", weight_goal="gain", plan_id=plans[1].id, whatsapp_consent=True, created_at=now - timedelta(minutes=20)))
+    db.add(models.PaymentClaim(gym_id=gym.id, member_id=members[1].id, invoice_id=rohan_invoice.id, amount=Decimal("1199"), reference="612345678901", paid_on=today))
+    zone = ZoneInfo(gym.timezone)
+    for back in range(1, 7):
+        for user, start, hours in ((users["reception"], 6, 8), (users["trainer"], 16, 5)):
+            began = datetime.combine(today - timedelta(days=back), time(start, 5), zone).astimezone(UTC)
+            forgot = back == 3 and user is users["reception"]
+            db.add(models.StaffShift(gym_id=gym.id, user_id=user.id, started_at=began, ended_at=began if forgot else began + timedelta(hours=hours), minutes=None if forgot else hours * 60, missed_out=forgot))
 
     db.add(models.Notification(gym_id=gym.id, member_id=members[1].id, channel="whatsapp", notification_type="membership_expiry", title="Membership expiring soon", message="Hi Rohan Mehta, your Quarterly membership at GymFlow Demo Fitness ends soon. Renew at the desk or pay by UPI to keep training.", status="pending"))
     db.commit()

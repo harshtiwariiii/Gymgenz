@@ -41,7 +41,7 @@ def list_attendance(
 
 @router.post("/check-in", response_model=CheckInResult, status_code=status.HTTP_201_CREATED)
 def check_in(payload: AttendanceCheckIn, db: Session = Depends(get_db), scope: Scope = Depends(scope_for(*FRONT_DESK_ROLES, "trainer"))):
-    return AttendanceService(db).check_in(scope.gym, payload.qr_token, payload.source_type)
+    return AttendanceService(db).check_in(scope.gym, payload.qr_token, "manual" if payload.member_id else payload.source_type, payload.member_id)
 
 
 @router.post("/check-out", response_model=AttendanceOut)
